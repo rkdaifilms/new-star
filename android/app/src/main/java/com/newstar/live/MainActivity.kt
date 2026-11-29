@@ -421,7 +421,7 @@ private fun NativeApp(
 
     LaunchedEffect(page, runtimeConfig.toString()) {
         val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
-        if (requiredFeature != null && !NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, requiredFeature)) {
+        if (requiredFeature != null && page !in setOf("Upload", "Live", "Gaming", "Profile") && !NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, requiredFeature)) {
             blockedFeaturePage = page
             page = "Feature Disabled"
         } else if (page != "Feature Disabled") {
@@ -2539,9 +2539,10 @@ private fun NativeHome(
                                     "LIVE" to "Live",
                                     "Gaming LIVE" to "Gaming"
                                 ).filter { item ->
-                                    NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
-                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
-                                    } ?: true
+                                    item.second in setOf("Upload", "Live", "Gaming", "Profile") ||
+                                        (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
+                                            NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
+                                        } ?: true)
                                 }.forEach { item ->
                                     DropdownMenuItem(text = { Text(item.first) },
                                         onClick = { menuExpanded = false; onNavigate(item.second) })
@@ -2558,20 +2559,14 @@ private fun NativeHome(
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
-                    NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
+                NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                    NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
-                    NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
+                NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
