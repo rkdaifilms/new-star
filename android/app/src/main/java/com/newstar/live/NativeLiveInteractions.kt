@@ -97,7 +97,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                     androidx.compose.material3.FilterChip(
                         selected = maxParticipants == size,
                         onClick = { maxParticipants = size },
-                        label = { Text("\${size} Creators") },
+                        label = { Text("${size} Creators") },
                         enabled = battleId.isBlank()
                     )
                 }
@@ -120,7 +120,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                         } finally { busy = false }
                     }
                 }
-            ) { Text(if (busy) "Please wait…" else "Create \${maxParticipants}-Creator Battle") }
+            ) { Text(if (busy) "Please wait…" else "Create ${maxParticipants}-Creator Battle") }
 
             androidx.compose.material3.OutlinedTextField(
                 value = inviteBattleId,
@@ -150,10 +150,12 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
             ) { Text("Join Battle") }
 
             if (battleId.isNotBlank()) {
-                Text("Battle ID: \${battleId}", style = MaterialTheme.typography.labelSmall)
-                Text("Status: \${battleStatus} · \${participantCount} / \${maxParticipants} creators")
+                Text("Battle ID: ${battleId}", style = MaterialTheme.typography.labelSmall)
+                Text("Status: ${battleStatus} · ${participantCount} / ${maxParticipants} creators")
                 participants.forEach { creator ->
-                    Text("Seat \${creator.optInt("seat_number")}: \${creator.optString("display_name", "Creator")}",
+                    val seat = creator.optInt("seat_number")
+                    val displayName = creator.optString("display_name", "Creator")
+                    Text("Seat $seat: $displayName", style = MaterialTheme.typography.bodySmall)
                         style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(
@@ -163,7 +165,8 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "New Star LIVE Battle")
-                            putExtra(Intent.EXTRA_TEXT, "Join my New Star \${if (battleType == "gaming") "Gaming LIVE" else "LIVE Room"} battle.\\nBattle ID: \${battleId}\\nRoom ID: \${roomId}\\nOpen New Star and enter this Battle ID after joining the guest seat.")
+                            val battleKind = if (battleType == "gaming") "Gaming LIVE" else "LIVE Room"
+                            putExtra(Intent.EXTRA_TEXT, "Join my New Star $battleKind battle.\nBattle ID: $battleId\nRoom ID: $roomId\nOpen New Star and enter this Battle ID after joining the guest seat.")
                         }
                         context.startActivity(Intent.createChooser(send, "Share New Star Battle"))
                     }
