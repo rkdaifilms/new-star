@@ -43,6 +43,20 @@ internal object NativeInboxAttachmentPolicy {
     fun extensionForMimeType(value: String): String =
         extensions.getValue(normalizeMimeType(value))
 
+    private fun extensionFromPath(path: String): String =
+        path.substringBefore('?').substringAfterLast('.', "").lowercase()
+
+    fun isInlineImage(path: String): Boolean =
+        extensionFromPath(path) in setOf("jpg", "jpeg", "png", "webp", "gif")
+
+    fun attachmentActionLabel(path: String): String = when (extensionFromPath(path)) {
+        "mp4", "mov", "webm" -> "Play video attachment"
+        "mp3", "m4a", "aac", "wav" -> "Play audio attachment"
+        "pdf" -> "Open PDF attachment"
+        "jpg", "jpeg", "png", "webp", "gif", "heic", "heif" -> "Open image attachment"
+        else -> "Open secure attachment"
+    }
+
     fun safeDisplayName(value: String?, mimeType: String): String {
         val extension = extensionForMimeType(mimeType)
         val leaf = value.orEmpty()
