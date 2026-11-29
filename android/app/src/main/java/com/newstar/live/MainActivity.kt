@@ -409,6 +409,23 @@ private fun NativeApp(
     var liveInviteAlertRefreshBusy by remember(session?.userId) { mutableStateOf(false) }
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
+
+    LaunchedEffect(Unit) {
+        try {
+            runtimeConfig = NativeRuntimeConfig.refresh(context)
+        } catch (error: Exception) {
+            android.util.Log.w("NewStarRemoteConfig", "Using cached runtime config", error)
+        }
+        while (true) {
+            delay(5 * 60 * 1000L)
+            try {
+                runtimeConfig = NativeRuntimeConfig.refresh(context)
+            } catch (error: Exception) {
+                android.util.Log.w("NewStarRemoteConfig", "Remote config refresh deferred", error)
+            }
+        }
+    }
 
     DisposableEffect(context) {
         runCatching { NativeSystemNotifications.createChannel(context) }
@@ -785,8 +802,30 @@ private fun NativeApp(
             }
         }
     }
+    NativeRuntimeConfigBanner(runtimeConfig)
 }
 
+@Composable
+private fun NativeRuntimeConfigBanner(config: JSONObject) {
+    val enabled = config.optBoolean("announcement_enabled", false)
+    val message = config.optString("announcement").trim()
+        .ifBlank { config.optString("announcement_text").trim() }
+    if (!enabled || message.isBlank()) return
+    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Text(
+                text = message.take(240),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
 
 @Composable
 private fun NativeLiveDiscoveryScreen(session: NativeSession) {
