@@ -23,11 +23,16 @@ internal object NativeCopyrightScan {
         context: Context,
         uri: Uri,
         session: NativeSession,
-        rightsAttested: Boolean
+        rightsAttested: Boolean,
+        licensedMusicTrackId: String? = null
     ): Outcome {
         require(rightsAttested) { "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।" }
         val sample = extractAudioSample(context, uri)
-        val requestBody = org.json.JSONObject().put("rights_attested", true)
+        val requestBody = org.json.JSONObject().put("rights_attested", true).apply {
+            licensedMusicTrackId?.takeIf { it.isNotBlank() }?.let {
+                put("licensed_music_track_id", it)
+            }
+        }
         if (sample == null) {
             requestBody.put("no_audio_track", true)
         } else {
