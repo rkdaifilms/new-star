@@ -208,13 +208,24 @@ Deno.serve(async (req: Request) => {
     };
   });
 
+  const suppliedResult = body.result && typeof body.result === "object" && !Array.isArray(body.result)
+    ? body.result as Record<string, unknown> : {};
+  const resultProvider = typeof suppliedResult.provider === "string"
+    ? suppliedResult.provider.slice(0, 40) : "acrcloud";
+  const resultError = typeof suppliedResult.error === "string"
+    ? suppliedResult.error.slice(0, 240) : undefined;
   const result = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
     p_job_id: jobId,
     p_video_id: videoId,
     p_stream_video_id: streamId,
     p_provider_event_id: eventId,
     p_status: status,
-    p_result: { provider: "acrcloud", status, matches: safeMatches },
+    p_result: {
+      provider: resultProvider,
+      status,
+      matches: safeMatches,
+      ...(resultError ? { error: resultError } : {}),
+    },
   });
   if (result.error) {
     const conflict = result.error.message.includes("not currently claimed");
