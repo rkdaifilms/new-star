@@ -33,7 +33,8 @@ internal fun shareNativeLiveRoom(context: Context, roomId: String, roomTitle: St
     if (roomId.isBlank()) return
     val safeTitle = roomTitle.ifBlank { "New Star LIVE" }.take(100)
     val roomLink = "https://new-star-delta.vercel.app/live.html?room_id=$roomId"
-    val text = "Join my New Star LIVE: $safeTitle\nRoom ID: $roomId\n$roomLink"
+    val appLink = "com.newstar.live://live?room_id=$roomId"
+    val text = "Join my New Star LIVE: $safeTitle\nRoom ID: $roomId\nOpen in New Star: $appLink\nWeb link: $roomLink"
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, safeTitle)
