@@ -38,7 +38,7 @@ Verified configuration:
 - `affiliate`: 2,000 basis points, draft.
 - `campaign`: 2,500 basis points, draft.
 - `sponsorship`: 2,000 basis points, draft.
-- `ads`: 5,500 basis points, draft.
+- `ads`: 4,500 basis points (45% platform / 55% creator), draft.
 
 Draft values are configuration only. They must not be treated as payable earnings or used to move money. The gift send routes remain unavailable until a secure server-authorized transaction is implemented and verified. Do not expose service-role functions to browsers or trust client-supplied sender IDs, recipient IDs, gift prices, or commission percentages.
 
@@ -69,6 +69,13 @@ PK matchmaking and score are separate from gifts. No paid entry, coin staking, w
 - A read-only database inventory found no sponsorship-specific earning ledger table or sponsorship commission function. The existing campaign tables record campaign/application/event data; they do not by themselves prove a creator payment or platform commission was calculated.
 - Therefore, the 20/80 value is configuration only. Do not display it as earned money, credit creator balances, or initiate a payout from a client-side calculation.
 - Before sponsorship accounting can be enabled, an eligible adult-managed business owner must approve the contract terms and an authorized server-side route must record the sponsor payment, agreed eligible cost deductions, platform fee, creator share, refunds/adjustments, and an auditable idempotency reference. This remains pending and must be tested without real funds first.
+
+
+## Secure video-gift eligibility and commission draft alignment (2026-11-29)
+
+- The secure `send_creator_gift_secure` database transaction now enforces both 1,000 eligible long-video watch hours and 300,000 eligible Shorts views within the same 60-day window, alongside the 5,000-follower, age/identity, verified-contact, and approval checks.
+- Commission basis points represent the platform share. The Ads proposal is 4,500 basis points (45% platform / 55% creator), not 5,500. Affiliate remains 2,000 basis points (20% platform).
+- Both Ads and Affiliate remain draft-only. No ad revenue or affiliate commissions are calculated, credited, or payable by this configuration update.
 
 ## Ads
 
