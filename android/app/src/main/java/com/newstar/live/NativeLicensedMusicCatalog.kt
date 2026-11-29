@@ -73,21 +73,21 @@ private data class OpenverseAudioCandidate(
     val licenseVersion: String,
     val licenseUrl: String,
     val attribution: String,
-    val durationMs: Long?
+    val durationSeconds: Long?
 )
 
 private object OpenverseAudioDiscovery {
-    suspend fun search(session: NativeSession, query: String): List<OpenverseAudioCandidate> {
+    suspend fun search(session: NativeSession, query: String, page: Int = 1): Pair<List<OpenverseAudioCandidate>, Int> {
         val response = NativeSupabase.invokeFunction(
             "openverse-audio-search",
-            JSONObject().put("query", query.trim()).put("page", 1),
+            JSONObject().put("query", query.trim()).put("page", page.coerceIn(1, 5)),
             session
         )
         require(response.optBoolean("ok")) {
             response.optString("error").ifBlank { "Free audio search अभी उपलब्ध नहीं है।" }
         }
         val rows = response.optJSONArray("tracks") ?: JSONArray()
-        return buildList {
+        val candidates = buildList {
             for (index in 0 until rows.length()) {
                 val item = rows.optJSONObject(index) ?: continue
                 val sourcePage = item.optString("sourcePage").takeIf { it.startsWith("https://") } ?: continue
@@ -108,11 +108,12 @@ private object OpenverseAudioDiscovery {
                         licenseVersion = item.optString("licenseVersion"),
                         licenseUrl = licenseUrl,
                         attribution = item.optString("attribution"),
-                        durationMs = item.optLong("duration").takeIf { it > 0L }
+                        durationSeconds = item.optLong("duration").takeIf { it > 0L }
                     )
                 )
             }
         }
+        return candidates to response.optInt("pageCount", 1).coerceIn(1, 5)
     }
 }
 
@@ -184,6 +185,8 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
     var query by remember { mutableStateOf("") }
     var tracks by remember { mutableStateOf<List<LicensedMusicTrack>>(emptyList()) }
     var freeCandidates by remember { mutableStateOf<List<OpenverseAudioCandidate>>(emptyList()) }
+    var freePage by remember { mutableStateOf(1) }
+    var freePageCount by remember { mutableStateOf(1) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("trending") }
@@ -366,7 +369,10 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             licensedError = error.message
                         }
                         try {
-                            freeCandidates = OpenverseAudioDiscovery.search(session, query)
+                            val (candidates, pages) = OpenverseAudioDiscovery.search(session, query, 1)
+                            freeCandidates = candidates
+                            freePage = 1
+                            freePageCount = pages
                         } catch (error: Exception) {
                             freeCandidates = emptyList()
                             freeError = error.message
@@ -404,8 +410,8 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        track.durationMs?.let {
-                            Text("Duration: ${it / 1000L} sec", style = MaterialTheme.typography.labelSmall)
+                        track.durationSeconds?.let {
+                            Text("Duration: ${it} sec", style = MaterialTheme.typography.labelSmall)
                         }
                         if (track.attribution.isNotBlank()) {
                             Text("Credit: ${track.attribution}", style = MaterialTheme.typography.bodySmall)
@@ -450,6 +456,32 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             "अभी वीडियो में Add Sound उपलब्ध नहीं — अधिकारों की अलग जाँच बाकी है।",
                             style = MaterialTheme.typography.labelSmall
                         )
+                    }
+                }
+                if (freePage < freePageCount) {
+                    OutlinedButton(
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                try {
+                                    val nextPage = freePage + 1
+                                    val (nextCandidates, pages) = OpenverseAudioDiscovery.search(session, query, nextPage)
+                                    val knownIds = freeCandidates.mapTo(mutableSetOf()) { it.id }
+                                    freeCandidates = freeCandidates + nextCandidates.filterNot { it.id in knownIds }
+                                    freePage = nextPage
+                                    freePageCount = pages
+                                    message = "Free-source candidates: ${freeCandidates.size}"
+                                } catch (error: Exception) {
+                                    message = error.message ?: "अगले गाने अभी नहीं मिल सके।"
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (loading) "Loading…" else "Load more free songs")
                     }
                 }
             }
