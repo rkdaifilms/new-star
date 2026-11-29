@@ -8,6 +8,8 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.util.Base64
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal object NativeCopyrightScan {
     data class Outcome(
@@ -27,7 +29,7 @@ internal object NativeCopyrightScan {
         licensedMusicTrackId: String? = null
     ): Outcome {
         require(rightsAttested) { "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।" }
-        val sample = extractAudioSample(context, uri)
+        val sample = withContext(Dispatchers.IO) { extractAudioSample(context, uri) }
         val requestBody = org.json.JSONObject().put("rights_attested", true).apply {
             licensedMusicTrackId?.takeIf { it.isNotBlank() }?.let {
                 put("licensed_music_track_id", it)
