@@ -2304,6 +2304,13 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         deleteNativeEditorTemp(context, selected)
         splitParts.forEach { deleteNativeEditorTemp(context, it) }
+        // A new video must never inherit the previous video's selected track or voiceover.
+        musicUri = null
+        voiceoverFile?.delete()
+        voiceoverFile = null
+        voiceRecordingFile?.delete()
+        voiceRecordingFile = null
+        musicCategory = "song"
         selected = uri
         splitParts = emptyList()
         try {
@@ -2682,6 +2689,9 @@ fun NativeUploadScreen(session: NativeSession) {
                         splitParts = created.map { Uri.fromFile(it) }
                         selected = splitParts.first()
                         if (previousSelection != selected) deleteNativeEditorTemp(context, previousSelection)
+                        rightsConfirmed = false
+                        copyrightReviewed = false
+                        copyrightReviewStatus = "वीडियो split हुआ है। नई clip के लिए Copyright Check दोबारा चलाएँ।"
                         editing = false
                         editingProgress = 100
                         val meta = MediaMetadataRetriever()
@@ -2941,6 +2951,17 @@ fun NativeUploadScreen(session: NativeSession) {
                     return@Button
                 }
                 val subtitleWindow = if (overlayText.isNotBlank()) NativeVideoEditorPolicy.subtitleWindow(subtitleStart ?: 0, subtitleEnd ?: sourceDurationSeconds, start * 1000L, end * 1000L) else null
+                if (musicCategory == "short_music" && musicUri != null) {
+                    val audioMetadata = MediaMetadataRetriever()
+                    val audioDuration = try {
+                        audioMetadata.setDataSource(context, musicUri!!)
+                        audioMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    } finally { audioMetadata.release() }
+                    if (audioDuration !in 1L..60_000L) {
+                        status = "Shorts Music track 60 सेकंड या उससे छोटा होना चाहिए।"
+                        return@Button
+                    }
+                }
                 uploading = true
                 editingProgress = 0
                 status = "वीडियो edit/export हो रहा है…"
@@ -2991,7 +3012,11 @@ fun NativeUploadScreen(session: NativeSession) {
                             voiceoverFile = null
                             audioStatus = "Music और Voiceover final video में mix हो गए।"
                         }
-                        status = "Edited video तैयार है। अब Publish दबाएँ।"
+                        // Export creates a new media file, so the prior copyright review no longer applies.
+                        rightsConfirmed = false
+                        copyrightReviewed = false
+                        copyrightReviewStatus = "Edited video तैयार है। Final exported file पर Copyright Check दोबारा चलाएँ।"
+                        status = "Edited video तैयार है। अब final file की Copyright Check चलाएँ।"
                     } catch (e: Exception) { status = e.message ?: "Video editing असफल हुई।" }
                     finally { uploading = false }
                 }
