@@ -548,15 +548,81 @@ fun NativeInboxScreen(
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(message.body)
                                 if (!message.mediaPath.isNullOrBlank()) {
-                                    var signed by remember(message.mediaPath) { mutableStateOf("") }
-                                    LaunchedEffect(message.mediaPath) {
-                                        try { signed = vm.signedMediaUrl(message.mediaPath) } catch (_: Exception) { signed = "" }
+                                    val mediaPath = message.mediaPath
+                                    var signed by remember(mediaPath) { mutableStateOf("") }
+                                    var mediaError by remember(mediaPath) { mutableStateOf(false) }
+                                    LaunchedEffect(mediaPath) {
+                                        try {
+                                            signed = vm.signedMediaUrl(mediaPath)
+                                            mediaError = signed.isBlank()
+                                        } catch (_: Exception) {
+                                            signed = ""
+                                            mediaError = true
+                                        }
                                     }
-                                    if (signed.isNotBlank()) TextButton(onClick = {
-                                        try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(signed))) }
-                                        catch (_: Exception) { }
-                                    }) { Text("Open secure attachment") }
-                                    else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
+                                    val openAttachment: () -> Unit = {
+                                        if (signed.isNotBlank()) {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        Uri.parse(signed)
+                                                    )
+                                                )
+                                            } catch (_: Exception) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "इस attachment को खोलने के लिए कोई compatible app उपलब्ध नहीं है।",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                    when {
+                                        signed.isBlank() && mediaError -> Text(
+                                            "Attachment उपलब्ध नहीं है। Refresh करके फिर कोशिश करें।",
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        signed.isBlank() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Text(
+                                                " Secure attachment लोड हो रहा है…",
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        NativeInboxAttachmentPolicy.isInlineImage(mediaPath) -> {
+                                            AsyncImage(
+                                                model = signed,
+                                                contentDescription = "Shared image attachment",
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .widthIn(max = 260.dp)
+                                                    .heightIn(max = 220.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable(onClick = openAttachment)
+                                            )
+                                            TextButton(onClick = openAttachment) {
+                                                Text("Open full image")
+                                            }
+                                        }
+                                        NativeInboxAttachmentPolicy.isInlineVideo(mediaPath) -> {
+                                            NativeInboxVideoAttachment(
+                                                videoUrl = signed,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .widthIn(max = 280.dp)
+                                                    .height(210.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                            )
+                                        }
+                                        else -> TextButton(onClick = openAttachment) {
+                                            Text(NativeInboxAttachmentPolicy.attachmentActionLabel(mediaPath))
+                                        }
+                                    }
                                 }
                                 Text(
                                     try { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date.from(java.time.Instant.parse(message.createdAt))) }

@@ -28,6 +28,21 @@ class NativeInboxAttachmentPolicyTest {
     }
 
     @Test
+    fun identifiesInlineImageTypesAndAttachmentActions() {
+        assertEquals(true, NativeInboxAttachmentPolicy.isInlineImage("user/photo.JPG"))
+        assertEquals(true, NativeInboxAttachmentPolicy.isInlineImage("user/photo.webp"))
+        assertEquals(false, NativeInboxAttachmentPolicy.isInlineImage("user/photo.heic"))
+        assertEquals(false, NativeInboxAttachmentPolicy.isInlineImage("user/clip.mp4"))
+        assertEquals(true, NativeInboxAttachmentPolicy.isInlineVideo("user/clip.mp4"))
+        assertEquals(true, NativeInboxAttachmentPolicy.isInlineVideo("user/clip.MOV?token=abc"))
+        assertEquals(false, NativeInboxAttachmentPolicy.isInlineVideo("user/voice.m4a"))
+        assertEquals("Play video attachment", NativeInboxAttachmentPolicy.attachmentActionLabel("user/clip.mp4"))
+        assertEquals("Play audio attachment", NativeInboxAttachmentPolicy.attachmentActionLabel("user/voice.m4a"))
+        assertEquals("Open PDF attachment", NativeInboxAttachmentPolicy.attachmentActionLabel("user/file.pdf"))
+        assertEquals("Open image attachment", NativeInboxAttachmentPolicy.attachmentActionLabel("user/photo.heic"))
+    }
+
+    @Test
     fun readsSmallAttachmentsWithoutChangingBytes() {
         val expected = byteArrayOf(1, 2, 3, 4)
         val actual = NativeInboxAttachmentPolicy.readBounded(ByteArrayInputStream(expected), 4)
