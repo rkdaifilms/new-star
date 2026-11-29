@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "tests/copyright-scan-guard_test.ts"
       - ".github/workflows/supabase-function-check.yml"
   pull_request:
     paths:
