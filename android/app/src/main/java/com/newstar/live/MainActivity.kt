@@ -1859,7 +1859,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 }
                 val videosDeferred = async {
                     val visibilityFilter = if (creatorId == session.userId) "" else
-                        if (profile?.optBoolean("is_private") == true) "&visibility=in.(public,private)" else "&visibility=eq.public"
+                        if (creator.optBoolean("is_private")) "&visibility=in.(public,private)" else "&visibility=eq.public"
                     countAllRows("/rest/v1/videos?select=id&user_id=eq.$encodedUserId$visibilityFilter&order=id")
                 }
                 Triple(followersDeferred.await(), followingDeferred.await(), videosDeferred.await())
