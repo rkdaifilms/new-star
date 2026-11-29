@@ -3336,35 +3336,49 @@ internal object NativeVideoUploader {
         val createUrl = URL("https://uzsusgoetrkujmofxcmb.supabase.co/functions/v1/cloudflare-tus-proxy")
         var streamId = savedDraft?.optString("stream_id").orEmpty()
         var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
-        if (savedDraft == null) {
-            NativeUploadDraftStore.clear(context, session.userId)
+
+        fun createTusSession(): Pair<URL, String> {
+            val activeSession = NativeSupabase.validSession(context)
+                ?.takeIf { it.userId == session.userId }
+                ?: throw IllegalStateException("Upload session बनाने के लिए Login दोबारा सत्यापित नहीं हो सका।")
             val create = (createUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000
+                requestMethod = "POST"
+                connectTimeout = 20000
+                readTimeout = 60000
                 setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
-                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                setRequestProperty("Authorization", "Bearer ${activeSession.accessToken}")
                 setRequestProperty("Origin", "https://new-star-delta.vercel.app")
                 setRequestProperty("Tus-Resumable", "1.0.0")
                 setRequestProperty("Upload-Length", size.toString())
                 setRequestProperty("Upload-Metadata", metadata)
                 setRequestProperty("Cache-Control", "no-store")
             }
-            val code = create.responseCode
-            if (code !in 200..299) {
-                val error = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            try {
+                val code = create.responseCode
+                if (code !in 200..299) {
+                    val detail = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IllegalStateException("Upload session नहीं बनी ($code): ${detail.take(500)}")
+                }
+                val locationHeader = create.getHeaderField("Location")
+                val newStreamId = create.getHeaderField("stream-media-id").orEmpty()
+                require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
+                require(newStreamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
+                URL(createUrl, locationHeader) to newStreamId
+            } finally {
                 create.disconnect()
-                throw IllegalStateException("Upload session नहीं बनी ($code): ${error.take(500)}")
             }
-            val locationHeader = create.getHeaderField("Location")
-            streamId = create.getHeaderField("stream-media-id").orEmpty()
-            create.disconnect()
-            require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
-            require(streamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
-            uploadUrl = URL(createUrl, locationHeader)
+        }
+
+        if (savedDraft == null) {
+            NativeUploadDraftStore.clear(context, session.userId)
+            val (newUrl, newStreamId) = createTusSession()
+            uploadUrl = newUrl
+            streamId = newStreamId
         } else {
             withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Cloudflare से सुरक्षित offset जाँचा जा रहा है…") }
         }
-        val resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
-        require(resolvedUploadUrl.protocol == "https" && resolvedUploadUrl.host.isNotBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
+        var resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
+        require(resolvedUploadUrl.protocol == "https" && !resolvedUploadUrl.host.isNullOrBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
         require(resolvedUploadUrl.host == "api.cloudflare.com" || resolvedUploadUrl.host.endsWith(".cloudflarestream.com") ||
             resolvedUploadUrl.host.endsWith(".videodelivery.net")) { "Cloudflare ने असुरक्षित या अपरिचित upload host लौटाया।" }
 
@@ -3404,7 +3418,39 @@ internal object NativeVideoUploader {
         draft.put("location", location ?: JSONObject.NULL)
         draft.put("location_visibility", locationVisibility)
         NativeUploadDraftStore.save(context, session.userId, draft)
-        var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size)
+        var offset = if (finalizedVideoId.isNotBlank()) {
+            size
+        } else {
+            try {
+                readTusOffset(client, resolvedUploadUrl, size)
+            } catch (resumeError: Exception) {
+                val expiredSession = resumeError.message?.contains("resume check failed (404)") == true ||
+                    resumeError.message?.contains("resume check failed (410)") == true
+                if (!expiredSession) throw resumeError
+
+                withContext(Dispatchers.Main) {
+                    onStatus("पुराना upload session समाप्त हो गया। नया सुरक्षित session बनाकर upload फिर शुरू किया जा रहा है…")
+                    onProgress(0)
+                }
+                val (newUrl, newStreamId) = createTusSession()
+                require(newUrl.protocol == "https" && !newUrl.host.isNullOrBlank()) {
+                    "Cloudflare ने नया सुरक्षित upload URL नहीं लौटाया।"
+                }
+                require(newUrl.host == "api.cloudflare.com" || newUrl.host.endsWith(".cloudflarestream.com") ||
+                    newUrl.host.endsWith(".videodelivery.net")) {
+                    "Cloudflare ने नया असुरक्षित upload URL लौटाया।"
+                }
+                resolvedUploadUrl = newUrl
+                streamId = newStreamId
+                draft.put("upload_url", resolvedUploadUrl.toString())
+                draft.put("stream_id", streamId)
+                draft.put("offset", 0L)
+                draft.remove("video_id")
+                draft.remove("upload_complete")
+                NativeUploadDraftStore.save(context, session.userId, draft)
+                0L
+            }
+        }
         require(offset in 0L..size) { "Cloudflare ने upload का अमान्य resume offset दिया।" }
         draft.put("offset", offset)
         NativeUploadDraftStore.save(context, session.userId, draft)
