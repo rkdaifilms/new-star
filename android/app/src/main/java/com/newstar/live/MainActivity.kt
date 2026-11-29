@@ -3220,7 +3220,7 @@ private fun NativeVideoCard(
                                 } finally { likeBusy = false }
                             }
                         }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount") }
+                    ) { Text(if (likeBusy) "…" else if (liked) "♥\\n$likeCount" else "♡\\n$likeCount", color = if (liked) androidx.compose.ui.graphics.Color(0xFFFF3B70) else androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
                     TextButton(
                         onClick = {
                             commentsOpen = true
