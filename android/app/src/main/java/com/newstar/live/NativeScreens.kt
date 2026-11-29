@@ -3528,19 +3528,13 @@ fun NativeUploadScreen(session: NativeSession) {
                                         context.contentResolver.openFileDescriptor(audioUri, "r")?.use { }
                                             ?: error("चुनी हुई music file उपलब्ध नहीं है।")
                                     }
-                                    val outcome = if (selectedLicensedMusic != null) {
-                                        NativeCopyrightScan.Outcome(
-                                            scanStatus = "approved_catalog_track",
-                                            publishAllowed = true,
-                                            holdUpload = false,
-                                            note = "Approved New Star catalog track चुना गया है। Publish के समय Database उसकी मौजूदा license और synchronization permissions दोबारा जाँचेगा।"
-                                        )
-                                    } else {
-                                        val activeSession = NativeSupabase.validSession(context)
-                                            ?.takeIf { it.userId == session.userId }
-                                            ?: error("Copyright scan के लिए Login session सत्यापित नहीं हो सका।")
-                                        NativeCopyrightScan.scan(context, videoUri, activeSession, rightsConfirmed)
-                                    }
+                                    val activeSession = NativeSupabase.validSession(context)
+                                        ?.takeIf { it.userId == session.userId }
+                                        ?: error("Copyright scan के लिए Login session सत्यापित नहीं हो सका।")
+                                    val outcome = NativeCopyrightScan.scan(
+                                        context, videoUri, activeSession, rightsConfirmed,
+                                        selectedLicensedMusic?.id
+                                    )
                                     copyrightScanSessionId = outcome.scanSessionId
                                     copyrightReviewStatus = buildString {
                                         append(outcome.note)
@@ -3550,7 +3544,7 @@ fun NativeUploadScreen(session: NativeSession) {
                                         }
                                     }
                                     copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload &&
-                                        (selectedLicensedMusic != null || !outcome.scanSessionId.isNullOrBlank())
+                                        !outcome.scanSessionId.isNullOrBlank()
                                     if (!copyrightReviewed) {
                                         status = if (outcome.scanStatus == "match_found") {
                                             "Audio reference match मिला। Publish रोक दिया गया है; Rights Review और audio replacement जरूरी है।"
