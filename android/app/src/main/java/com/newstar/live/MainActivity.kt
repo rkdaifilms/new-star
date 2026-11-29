@@ -1830,7 +1830,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     countAllRows("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
                 }
                 val videosDeferred = async {
-                    countAllRows("/rest/v1/videos?select=id&user_id=eq.$encodedUserId&order=id")
+                    val visibilityFilter = if (creatorId == session.userId) "" else
+                        if (profile?.optBoolean("is_private") == true) "&visibility=in.(public,private)" else "&visibility=eq.public"
+                    countAllRows("/rest/v1/videos?select=id&user_id=eq.$encodedUserId$visibilityFilter&order=id")
                 }
                 Triple(followersDeferred.await(), followingDeferred.await(), videosDeferred.await())
             }
@@ -1864,8 +1866,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             if (!canViewVideos) {
                 videos = emptyList()
             } else {
+                val visibilityFilter = if (creatorId == session.userId) "" else
+                    if (creator.optBoolean("is_private")) "&visibility=in.(public,private)" else "&visibility=eq.public"
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId$visibilityFilter&order=created_at.desc&limit=60",
                     session
                 )
                 val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -1886,6 +1890,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
                             .put("video_url", row.optString("video_url"))
+                            .put("thumbnail_url", row.optString("thumbnail_url"))
                             .put("tags", row.optJSONArray("tags") ?: JSONArray())
                             .put("visibility", row.optString("visibility", "public"))
                     }
