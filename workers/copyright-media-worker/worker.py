@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -112,7 +112,23 @@ class CopyrightWorker:
         return url
 
     def download_audio(self, url: str, target: Path) -> None:
-        with self.session.get(url, stream=True, timeout=(15, 90)) as response:
+        current = url
+        response = None
+        for _ in range(4):
+            if not valid_download_url(current):
+                raise WorkerError("Cloudflare audio redirect target is not allowed")
+            response = self.session.get(current, stream=True, timeout=(15, 90), allow_redirects=False)
+            if response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get("Location")
+                response.close()
+                if not location:
+                    raise WorkerError("Cloudflare audio redirect omitted its target")
+                current = urljoin(current, location)
+                continue
+            break
+        if response is None:
+            raise WorkerError("Cloudflare audio download did not return a response")
+        with response:
             response.raise_for_status()
             length = int(response.headers.get("Content-Length", "0") or 0)
             if length > MAX_AUDIO_DOWNLOAD:
