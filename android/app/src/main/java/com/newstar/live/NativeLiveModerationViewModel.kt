@@ -24,8 +24,10 @@ internal data class NativeLiveModerationUiState(
 internal class NativeLiveModerationViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(NativeLiveModerationUiState())
     val state: StateFlow<NativeLiveModerationUiState> = mutableState.asStateFlow()
+
     private var pollJob: Job? = null
     private var refreshJob: Job? = null
+    private var actionJob: Job? = null
     private var roomId: String? = null
     private var session: NativeSession? = null
 
@@ -89,58 +91,69 @@ internal class NativeLiveModerationViewModel : ViewModel() {
             session?.accessToken == activeSession.accessToken
 
     fun setPermission(userId: String, permission: String, allowed: Boolean) {
-        perform(userId) {
+        perform(userId) { activeRoom, activeSession ->
             NativeLiveRepository.manageLiveMemberPermission(
-                roomId ?: return@perform,
-                userId,
-                permission,
-                allowed,
-                session ?: return@perform
+                activeRoom, userId, permission, allowed, activeSession
             )
         }
     }
 
     fun admitGuest(member: NativeLiveMember) {
         if (member.participantId.isBlank() || member.status != "requested") return
-        perform(member.userId) {
-            NativeLiveRepository.admitGuest(
-                roomId ?: return@perform,
-                member.participantId,
-                session ?: return@perform
-            )
+        perform(member.userId) { activeRoom, activeSession ->
+            NativeLiveRepository.admitGuest(activeRoom, member.participantId, activeSession)
         }
     }
 
     fun setModerator(userId: String, moderator: Boolean) {
-        perform(userId) {
+        perform(userId) { activeRoom, activeSession ->
             NativeLiveRepository.manageLiveMember(
-                roomId ?: return@perform, userId, "set-moderator", moderator, session ?: return@perform
+                activeRoom, userId, "set-moderator", moderator, activeSession
             )
         }
     }
 
     fun removeMember(userId: String) {
-        perform(userId) {
+        perform(userId) { activeRoom, activeSession ->
             NativeLiveRepository.manageLiveMember(
-                roomId ?: return@perform, userId, "remove-member", session = session ?: return@perform
+                activeRoom, userId, "remove-member", session = activeSession
             )
         }
     }
 
-    private fun perform(userId: String, action: suspend () -> Unit) {
-        if (mutableState.value.busyUserId != null) return
+    /**
+     * Bind every moderation action to the room and authenticated session that
+     * initiated it. If the host switches rooms while a request is in flight,
+     * the old response must never update the new room's UI state.
+     */
+    private fun perform(
+        userId: String,
+        action: suspend (activeRoom: String, activeSession: NativeSession) -> Unit
+    ) {
+        val activeRoom = roomId ?: return
+        val activeSession = session ?: return
+        if (userId.isBlank() || mutableState.value.busyUserId != null) return
+
         mutableState.update { it.copy(busyUserId = userId, error = "", notice = "") }
-        viewModelScope.launch {
+        actionJob = viewModelScope.launch {
             try {
-                action()
-                mutableState.update { it.copy(notice = "Participant settings updated.") }
-                refresh()
+                action(activeRoom, activeSession)
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update { it.copy(notice = "Participant settings updated.") }
+                    refresh()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(error = error.message ?: "Participant action पूरी नहीं हुई।") }
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update {
+                        it.copy(error = error.message ?: "Participant action पूरी नहीं हुई।")
+                    }
+                }
             } finally {
-                mutableState.update { it.copy(busyUserId = null) }
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update { it.copy(busyUserId = null) }
+                }
             }
         }
     }
@@ -150,6 +163,8 @@ internal class NativeLiveModerationViewModel : ViewModel() {
         pollJob = null
         refreshJob?.cancel()
         refreshJob = null
+        actionJob?.cancel()
+        actionJob = null
         roomId = null
         session = null
     }
