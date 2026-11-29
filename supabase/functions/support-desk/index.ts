@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
     }).select("id,target_type,target_id,reason,status,created_at").single();
     if (error || !report) return response({ok:false,error:"Your report could not be saved. Please retry."},500,headers);
     const ownerRows=await admin.schema("private").from("admin_users").select("user_id").eq("role","owner");
-    const notices=[{user_id:user.id,actor_id:null,type:"content_report_received",message:"आपकी report दर्ज हो गई है। टीम इसकी निष्पक्ष समीक्षा करेगी। Report ID: "+report.id,is_read:false}];
+    const notices=[{user_id:user.id,actor_id:user.id,type:"content_report_received",message:"आपकी report दर्ज हो गई है। टीम इसकी निष्पक्ष समीक्षा करेगी। Report ID: "+report.id,is_read:false}];
     for (const owner of ownerRows.data||[]) notices.push({user_id:owner.user_id,actor_id:user.id,type:"content_report_new",message:"New "+targetType+" report: "+reason,is_read:false});
     const {error:noticeError}=await admin.from("notifications").insert(notices);
     if (noticeError) console.error("Content report notification insert failed:",noticeError.message);
@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
       .select("id,category,subject,status,priority,created_at,updated_at").single();
     if (error || !ticket) return response({ok:false,error:"Your support request could not be saved. Please retry."},500,headers);
     const ownerRows=await admin.schema("private").from("admin_users").select("user_id").eq("role","owner");
-    const notices=[{user_id:user.id,actor_id:null,type:"support_ticket_received",message:"आपकी support request दर्ज हो गई है। Ticket ID: "+ticket.id+". टीम इसकी समीक्षा करेगी।",is_read:false}];
+    const notices=[{user_id:user.id,actor_id:user.id,type:"support_ticket_received",message:"आपकी support request दर्ज हो गई है। Ticket ID: "+ticket.id+". टीम इसकी समीक्षा करेगी।",is_read:false}];
     for (const owner of ownerRows.data||[]) notices.push({user_id:owner.user_id,actor_id:user.id,type:"support_ticket_new",message:"New support ticket: "+category+" — "+subject,is_read:false});
     const {error:noticeError}=await admin.from("notifications").insert(notices);
     if (noticeError) console.error("Support ticket notification insert failed:",noticeError.message);
