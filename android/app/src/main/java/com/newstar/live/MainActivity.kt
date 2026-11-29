@@ -4073,7 +4073,9 @@ internal fun NativeVideoCard(
     val commentAction = commentActionTarget
     if (commentAction != null) {
         val authorId = commentAction.optString("user_id")
-        val canDelete = session?.userId == video.userId
+        // A commenter may remove their own comment; the video owner may
+        // also moderate any comment on their video (enforced by the RLS policy).
+        val canDelete = session?.userId == authorId || session?.userId == video.userId
         val canBlock = !authorId.isBlank() && authorId != session?.userId
         AlertDialog(
             onDismissRequest = { if (!commentActionBusy) commentActionTarget = null },
@@ -4124,6 +4126,20 @@ internal fun NativeVideoCard(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (session != null && authorId.isNotBlank() && authorId != session.userId) {
+                        TextButton(
+                            enabled = !commentActionBusy && !reportState.isSubmitting,
+                            onClick = {
+                                reportTargetType = "comment"
+                                reportTargetId = commentAction.optString("id")
+                                reportReason = "harassment"
+                                reportDetails = ""
+                                reportViewModel.reset()
+                                commentActionTarget = null
+                                reportDialogOpen = true
+                            }
+                        ) { Text("Report comment") }
+                    }
                     if (canBlock) {
                         TextButton(
                             enabled = !commentActionBusy,
