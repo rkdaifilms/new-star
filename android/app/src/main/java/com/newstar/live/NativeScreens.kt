@@ -2586,8 +2586,8 @@ fun NativeUploadScreen(session: NativeSession) {
             rightsConfirmed = false
             copyrightReviewed = false
             copyrightReviewStatus = "Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।"
-            editing = true
-            status = if (source == "camera") "Camera recording मिल गई। Native editor में बदलाव करके Publish करें।" else "वीडियो चुना गया। Trim, rotate या mute सेट करके Apply edits दबाएँ।"
+            editing = false
+            status = "वीडियो तैयार है।"
         } catch (e: Exception) {
             selected = null
             status = e.message ?: "वीडियो metadata पढ़ नहीं सके।"
@@ -2872,24 +2872,6 @@ fun NativeUploadScreen(session: NativeSession) {
             OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("▣ Camera") }
         }
         if (selected != null) Text(selected?.lastPathSegment?.take(48).orEmpty(), style = MaterialTheme.typography.labelSmall)
-        if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
-            val isShort = sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_SHORT_DURATION_SECONDS
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (isShort) "📱 SHORTS POST" else "▶ LONG VIDEO POST",
-                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(if (isShort) "60 सेकंड तक · Shorts format · 9:16 recommended"
-                        else "61 सेकंड से 10 मिनट तक · Long Video · 16:9 recommended",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Text("Resolution: ${sourceWidth} × ${sourceHeight} · Duration: ${sourceDurationSeconds}s · File size: " +
-                        if (selectedFileSizeBytes > 0L) "%.2f MB".format(selectedFileSizeBytes / 1048576.0) else "पता लगाया जा रहा है",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        if (selected != null && videoInfoExpanded) {
-            Card(Modifier.fillMaxWidth()) { Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
-        }
         if (previewPlayer != null) {
             Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
                 AndroidView(
@@ -3492,10 +3474,6 @@ fun NativeUploadScreen(session: NativeSession) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("Copyright Check", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "जाँचें कि वीडियो, उसमें मौजूद आवाज़/फुटेज और चुना हुआ गाना आपका अपना है या आपके पास उसे इस्तेमाल और प्रकाशित करने की अनुमति है।",
-                        style = MaterialTheme.typography.bodySmall
-                    )
                     FilterChip(
                         selected = rightsConfirmed,
                         onClick = {
