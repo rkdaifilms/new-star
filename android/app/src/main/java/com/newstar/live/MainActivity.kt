@@ -2486,8 +2486,10 @@ private fun NativeHome(
                             // and its actions together instead of shrinking it inside a
                             // full-height portrait player.
                             Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
+                                modifier = Modifier.fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 16.dp),
+                                contentAlignment = androidx.compose.ui.Alignment.TopCenter
                             ) {
                                 NativeVideoCard(
                                     video = video,
@@ -2772,13 +2774,10 @@ private fun NativeVideoCard(
         )
     ) {
         Column {
-            // Leave a small top inset in immersive feed mode so the video is not
-            // pressed against the status area; keep the player and action panel
-            // within the same viewport on compact phones.
-            if (immersive) Spacer(Modifier.weight(0.12f))
+            // The Shorts player owns the full available portrait viewport.
             Box(
                 modifier = if (immersive) {
-                    Modifier.fillMaxWidth().weight(0.88f)
+                    Modifier.fillMaxWidth().weight(1f)
                 } else {
                     Modifier.fillMaxWidth().aspectRatio(videoAspectRatio)
                 }
@@ -2936,17 +2935,26 @@ private fun NativeVideoCard(
                                 followBusy = true
                                 scope.launch {
                                     try {
-                                        if (followLabel == "Following") {
-                                            val rows = NativeSupabase.get(
-                                                "/rest/v1/followers?select=id&follower_id=eq.${Uri.encode(current.userId)}&following_id=eq.${Uri.encode(video.userId)}&limit=1", current)
-                                            val id = rows.optJSONObject(0)?.optString("id").orEmpty()
-                                            if (id.isBlank()) throw IllegalStateException("Follow record नहीं मिला।")
-                                            NativeSupabase.delete("/rest/v1/followers?id=eq.${Uri.encode(id)}&follower_id=eq.${Uri.encode(current.userId)}", current)
-                                            followLabel = "Follow"
-                                        } else {
-                                            NativeSupabase.post("/rest/v1/followers",
-                                                JSONObject().put("follower_id", current.userId).put("following_id", video.userId), current)
-                                            followLabel = "Following"
+                                        when (followLabel) {
+                                            "Following" -> {
+                                                val rows = NativeSupabase.get(
+                                                    "/rest/v1/followers?select=id&follower_id=eq.${Uri.encode(current.userId)}&following_id=eq.${Uri.encode(video.userId)}&limit=1", current)
+                                                val id = rows.optJSONObject(0)?.optString("id").orEmpty()
+                                                if (id.isBlank()) throw IllegalStateException("Follow record नहीं मिला।")
+                                                NativeSupabase.delete("/rest/v1/followers?id=eq.${Uri.encode(id)}&follower_id=eq.${Uri.encode(current.userId)}", current)
+                                                followLabel = "Follow"
+                                            }
+                                            "Request Follow" -> {
+                                                NativeSupabase.post("/rest/v1/follow_requests",
+                                                    JSONObject().put("requester_id", current.userId)
+                                                        .put("target_user_id", video.userId).put("status", "pending"), current)
+                                                followLabel = "Requested"
+                                            }
+                                            "Follow" -> {
+                                                NativeSupabase.post("/rest/v1/followers",
+                                                    JSONObject().put("follower_id", current.userId).put("following_id", video.userId), current)
+                                                followLabel = "Following"
+                                            }
                                         }
                                     } catch (e: Exception) { followError = e.message ?: "Follow update नहीं हुआ।" }
                                     finally { followBusy = false }
