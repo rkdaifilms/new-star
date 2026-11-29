@@ -429,7 +429,7 @@ internal object NativeLiveRepository {
         require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
         val result = NativeSupabase.invokeFunction("cloudflare-live",
             JSONObject().put("action", "battle-join").put("battle_id", battleId), session)
-        if (!result.optBoolean("ok)) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
         return result
     }
 
