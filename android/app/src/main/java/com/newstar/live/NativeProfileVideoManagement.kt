@@ -107,9 +107,8 @@ class NativeProfileVideoManagementRepository {
     }
 }
 
-class NativeProfileVideoManagementViewModel(
-    private val repository: NativeProfileVideoManagementRepository = NativeProfileVideoManagementRepository()
-) : ViewModel() {
+class NativeProfileVideoManagementViewModel : ViewModel() {
+    private val repository = NativeProfileVideoManagementRepository()
     var uiState by mutableStateOf(NativeProfileVideoManagementUiState())
         private set
 
