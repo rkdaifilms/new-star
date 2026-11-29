@@ -3478,7 +3478,7 @@ internal object NativeVideoUploader {
                 NativeSupabase.upsert(
                     "/rest/v1/videos?on_conflict=$conflictTarget",
                     row,
-                    session,
+                    finalSession,
                     ignoreDuplicates = true
                 )
             )
