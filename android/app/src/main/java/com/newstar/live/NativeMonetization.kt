@@ -160,7 +160,7 @@ fun NativeMonetizationScreen(
         item {
             Text("Eligibility Rules", style = MaterialTheme.typography.titleLarge)
             Text("1,000 genuine followers: LIVE, LIVE Gifts, LIVE Gaming, Sponsorship and Campaign access, subject to server feature checks.")
-            Text("5,000 genuine followers plus either 1,000 eligible public long-video watch hours OR 300,000 eligible public Shorts views in the last 60 days: video/ads monetization review route.")
+            Text("5,000 genuine followers plus BOTH 1,000 eligible public long-video watch hours AND 300,000 eligible public Shorts views in the last 60 days: monetization review route.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
