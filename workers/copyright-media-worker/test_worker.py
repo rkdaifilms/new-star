@@ -10,6 +10,22 @@ from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_
 
 
 class WorkerSecurityTests(unittest.TestCase):
+    def test_edge_bridge_checks_attempt_for_heartbeat_identify_and_complete(self):
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "supabase" / "functions" / "copyright-media-worker" / "index.ts"
+        ).read_text(encoding="utf-8")
+        self.assertIn('p_attempt: attempt', source)
+        self.assertIn('job.attempts !== attempt', source)
+        self.assertIn('p_attempt: attempt,', source)
+        self.assertIn('heartbeat_copyright_media_scan_job", { p_job_id: jobId, p_attempt: attempt }', source)
+
+    def test_worker_sends_attempt_for_identify_heartbeat_and_failure(self):
+        source = Path(__file__).with_name("worker.py").read_text(encoding="utf-8")
+        self.assertIn('"attempt": job["attempt"]', source)
+        self.assertIn('"action": "heartbeat", "job_id": job["job_id"], "attempt": job["attempt"]', source)
+        self.assertIn('"action": "identify"', source)
+
     def test_claim_attempt_migration_fences_stale_workers(self):
         migration = (
             Path(__file__).resolve().parents[2]
