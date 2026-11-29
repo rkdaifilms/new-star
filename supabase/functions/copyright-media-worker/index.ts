@@ -80,49 +80,19 @@ Deno.serve(async (req: Request) => {
     };
   });
 
-  const { data: job, error: jobError } = await admin.schema("private")
-    .from("copyright_media_scan_jobs")
-    .select("id,video_id,user_id,stream_video_id,original_visibility,status,provider_event_id")
-    .eq("id", jobId).maybeSingle();
-  if (jobError || !job || job.video_id !== videoId || job.stream_video_id !== streamId) {
-    return json({ ok: false, error: "Copyright scan job not found or media identity mismatch" }, 404);
+  const result = await admin.rpc("complete_copyright_media_scan_job", {
+    p_job_id: jobId,
+    p_video_id: videoId,
+    p_stream_video_id: streamId,
+    p_provider_event_id: eventId,
+    p_status: status,
+    p_result: { provider: "acrcloud", status, matches: safeMatches },
+  });
+  if (result.error) {
+    const conflict = result.error.message.includes("not currently claimed");
+    return json({ ok: false, retry: !conflict,
+      error: conflict ? "Job is not currently claimed or event was already processed" :
+        "Could not atomically save copyright scan result" }, conflict ? 409 : 503);
   }
-  if (job.status !== "scanning") {
-    if (job.provider_event_id === eventId && job.status === status) {
-      return json({ ok: true, duplicate: true, status });
-    }
-    return json({ ok: false, error: "Job is not currently claimed by a worker" }, 409);
-  }
-
-  const completedAt = new Date().toISOString();
-  const { error: updateJobError } = await admin.schema("private")
-    .from("copyright_media_scan_jobs")
-    .update({
-      status, provider_event_id: eventId,
-      result: { provider: "acrcloud", status, matches: safeMatches },
-      completed_at: completedAt, updated_at: completedAt,
-    })
-    .eq("id", jobId).eq("status", "scanning");
-  if (updateJobError) return json({ ok: false, error: "Could not save scan result" }, 503);
-
-  if (status === "passed") {
-    const { error } = await admin.from("videos").update({
-      visibility: job.original_visibility,
-      processing_status: "published",
-    }).eq("id", videoId).eq("user_id", job.user_id).eq("video_provider", "cloudflare")
-      .eq("provider_video_id", streamId);
-    if (error) return json({ ok: false, retry: true, error: "Scan passed but video visibility update failed" }, 503);
-  } else {
-    const { error } = await admin.from("videos").update({
-      visibility: "private",
-      processing_status: "processing",
-    }).eq("id", videoId).eq("user_id", job.user_id).eq("video_provider", "cloudflare")
-      .eq("provider_video_id", streamId);
-    if (error) return json({ ok: false, retry: true, error: "Video could not be kept private after scan" }, 503);
-  }
-
-  return json({ ok: true, status, video_private: status !== "passed",
-    note: status === "passed"
-      ? "No reference match was returned. This is not legal copyright clearance; creator rights declaration still applies."
-      : "Video remains private for human rights review. A fingerprint match alone is not a legal claim." });
+  return json(result.data || { ok: true, status });
 });
