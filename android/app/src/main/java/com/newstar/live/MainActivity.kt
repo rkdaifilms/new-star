@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val notificationType = mutableStateOf<String?>(null)
     private val openGamingSignal = mutableIntStateOf(0)
     private val sharedVideoId = mutableStateOf<String?>(null)
+    private val sharedLiveRoomId = mutableStateOf<String?>(null)
     private val referralId = mutableStateOf<String?>(null)
     private var referralSyncInProgress = false
 
@@ -192,6 +193,8 @@ class MainActivity : ComponentActivity() {
             .onFailure { android.util.Log.e("NewStarStartup", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Shared-video intent ignored", it) }
+        runCatching { handleSharedLiveRoomIntent(intent) }
+            .onFailure { android.util.Log.e("NewStarStartup", "Shared LIVE intent ignored", it) }
         runCatching { handleReferralIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Referral intent ignored", it) }
 
@@ -210,6 +213,8 @@ class MainActivity : ComponentActivity() {
                     },
                     sharedVideoId = sharedVideoId.value,
                     onSharedVideoIntentHandled = { sharedVideoId.value = null },
+                    sharedLiveRoomId = sharedLiveRoomId.value,
+                    onSharedLiveRoomIntentHandled = { sharedLiveRoomId.value = null },
                     referralId = referralId.value,
                     onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
                     gamingRoomId = activeGamingRoomState.value,
@@ -236,6 +241,8 @@ class MainActivity : ComponentActivity() {
             .onFailure { android.util.Log.e("NewStarIntent", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarIntent", "Shared-video intent ignored", it) }
+        runCatching { handleSharedLiveRoomIntent(intent) }
+            .onFailure { android.util.Log.e("NewStarIntent", "Shared LIVE intent ignored", it) }
         runCatching { handleReferralIntent(intent) }
             .onFailure { android.util.Log.e("NewStarIntent", "Referral intent ignored", it) }
     }
@@ -293,6 +300,21 @@ class MainActivity : ComponentActivity() {
         val candidate = uri.getQueryParameter("video") ?: if (isAppLink) uri.lastPathSegment else null
         val safeId = candidate?.takeIf { it.length in 1..128 && it.matches(Regex("[A-Za-z0-9_-]+")) }
         if (safeId != null) sharedVideoId.value = safeId
+    }
+
+    private fun handleSharedLiveRoomIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true) &&
+            uri.path.equals("/live.html", ignoreCase = true)
+        val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
+            uri.host.equals("live", ignoreCase = true)
+        if (!isHttpsLink && !isAppLink) return
+        val candidate = uri.getQueryParameter("room_id")
+        val safeId = candidate?.takeIf {
+            it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))
+        }
+        if (safeId != null) sharedLiveRoomId.value = safeId
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
@@ -393,6 +415,8 @@ private fun NativeApp(
     onNotificationIntentHandled: () -> Unit,
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
+    sharedLiveRoomId: String?,
+    onSharedLiveRoomIntentHandled: () -> Unit,
     referralId: String?,
     onGoogleSignIn: () -> Unit,
     gamingRoomId: String?,
@@ -407,6 +431,7 @@ private fun NativeApp(
     var page by remember { mutableStateOf("Home") }
     var selectedCreatorId by remember { mutableStateOf<String?>(null) }
     var selectedSharedVideoId by remember { mutableStateOf<String?>(null) }
+    var selectedLiveRoomId by remember { mutableStateOf<String?>(null) }
     var selectedOfflineVideo by remember { mutableStateOf<NativeVideo?>(null) }
     var inboxTargetId by remember { mutableStateOf<String?>(null) }
     var inboxTargetRequestId by remember { mutableIntStateOf(0) }
@@ -425,11 +450,13 @@ private fun NativeApp(
     val pageHistory = remember { mutableStateListOf<String>() }
     fun navigateTo(destination: String) {
         if (destination != page) {
+            if (page == "Live" && destination != "Live") selectedLiveRoomId = null
             pageHistory.add(page)
             page = destination
         }
     }
     fun navigateBack() {
+        if (page == "Live") selectedLiveRoomId = null
         if (pageHistory.isNotEmpty()) {
             page = pageHistory.removeAt(pageHistory.lastIndex)
         } else if (page != "Home") {
@@ -672,6 +699,14 @@ private fun NativeApp(
         navigateTo("Shared Video")
         onSharedVideoIntentHandled()
     }
+    LaunchedEffect(sharedLiveRoomId, session?.userId) {
+        val incomingId = sharedLiveRoomId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        selectedLiveRoomId = incomingId
+        if (session != null) {
+            navigateTo("Live")
+            onSharedLiveRoomIntentHandled()
+        }
+    }
     LaunchedEffect(notificationCreatorId, notificationRowId, notificationType, session?.userId) {
         val current = session
         val creatorId = notificationCreatorId
@@ -850,7 +885,7 @@ private fun NativeApp(
                 "Privacy" -> NativeInfoScreen("Privacy")
                 "Creator AI" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
                 "Help Center" -> NativeHelpCenterScreen(session!!)
-                "Live" -> NativeLiveDiscoveryScreen(session!!)
+                "Live" -> NativeLiveDiscoveryScreen(session!!, selectedLiveRoomId)
                 "Gaming" -> NativeGamingScreen(
                     session = session!!,
                     roomId = gamingRoomId,
@@ -927,7 +962,7 @@ private fun NativeRuntimeConfigBanner(config: JSONObject) {
 }
 
 @Composable
-private fun NativeLiveDiscoveryScreen(session: NativeSession) {
+private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: String? = null) {
     var rooms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -961,8 +996,10 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
         loading = true
         error = ""
         try {
+            val roomFocusFilter = focusedRoomId?.takeIf { it.isNotBlank() }
+                ?.let { "&id=eq.${Uri.encode(it)}" }.orEmpty()
             val rows = NativeSupabase.get(
-                "/rest/v1/live_rooms?select=id,creator_id,room_title,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true&order=started_at.desc&limit=50",
+                "/rest/v1/live_rooms?select=id,creator_id,room_title,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true$roomFocusFilter&order=started_at.desc&limit=50",
                 session
             )
             val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -1004,7 +1041,13 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        if (!loading && rooms.isEmpty() && error.isBlank()) Text("अभी कोई Creator Live नहीं है।")
+        if (!loading && rooms.isEmpty() && error.isBlank()) {
+            Text(
+                if (focusedRoomId.isNullOrBlank()) "अभी कोई Creator Live नहीं है।"
+                else "यह LIVE Room अब active नहीं है या link expire हो गया है।",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(rooms) { room ->
                 val playback = room.optString("stream_playback_url")
