@@ -19,7 +19,7 @@ Sign and send:
 {"action":"claim","limit":5}
 ```
 
-The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five.
+The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five. The signed `heartbeat` action extends the active job lease during long downloads and FFmpeg processing.
 
 ## Required worker processing
 
@@ -74,7 +74,7 @@ The queue, SQL claim RPC, signed callback endpoint, and playback gate are deploy
 The repository includes a standalone Python worker under `workers/copyright-media-worker/`:
 
 - Uses the signed bridge to claim only queued jobs.
-- Requests Cloudflare's audio-only download resource for the exact claimed Stream ID, polls until ready, and validates the returned HTTPS download host.
+- Requests Cloudflare's audio-only download resource for the exact claimed Stream ID, polls the same audio-only endpoint until ready, and validates every HTTPS redirect target.
 - Downloads with a 1 GB hard cap, extracts two separate 12-second mono 16 kHz samples using FFmpeg, and submits them to the signed ACRCloud identify action.
 - Uses a temporary directory per job so source audio and samples are removed after each run.
 - Runs in a non-root, read-only Docker container with bounded CPU, memory, and temporary storage.
