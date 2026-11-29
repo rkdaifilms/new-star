@@ -853,7 +853,8 @@ private fun NativeApp(
                     session = session!!,
                     roomId = gamingRoomId,
                     onStart = { title -> onStartGaming(session!!, title) },
-                    onStop = { onStopGaming(session!!) }
+                    onStop = { onStopGaming(session!!) },
+                    onBack = { navigateBack() }
                 )
                 "Creator" -> selectedCreatorId?.let { creatorId ->
                     NativePublicCreatorScreen(creatorId, session!!) {
