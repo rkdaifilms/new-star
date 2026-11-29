@@ -4357,6 +4357,7 @@ fun NativeGamingScreen(
 ) {
     val context = LocalContext.current
     var gameSearchQuery by remember { mutableStateOf("") }
+    var submittedGameSearch by remember { mutableStateOf("") }
     var gameLaunchMessage by remember { mutableStateOf("") }
     var shareGameAudio by remember { mutableStateOf(false) }
     val launchableApps = remember(context.packageName) {
@@ -4372,8 +4373,8 @@ fun NativeGamingScreen(
             .distinctBy { it.second }
             .sortedBy { it.first.lowercase() }
     }
-    val matchingLaunchableApps = remember(launchableApps, gameSearchQuery) {
-        val query = gameSearchQuery.trim()
+    val matchingLaunchableApps = remember(launchableApps, gameSearchQuery, submittedGameSearch) {
+        val query = (if (submittedGameSearch.isNotBlank()) submittedGameSearch else gameSearchQuery).trim()
         if (query.isBlank()) launchableApps.take(12)
         else launchableApps.filter { it.first.contains(query, ignoreCase = true) || it.second.contains(query, ignoreCase = true) }.take(20)
     }
@@ -4515,18 +4516,39 @@ fun NativeGamingScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .imePadding()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("Native Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("अपने फोन में गेम या ऐप खोजें", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = gameSearchQuery,
-                    onValueChange = { gameSearchQuery = it.take(80) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("गेम या ऐप का नाम लिखकर खोजें") },
-                    singleLine = true
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = gameSearchQuery,
+                        onValueChange = {
+                            gameSearchQuery = it.take(80)
+                            submittedGameSearch = ""
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("गेम या ऐप का नाम लिखें") },
+                        placeholder = { Text("जैसे Free Fire, PUBG") },
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = { submittedGameSearch = gameSearchQuery.trim() },
+                        enabled = gameSearchQuery.isNotBlank()
+                    ) { Text("Search") }
+                }
                 Text(
                     if (state.streaming) "Gaming LIVE चालू है। नीचे Open दबाकर गेम खोलें; स्क्रीन कैप्चर जारी रहेगा।"
                     else "पहले Gaming LIVE शुरू करें, फिर यहाँ से गेम खोलें। Android में installed और launchable ऐप ही दिखेंगे।",
@@ -4600,7 +4622,10 @@ fun NativeGamingScreen(
             onValueChange = gamingViewModel::setTitle,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Gaming room title") },
-            enabled = !state.preparing && !state.streaming
+            placeholder = { Text("उदाहरण: Free Fire Squad LIVE") },
+            supportingText = { Text("यह title LIVE room में दिखेगा।") },
+            enabled = !state.preparing && !state.streaming,
+            singleLine = true
         )
         Button(
             enabled = !state.preparing && !state.streaming && state.title.trim().isNotEmpty(),
