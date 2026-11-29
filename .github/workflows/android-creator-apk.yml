@@ -31,6 +31,27 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      # Reuse one debug signing key across clean GitHub runners. Without this cache,
+      # every APK gets a different certificate and Android refuses in-place updates.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: new-star-android-debug-keystore-v1
+      - name: Create stable Android debug signing key when cache is empty
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
@@ -45,7 +66,7 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Upload installable APK immediately after build
         if: success()
@@ -55,6 +76,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             new-star-android-apk-sha256.txt
+            new-star-android-signing-certificate.txt
           if-no-files-found: error
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
