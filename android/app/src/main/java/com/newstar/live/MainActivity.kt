@@ -2827,7 +2827,6 @@ private fun NativeVideoCard(
                         }
                     }
                 }
-            }
             if (immersive) {
                 // Shorts-style overlay: keep the video edge-to-edge and place
                 // real actions on top of the video instead of below a clipped player.
@@ -2965,6 +2964,7 @@ private fun NativeVideoCard(
                             color = androidx.compose.ui.graphics.Color.White) }
                     }
                 }
+            }
             }
             if (!immersive) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (video.caption.isNotBlank()) {
