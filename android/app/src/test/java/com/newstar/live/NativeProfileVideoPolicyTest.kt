@@ -34,6 +34,38 @@ class NativeProfileVideoPolicyTest {
     }
 
     @Test
+    fun resolvesOnlyOwnerScopedVideoStoragePaths() {
+        assertEquals(
+            "creator-1/video.mp4",
+            NativeProfileVideoPolicy.storagePath(
+                "storage://videos/creator-1/video.mp4",
+                "creator-1"
+            )
+        )
+        assertEquals(
+            "creator-1/video.mp4",
+            NativeProfileVideoPolicy.storagePath(
+                "https://project.supabase.co/storage/v1/object/sign/videos/creator-1/video.mp4?token=abc",
+                "creator-1"
+            )
+        )
+        assertEquals(
+            null,
+            NativeProfileVideoPolicy.storagePath(
+                "storage://videos/another-user/video.mp4",
+                "creator-1"
+            )
+        )
+        assertEquals(
+            null,
+            NativeProfileVideoPolicy.storagePath(
+                "storage://videos/creator-1/../another-user/video.mp4",
+                "creator-1"
+            )
+        )
+    }
+
+    @Test
     fun enforcesWebTitleAndHashtagLengthLimits() {
         NativeProfileVideoPolicy.validate("x".repeat(2000), "x".repeat(1000), "public")
         assertThrows(IllegalArgumentException::class.java) {
