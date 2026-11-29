@@ -36,6 +36,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -226,6 +227,14 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
     var followerCount by remember(session.userId) { mutableIntStateOf(0) }
     var followingCount by remember(session.userId) { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
+    val profileTabHistory = remember { mutableStateListOf<String>() }
+    BackHandler(enabled = editing || profileTabHistory.isNotEmpty()) {
+        if (editing) {
+            editing = false
+        } else if (profileTabHistory.isNotEmpty()) {
+            videoTab = profileTabHistory.removeAt(profileTabHistory.lastIndex)
+        }
+    }
     var activeProfileVideoIndex by remember(session.userId) { mutableIntStateOf(-1) }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
@@ -799,7 +808,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
-                    FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
+                    FilterChip(selected = videoTab == tab, onClick = { if (tab != videoTab) { profileTabHistory.add(videoTab); videoTab = tab } }, label = { Text(tab) })
                 }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -2225,6 +2234,13 @@ fun NativeUploadScreen(session: NativeSession) {
     var overlayTextY by remember { mutableFloatStateOf(0f) }
     var previewTextSize by remember { mutableStateOf(IntSize.Zero) }
     var videoInfoExpanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = editing || cameraStudioOpen || videoInfoExpanded) {
+        when {
+            editing -> editing = false
+            cameraStudioOpen -> cameraStudioOpen = false
+            videoInfoExpanded -> videoInfoExpanded = false
+        }
+    }
     var videoInfoDetails by remember { mutableStateOf("") }
     var splitAtSeconds by remember { mutableStateOf("") }
     var splitParts by remember { mutableStateOf<List<Uri>>(emptyList()) }
