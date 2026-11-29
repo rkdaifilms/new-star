@@ -60,7 +60,7 @@ Deno.serve(async (req: Request) => {
   const timestamp = req.headers.get("x-newstar-timestamp") || "";
   const signature = req.headers.get("x-newstar-signature") || "";
   const timestampSeconds = Number(timestamp);
-  if (!/^\\d{10}$/.test(timestamp) || !Number.isFinite(timestampSeconds) ||
+  if (!/^\d{10}$/.test(timestamp) || !Number.isFinite(timestampSeconds) ||
       Math.abs(Date.now() / 1000 - timestampSeconds) > 300) {
     return json({ ok: false, error: "Webhook timestamp invalid or expired" }, 401);
   }
