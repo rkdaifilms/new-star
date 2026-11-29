@@ -71,7 +71,7 @@ object NativeVideoUploadWork {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             uniqueName(userId),
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
         return request.id
