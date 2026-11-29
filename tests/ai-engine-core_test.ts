@@ -489,3 +489,45 @@ Deno.test("music license revocation automatically makes linked videos private", 
     if (!migration.includes(required)) throw new Error("Automatic linked-video protection is missing: " + required);
   }
 });
+
+
+Deno.test("copyright fingerprint scan requires a signed-in user and validates bounded audio input", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'if (!authorization.startsWith("Bearer "))',
+    'userClient.auth.getUser()',
+    "encoded.length > 7_000_000",
+    "sample.byteLength < 1024",
+    "sample.byteLength > 5 * 1024 * 1024",
+    "Unsupported audio sample type"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan input/auth guard missing: " + required);
+  }
+});
+
+Deno.test("copyright scan never treats no fingerprint match as proof of copyright clearance", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'scan_status: "no_match"',
+    "publish_allowed: false",
+    "requires_rights_review: true",
+    "This is not proof that the audio is copyright-free",
+    "hold_upload: true"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan fail-closed policy missing: " + required);
+  }
+});
+
+Deno.test("copyright fingerprint matches and provider errors both hold publication for rights review", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'scan_status: recognized ? "match_found" : "no_match"',
+    "hold_upload: recognized",
+    'scan_status: "inconclusive"',
+    'scan_status: "scan_error"',
+    'scan_status: "unavailable"',
+    "publish_allowed: false"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan publish hold missing: " + required);
+  }
+});
