@@ -213,6 +213,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var contactEmail by remember { mutableStateOf("") }
+    var education by remember { mutableStateOf("") }
+    var publicEmail by remember { mutableStateOf(false) }
+    var publicPhone by remember { mutableStateOf(false) }
     var isPrivate by remember { mutableStateOf(false) }
     var locationVisibility by remember { mutableStateOf("hidden") }
     var locationQuery by remember { mutableStateOf("") }
@@ -401,6 +405,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             } else null
             val user = NativeSupabase.currentUser(session)
             val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+            contactEmail = metadata.optString("contact_email").orEmpty()
+            education = metadata.optString("education").orEmpty()
+            publicEmail = metadata.optBoolean("contact_email_public", false)
+            publicPhone = metadata.optBoolean("contact_phone_public", false)
             val extrasRows = NativeSupabase.get(
                 "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$id",
                 session
@@ -456,6 +464,11 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
         finally { loading = false }
     }
 
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
+        MaterialTheme.colorScheme.surface,
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    )))) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -620,6 +633,15 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
+                OutlinedTextField(education, { education = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Education · पढ़ाई / स्कूल / कॉलेज") }, minLines = 2)
+                OutlinedTextField(contactEmail, { contactEmail = it.trim() }, Modifier.fillMaxWidth(),
+                    label = { Text("Contact Email / Gmail ID") }, singleLine = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show contact email publicly")
+                    Switch(checked = publicEmail, onCheckedChange = { publicEmail = it })
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -684,7 +706,12 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     FilterChip(selected = locationVisibility == "public",
                         onClick = { locationVisibility = "public" }, label = { Text("Public") })
                 }
-                Text("Social links", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show phone number publicly")
+                    Switch(checked = publicPhone, onCheckedChange = { publicPhone = it })
+                }
+                Text("Social links & contact", style = MaterialTheme.typography.titleSmall)
                 listOf("website" to "Website", "facebook" to "Facebook",
                     "instagram" to "Instagram", "youtube" to "YouTube",
                     "tiktok" to "TikTok", "whatsapp" to "WhatsApp", "phone" to "Phone"
@@ -711,6 +738,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
+                                    .put("contact_email", contactEmail.trim())
+                                    .put("education", education.trim())
+                                    .put("contact_email_public", publicEmail)
+                                    .put("contact_phone_public", publicPhone)
                                 socialLinks.forEach { (key, value) -> metadata.put(key, value.trim()) }
                                 NativeSupabase.updateUserMetadata(metadata, session)
                                 NativeSupabase.upsert(
@@ -770,6 +801,14 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
             } else {
                 Text(bio)
+                if (education.isNotBlank()) {
+                    Text("Education", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                    Text(education, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (publicEmail && contactEmail.isNotBlank()) Text("Email · " + contactEmail,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (publicPhone && socialLinks["phone"].orEmpty().isNotBlank()) Text("Phone · " + socialLinks["phone"],
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val visibleSocialLinks = listOf(
                     "website" to "Website", "facebook" to "Facebook",
                     "instagram" to "Instagram", "youtube" to "YouTube",
@@ -1069,6 +1108,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 ) { Text("Keep video") }
             }
         )
+    }
     }
 }
 
