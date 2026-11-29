@@ -71,6 +71,35 @@ For `match_found`, include only concise title/artist/ISRC/score metadata. A fing
 
 The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. The latest claim-attempt fencing migration and matching Edge Function source are committed to the feature branch but are not yet applied/deployed together in production; the deployed Edge Function is still on its previous contract. Roll out the SQL migration and matching Edge Function as a coordinated change while no worker is processing jobs. Until the worker and secrets exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
 
+## Coordinated production rollout checklist
+
+The claim-attempt contract is intentionally not backward-compatible with the old callback payload. Do not apply only the SQL migration or only the new Edge Function.
+
+1. Pause the external worker scheduler/container so no new claims or callbacks are sent. Confirm the worker process is stopped; do not infer this from an empty queue.
+2. Wait for any in-flight scan to finish, or deliberately let its lease expire. Check that there are no rows with `status = 'scanning'` before proceeding. If any remain, stop the rollout and investigate them.
+3. Apply the branch migrations in timestamp order, including the heartbeat, claim-attempt fencing, and exhausted-job finalization migrations (`20261130015000`, `20261130016000`, and `20261130017000`), after confirming all earlier required queue migrations are present.
+4. Deploy the matching `copyright-media-worker` Edge Function from the same branch revision. Verify the deployed function version and inspect logs for signature/attempt validation errors.
+5. Run a controlled non-production claim/heartbeat/identify/complete test with a test video and confirm stale attempts are rejected.
+6. Only after the bridge and database contracts are verified, resume the external worker scheduler and monitor job status, heartbeat age, retry counts, and private-video behavior.
+
+Read-only preflight query (run before step 3):
+
+```sql
+select status, count(*) as jobs
+from private.copyright_media_scan_jobs
+group by status
+order by status;
+
+select id, status, attempts, updated_at
+from private.copyright_media_scan_jobs
+where status = 'scanning'
+order by updated_at;
+```
+
+If the second query returns any rows, do not proceed until each active worker is drained or its lease is deliberately expired and the resulting job state is understood. Never delete scan jobs to make the preflight pass. Keep videos private during the rollout. Do not resume workers until both the database migration set and matching Edge Function are deployed.
+
+Rollback is also coordinated: pause workers first, then restore a database/function pair with matching RPC signatures. Do not roll back only the Edge Function while the attempt-aware SQL functions are active.
+
 ## Trusted media worker implementation
 
 The repository includes a standalone Python worker under `workers/copyright-media-worker/`:
