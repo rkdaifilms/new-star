@@ -7,7 +7,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-nepal.netlify.app",
 ]);
 const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
-const MAX_DURATION_SECONDS = 3 * 60 * 60;
+const MAX_DURATION_SECONDS = 10 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-delta.vercel.app";
