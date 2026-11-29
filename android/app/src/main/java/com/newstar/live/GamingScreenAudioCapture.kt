@@ -41,6 +41,12 @@ internal class GamingScreenAudioCapture(
         captureTimeNs: Long
     ): Long {
         if (released) return captureTimeNs
+        // Mute microphone samples even if playback capture is unsupported or fails.
+        // This prevents muted microphone audio leaking through an active game-audio track.
+        if (!microphoneEnabled()) {
+            val safeBytes = bytesRead.coerceIn(0, buffer.capacity())
+            for (index in 0 until safeBytes) buffer.put(index, 0)
+        }
         if (audioFormat != AudioFormat.ENCODING_PCM_16BIT || channelCount !in 1..2 ||
             sampleRate <= 0 || bytesRead < 2 || bytesRead > buffer.capacity()
         ) {

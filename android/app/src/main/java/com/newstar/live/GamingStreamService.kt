@@ -114,12 +114,13 @@ class GamingStreamService : Service() {
             val audioBuilder = JavaAudioDeviceModule.builder(applicationContext)
                 .setAudioFormat(android.media.AudioFormat.ENCODING_PCM_16BIT)
             if (includeSystemAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                screenAudioCapture = GamingScreenAudioCapture(
+                val playbackCapture = GamingScreenAudioCapture(
                     projectionProvider = { capturer?.getMediaProjection() },
                     microphoneEnabled = { includeMic },
                     onUnavailable = { message -> emit("audio_warning", message) }
                 )
-                audioBuilder.setAudioBufferCallback(screenAudioCapture)
+                screenAudioCapture = playbackCapture
+                audioBuilder.setAudioBufferCallback(playbackCapture)
             }
             audioDeviceModule = audioBuilder.createAudioDeviceModule()
             factoryBuilder.setAudioDeviceModule(audioDeviceModule!!)
