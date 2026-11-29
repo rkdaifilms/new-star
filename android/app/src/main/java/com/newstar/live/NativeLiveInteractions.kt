@@ -277,6 +277,20 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
     var busyGift by remember(roomId) { mutableStateOf("") }
     var notice by remember(roomId) { mutableStateOf("") }
     var error by remember(roomId) { mutableStateOf("") }
+    var flyingGift by remember(roomId) { mutableStateOf("") }
+    var giftAnimationToken by remember(roomId) { mutableIntStateOf(0) }
+    val giftRise = remember(roomId) { Animatable(0f) }
+    val giftAlpha = remember(roomId) { Animatable(0f) }
+
+    LaunchedEffect(giftAnimationToken) {
+        if (giftAnimationToken > 0) {
+            giftRise.snapTo(0f)
+            giftAlpha.snapTo(1f)
+            giftRise.animateTo(-110f, animationSpec = tween(1000))
+            giftAlpha.animateTo(0f, animationSpec = tween(250))
+            flyingGift = ""
+        }
+    }
 
     suspend fun refresh() {
         try {
@@ -321,6 +335,7 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
     }
 
     Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (roomType == "gaming") "Gaming LIVE Gifts" else "LIVE Room Gifts",
@@ -367,6 +382,13 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
                                     )
                                     balance = result.optInt("remaining_coins", balance - coins)
                                     notice = "$name gift server ने स्वीकार किया।"
+                                    flyingGift = when (name.lowercase()) {
+                                        "rose" -> "🌹"; "coffee" -> "☕"; "heart" -> "💖"; "glasses" -> "🕶️"
+                                        "car" -> "🚗"; "yacht" -> "🛥️"; "lion" -> "🦁"; "diamond" -> "💎"
+                                        "crown" -> "👑"; "jet" -> "✈️"; "castle" -> "🏰"; "dragon" -> "🐉"
+                                        "galaxy" -> "🌌"; "universe" -> "🌠"; else -> "🎁"
+                                    }
+                                    giftAnimationToken++
                                     refresh()
                                 } catch (failure: Exception) {
                                     error = failure.message ?: "Gift नहीं भेजा गया।"
@@ -387,6 +409,15 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
                     )
                 }
             }
+        }
+        if (flyingGift.isNotBlank()) {
+            Text(
+                flyingGift,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
+                    .graphicsLayer { translationY = giftRise.value; alpha = giftAlpha.value },
+                fontSize = 58.sp
+            )
+        }
         }
     }
 }
