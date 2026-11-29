@@ -47,7 +47,7 @@ begin
    where id = new.copyright_scan_id for update;
   if not found
      or v_scan.user_id is distinct from auth.uid()
-     or v_scan.scan_status not in ('no_match','no_audio_track')
+     or v_scan.scan_status <> 'no_match'
      or v_scan.publish_allowed is distinct from true
      or v_scan.hold_upload is distinct from false
      or v_scan.matched is distinct from false
