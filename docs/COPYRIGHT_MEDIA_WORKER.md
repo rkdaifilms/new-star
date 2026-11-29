@@ -47,7 +47,7 @@ Send a signed request such as:
 }
 ```
 
-For `match_found`, include only concise title/artist/ISRC/score metadata. A fingerprint match alone is not a legal claim. Matching, inconclusive, and failed videos remain private for review. A passed no-match scan restores the video's saved visibility, while the creator's rights declaration remains required.
+For `match_found`, include only concise title/artist/ISRC/score metadata. A fingerprint match alone is not a legal claim. Matching, inconclusive, and failed videos remain private for review. A passed no-match scan restores the video's saved visibility through one atomic SQL transaction, while the creator's rights declaration remains required.
 
 ## Not yet live
 
