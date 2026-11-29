@@ -89,11 +89,11 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: rate, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
+  const { data: rateAllowed, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
     p_user_id: user.id,
-    p_action: "copyright_scan",
+    p_limit: 20,
   });
-  if (rateError || rate === false || (rate && typeof rate === "object" && (rate.allowed === false || rate.ok === false))) {
+  if (rateError || rateAllowed !== true) {
     return reply({ ok: false, error: rateError ? "Copyright scan rate limit is unavailable" : "Copyright scan limit reached" }, rateError ? 503 : 429, headers);
   }
 
