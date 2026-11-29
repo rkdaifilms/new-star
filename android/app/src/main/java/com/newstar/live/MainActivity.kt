@@ -67,7 +67,8 @@ private const val PUBLIC_API_KEY = "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2it
 data class NativeVideo(
     val id: String, val url: String, val caption: String, val username: String,
     val category: String, val likes: Int, val views: Int, val type: String,
-    val userId: String = ""
+    val userId: String = "",
+    val creatorAvatarUrl: String = ""
 )
 
 class MainActivity : ComponentActivity() {
@@ -3548,6 +3549,22 @@ private fun NativeVideoCard(
 }
 
 private object NativeFeed {
+    private suspend fun creatorAvatarUrls(rows: List<JSONObject>, session: NativeSession?): Map<String, String> {
+        val ids = rows.mapNotNull { it.optString("user_id").takeIf { id -> id.isNotBlank() } }.distinct()
+        if (ids.isEmpty()) return emptyMap()
+        val filter = Uri.encode("(" + ids.joinToString(",") + ")")
+        val profiles = NativeSupabase.get(
+            "/rest/v1/creator_public_profiles?select=user_id,avatar_url&user_id=in.$filter",
+            session
+        )
+        return (0 until profiles.length()).mapNotNull { index ->
+            val profile = profiles.optJSONObject(index) ?: return@mapNotNull null
+            val id = profile.optString("user_id")
+            val avatar = profile.optString("avatar_url")
+            if (id.isNotBlank() && avatar.startsWith("https://")) id to avatar else null
+        }.toMap()
+    }
+
     private suspend fun blockedCreatorIds(session: NativeSession?): Set<String> {
         if (session == null) return emptySet()
         val rows = NativeSupabase.get(
@@ -3584,11 +3601,13 @@ private object NativeFeed {
             ?: throw IllegalStateException("Video search playback response invalid.")
         if (!resolved.optBoolean("ok")) throw IllegalStateException("Video search playback URL resolve नहीं हुआ।")
         val urls = resolved.optJSONObject("urls") ?: JSONObject()
+        val avatarUrls = creatorAvatarUrls(byId.values.toList(), session)
         byId.mapNotNull { (id, row) ->
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                avatarUrls[row.optString("user_id")].orEmpty())
         }
     }
 
@@ -3664,13 +3683,15 @@ private object NativeFeed {
             ?: throw IllegalStateException("Video URL response invalid.")
         if (!resolved.optBoolean("ok")) throw IllegalStateException("वीडियो एक्सेस सत्यापित नहीं हुआ।")
         val urls = resolved.optJSONObject("urls") ?: JSONObject()
+        val avatarUrls = creatorAvatarUrls(byId.values.toList(), session)
         byId.mapNotNull { (id, row) ->
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption").takeUnless { it == "null" }.orEmpty(),
                 row.optString("username").takeUnless { it == "null" }.orEmpty(),
                 row.optString("category").takeUnless { it == "null" }.orEmpty(),
                 row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                avatarUrls[row.optString("user_id")].orEmpty())
         }
     }
 
@@ -3699,12 +3720,14 @@ private object NativeFeed {
         val resolved = NativeSupabase.invokeFunction("video-url", JSONObject().put("video_ids", videoIds), session)
         if (!resolved.optBoolean("ok")) throw IllegalStateException("Following video playback URL resolve नहीं हुआ।")
         val urls = resolved.optJSONObject("urls") ?: JSONObject()
+        val avatarUrls = creatorAvatarUrls(sourceRows, session)
         sourceRows.mapNotNull { row ->
             val id = row.optString("id")
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                avatarUrls[row.optString("user_id")].orEmpty())
         }
     }
     suspend fun loadSharedVideo(videoId: String, session: NativeSession?): NativeVideo = withContext(Dispatchers.IO) {
@@ -3729,6 +3752,7 @@ private object NativeFeed {
         val playback = resolved.optJSONObject("urls")?.optString(videoId)
             ?.takeIf { it.startsWith("https://") }
             ?: throw IllegalStateException("वीडियो अभी उपलब्ध नहीं है, private है, या processing में है।")
+        val avatar = creatorAvatarUrls(listOf(row), session)[row.optString("user_id")].orEmpty()
         NativeVideo(
             videoId,
             playback,
@@ -3738,7 +3762,8 @@ private object NativeFeed {
             row.optInt("likes_count"),
             row.optInt("views_count"),
             row.optString("video_type").ifBlank { "short" },
-            row.optString("user_id")
+            row.optString("user_id"),
+            avatar
         )
     }
 
