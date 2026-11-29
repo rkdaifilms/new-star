@@ -9,6 +9,7 @@ internal data class NativeMusicFavorite(
     val trackId: String,
     val title: String,
     val creator: String,
+    val previewUrl: String?,
     val sourceUrl: String?,
     val licenseUrl: String?,
     val licenseId: String
@@ -21,7 +22,7 @@ internal object NativeMusicFavorites {
 
     suspend fun load(session: NativeSession): List<NativeMusicFavorite> {
         val response = NativeSupabase.get(
-            "/rest/v1/music_favorites?select=provider,provider_track_id,title,creator,source_url,license_url,license_id" +
+            "/rest/v1/music_favorites?select=provider,provider_track_id,title,creator,preview_url,source_url,license_url,license_id" +
                 "&user_id=eq.${Uri.encode(session.userId)}&order=created_at.desc&limit=200",
             session
         )
@@ -38,6 +39,7 @@ internal object NativeMusicFavorites {
                         trackId = trackId,
                         title = title,
                         creator = row.optString("creator"),
+                        previewUrl = row.optString("preview_url").takeIf { it.startsWith("https://") },
                         sourceUrl = row.optString("source_url").takeIf { it.startsWith("https://") },
                         licenseUrl = row.optString("license_url").takeIf { it.startsWith("https://") },
                         licenseId = row.optString("license_id")
@@ -53,6 +55,7 @@ internal object NativeMusicFavorites {
         trackId: String,
         title: String,
         creator: String,
+        previewUrl: String?,
         sourceUrl: String?,
         licenseUrl: String?,
         licenseId: String
@@ -66,6 +69,7 @@ internal object NativeMusicFavorites {
             .put("provider_track_id", trackId)
             .put("title", title)
             .put("creator", creator.take(180))
+            .put("preview_url", previewUrl?.takeIf { it.startsWith("https://") } ?: JSONObject.NULL)
             .put("source_url", sourceUrl?.takeIf { it.startsWith("https://") } ?: JSONObject.NULL)
             .put("license_url", licenseUrl?.takeIf { it.startsWith("https://") } ?: JSONObject.NULL)
             .put("license_id", licenseId.take(40))
