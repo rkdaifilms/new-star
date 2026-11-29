@@ -49,74 +49,60 @@ jobs:
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Launch app on Android emulator and check for startup crash
         if: success()
-        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 18
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: false
-          emulator-boot-timeout: 1200
-          script: |
-            set -euo pipefail
-            APK="android/app/build/outputs/apk/debug/app-debug.apk"
-            mkdir -p android-test-results
-            # Emulator boot can briefly expose an "offline" adb transport. Wait
-            # for the transport to become fully usable before issuing shell calls.
-            adb start-server
-            adb wait-for-device
-            READY=0
-            for attempt in $(seq 1 90); do
-              STATE="$(adb get-state 2>/dev/null || true)"
-              BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then
-                READY=1
-                break
-              fi
-              if [ "$STATE" = "offline" ] || [ "$STATE" = "unknown" ] || [ -z "$STATE" ]; then
-                adb reconnect offline >/dev/null 2>&1 || true
-              fi
-              sleep 5
-            done
-            if [ "$READY" != "1" ]; then
-              echo "Emulator did not become ready (adb state: $(adb get-state 2>/dev/null || true))."
-              adb devices -l | tee android-test-results/adb-devices.txt
-              adb logcat -d -v time > android-test-results/logcat-boot-failure.txt 2>&1 || true
-              exit 1
-            fi
-
-            # Retry transient transport errors instead of treating adb-offline
-            # during startup as an application crash.
-            install_ok=0
-            for attempt in $(seq 1 5); do
-              if adb install -r "$APK"; then install_ok=1; break; fi
-              adb reconnect offline >/dev/null 2>&1 || true
-              sleep 5
-            done
-            if [ "$install_ok" != "1" ]; then
-              adb devices -l | tee android-test-results/adb-devices.txt
-              adb logcat -d -v time > android-test-results/logcat-install-failure.txt 2>&1 || true
-              exit 1
-            fi
-
-            adb logcat -c
-            adb shell am force-stop com.newstar.live
-            adb shell monkey -p com.newstar.live 1
-            sleep 30
-            adb logcat -d -v time > android-test-results/logcat-startup.txt
-            adb devices -l > android-test-results/adb-devices.txt
-            if ! adb shell pidof com.newstar.live >/dev/null 2>&1; then
-              echo "New Star process is not running after launch."
-              grep -E -C 8 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 240 || true
-              exit 1
-            fi
-            if grep -E "FATAL EXCEPTION|Fatal signal [0-9]+" android-test-results/logcat-startup.txt; then
-              echo "A fatal startup error was recorded in logcat."
-              exit 1
-            fi
-            echo "New Star stayed running for the startup smoke-test window."
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          mkdir -p android-test-results
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+            AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort -V | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;x86_64" "emulator"
+          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          "$ANDROID_HOME/emulator/emulator" -avd newstar-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > android-test-results/emulator.log 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            adb emu kill >/dev/null 2>&1 || true
+            kill "$EMULATOR_PID" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          adb start-server
+          adb wait-for-device
+          READY=0
+          for attempt in $(seq 1 180); do
+            STATE="$(adb get-state 2>/dev/null || true)"
+            BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then READY=1; break; fi
+            sleep 5
+          done
+          if [ "$READY" != "1" ]; then
+            adb devices -l > android-test-results/adb-devices.txt || true
+            adb logcat -d -v time > android-test-results/logcat-boot-failure.txt 2>&1 || true
+            exit 1
+          fi
+          adb install -r "$APK"
+          adb logcat -c
+          adb shell am force-stop com.newstar.live
+          adb shell am start -W -n com.newstar.live/.MainActivity | tee android-test-results/launch.txt
+          sleep 35
+          adb logcat -d -v time > android-test-results/logcat-startup.txt
+          adb shell dumpsys activity activities > android-test-results/activities.txt
+          if ! adb shell pidof com.newstar.live > android-test-results/app-pid.txt 2>/dev/null; then
+            echo "New Star process is not running after launch."
+            grep -E -C 10 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 260 || true
+            exit 1
+          fi
+          if grep -E "FATAL EXCEPTION|Fatal signal [0-9]+" android-test-results/logcat-startup.txt; then
+            echo "A fatal startup error was recorded in logcat."
+            exit 1
+          fi
+          echo "New Star stayed running for 35 seconds after launch."
       - name: Run JVM unit tests
         timeout-minutes: 12
         if: always()
