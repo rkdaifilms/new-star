@@ -93,3 +93,8 @@ begin
 end;
 $$;
 revoke all on function public.enforce_video_copyright_scan_session() from public, anon, authenticated;
+
+drop trigger if exists videos_enforce_copyright_scan_session on public.videos;
+create trigger videos_enforce_copyright_scan_session
+before insert on public.videos
+for each row execute function public.enforce_video_copyright_scan_session();
