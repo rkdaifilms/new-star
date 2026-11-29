@@ -4087,7 +4087,7 @@ fun NativeWalletScreen(session: NativeSession) {
             try {
                 val ledgerRows = NativeSupabase.get(
                     "/rest/v1/wallet_ledger?select=entry_type,coin_delta,amount_minor,currency,created_at&user_id=eq.$userId&order=created_at.desc&limit=30",
-                    finalSession
+                    session
                 )
                 ledger = (0 until ledgerRows.length()).mapNotNull { ledgerRows.optJSONObject(it) }
                 ledgerError = ""
@@ -4099,7 +4099,7 @@ fun NativeWalletScreen(session: NativeSession) {
             try {
                 val earningsRows = NativeSupabase.get(
                     "/rest/v1/creator_gift_earnings?select=coins,gross_coins,platform_fee_coins&creator_id=eq.$userId",
-                    finalSession
+                    session
                 )
                 val earnings = (0 until earningsRows.length()).mapNotNull { earningsRows.optJSONObject(it) }
                 giftGross = earnings.sumOf { it.optLong("gross_coins", it.optLong("coins")) }
@@ -4116,7 +4116,7 @@ fun NativeWalletScreen(session: NativeSession) {
             try {
                 val orderRows = NativeSupabase.get(
                     "/rest/v1/payment_orders?select=id,provider,amount_minor,currency,status,created_at&user_id=eq.$userId&order=created_at.desc&limit=20",
-                    finalSession
+                    session
                 )
                 orders = (0 until orderRows.length()).mapNotNull { orderRows.optJSONObject(it) }
                 ordersError = ""
@@ -4128,7 +4128,7 @@ fun NativeWalletScreen(session: NativeSession) {
             try {
                 val withdrawalRows = NativeSupabase.get(
                     "/rest/v1/withdrawal_requests?select=id,amount,currency,country_code,payout_method,status,created_at&creator_id=eq.$userId&order=created_at.desc&limit=20",
-                    finalSession
+                    session
                 )
                 withdrawals = (0 until withdrawalRows.length()).mapNotNull { withdrawalRows.optJSONObject(it) }
                 withdrawalsError = ""
@@ -4140,7 +4140,7 @@ fun NativeWalletScreen(session: NativeSession) {
             try {
                 val packageRows = NativeSupabase.get(
                     "/rest/v1/coin_packages?select=id,code,coins,bonus_coins,amount_minor,currency,country_code,channel,active&active=eq.true&order=amount_minor.asc",
-                    finalSession
+                    session
                 )
                 packages = (0 until packageRows.length()).mapNotNull { packageRows.optJSONObject(it) }
                 packagesError = ""
@@ -4357,7 +4357,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         .put("action", "transcribe")
                         .put("audio", encoded)
                         .put("mimeType", "audio/mp4"),
-                    finalSession
+                    session
                 )
                 if (!response.optBoolean("ok")) {
                     throw IllegalStateException(response.optString("error", "Voice transcription असफल हुई।"))
@@ -4388,7 +4388,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 val response = NativeSupabase.invokeFunction(
                     "ai-gateway",
                     JSONObject().put("action", "speak").put("text", text),
-                    finalSession
+                    session
                 )
                 if (!response.optBoolean("ok")) {
                     throw IllegalStateException(response.optString("error", "Spoken reply उपलब्ध नहीं है।"))
