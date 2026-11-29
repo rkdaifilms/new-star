@@ -190,7 +190,7 @@ fun NativeAuthScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLogout: () -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -445,9 +445,14 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("My Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = onOpenSettings) { Text("⚙ Settings") }
+                TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
+                TextButton(onClick = onLogout) { Text("⋮") }
+            }
         }
         if (loading) CircularProgressIndicator()
         else {
@@ -743,7 +748,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }) { Text("$label · ${socialLinks[key]}") }
                     }
                 }
-                TextButton(onClick = { editing = true }) { Text("Edit profile") }
             }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
