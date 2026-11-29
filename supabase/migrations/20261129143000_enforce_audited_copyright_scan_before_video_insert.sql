@@ -34,6 +34,16 @@ declare
   v_track public.licensed_music_tracks%rowtype;
   v_existing_user_id text;
 begin
+  -- Metadata-only edits do not need another fingerprint scan. Any change to
+  -- the underlying media identity or attached catalog track does.
+  if tg_op = 'UPDATE'
+     and new.video_url is not distinct from old.video_url
+     and new.video_provider is not distinct from old.video_provider
+     and new.provider_video_id is not distinct from old.provider_video_id
+     and new.licensed_music_track_id is not distinct from old.licensed_music_track_id then
+    return new;
+  end if;
+
   if auth.uid() is null or auth.uid()::text is distinct from new.user_id then
     raise exception 'Authenticated video owner required for copyright scan';
   end if;
@@ -97,5 +107,5 @@ revoke all on function public.enforce_video_copyright_scan_session() from public
 
 drop trigger if exists videos_enforce_copyright_scan_session on public.videos;
 create trigger videos_enforce_copyright_scan_session
-before insert on public.videos
+before insert or update of video_url, video_provider, provider_video_id, licensed_music_track_id on public.videos
 for each row execute function public.enforce_video_copyright_scan_session();
