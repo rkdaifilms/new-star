@@ -33,6 +33,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material3.Icon
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -3017,6 +3025,23 @@ private fun NativeCreatorAvatar(
 }
 
 @Composable
+@Composable
+private fun NativeVideoActionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    tint: androidx.compose.ui.graphics.Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.widthIn(min = 48.dp)) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp)) {
+            Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(27.dp))
+        }
+        Text(label, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
 internal fun NativeVideoCard(
     video: NativeVideo,
     session: NativeSession?,
@@ -3445,7 +3470,7 @@ internal fun NativeVideoCard(
                                 } finally { likeBusy = false }
                             }
                         }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥\\n$likeCount" else "♡\\n$likeCount", color = if (liked) androidx.compose.ui.graphics.Color(0xFFFF3B70) else androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)) }
+                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "Like video", tint = if (liked) androidx.compose.ui.graphics.Color(0xFFFF3B70) else androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(27.dp)); Text(if (likeBusy) "…" else likeCount.toString(), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) } }
                     TextButton(
                         onClick = {
                             commentsOpen = true
@@ -3463,13 +3488,13 @@ internal fun NativeVideoCard(
                                 finally { commentLoading = false }
                             }
                         }
-                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Text("●", color = androidx.compose.ui.graphics.Color(0xFF42D7FF), style = MaterialTheme.typography.titleLarge); Text(if (commentCount > 0) commentCount.toString() else "Comment", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
+                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Comments", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(27.dp)); Text(if (commentCount > 0) commentCount.toString() else "Comment", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
                     TextButton(
                         enabled = session != null && !giftBusy,
                         onClick = {
                             openVideoGift()
                         }
-                    ) { Text("🎁\\nGift", color = androidx.compose.ui.graphics.Color(0xFFFFC857), style = MaterialTheme.typography.labelMedium) }
+                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Filled.CardGiftcard, contentDescription = "Send gift", tint = androidx.compose.ui.graphics.Color(0xFFFFC857), modifier = Modifier.size(27.dp)); Text("Gift", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) } }
                     TextButton(
                         onClick = {
                             try {
@@ -3483,7 +3508,7 @@ internal fun NativeVideoCard(
                                 Toast.makeText(context, e.message ?: "Share नहीं हो सका।", Toast.LENGTH_LONG).show()
                             }
                         }
-                    ) { Text("↗\\nShare", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) }
+                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Filled.Share, contentDescription = "Share video", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(27.dp)); Text("Share", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) } }
                     TextButton(enabled = !downloadBusy && !downloadRequested, onClick = {
                         if (offlineSaved) {
                             runCatching { NativeOfflineDownloads.remove(context, video.id); offlineSaved = false }
@@ -3494,7 +3519,7 @@ internal fun NativeVideoCard(
                             catch (e: Exception) { Toast.makeText(context, e.message ?: "Download शुरू नहीं हुआ।", Toast.LENGTH_LONG).show() }
                             finally { downloadBusy = false }
                         }
-                    }) { Text(if (offlineSaved) "✓\\nSaved" else if (downloadRequested) "…\\nSaving" else "↓\\nDownload", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) }
+                    }) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Icon(Icons.Filled.Download, contentDescription = "Download video", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(27.dp)); Text(if (offlineSaved) "Saved" else if (downloadRequested) "Saving…" else "Download", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) } }
                 }
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
