@@ -744,6 +744,9 @@ private fun NativeApp(
                     session = session!!,
                     onOpenDeveloperReports = { page = "Developer Reports" },
                     onOpenHelpCenter = { page = "Help Center" },
+                    onOpenMonetization = { page = "Monetization" },
+                    onOpenCampaigns = { page = "Campaigns" },
+                    onOpenPrivacyPolicy = { page = "Privacy" },
                     onLogout = {
                         val current = session
                         if (current != null) scope.launch {
