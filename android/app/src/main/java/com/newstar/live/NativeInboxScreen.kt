@@ -573,6 +573,12 @@ fun NativeInboxScreen(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf")) },
                     enabled = !vm.sending && !mediaLoading) { Text("＋") }
+                NativeInboxVoiceInputButton(
+                    enabled = !vm.sending && !mediaLoading,
+                    onRecognized = { recognized ->
+                        draft = (draft.trimEnd() + if (draft.isBlank()) "" else " " + recognized).take(2000)
+                    }
+                )
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(2000) },
                     modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
