@@ -80,10 +80,29 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
     }
 
     LaunchedEffect(roomId, session.userId, session.accessToken) {
-        refresh()
+        try {
+            val status = NativeLiveRepository.getLiveGiftStatus(roomId, session)
+            enabled = status.optBoolean("enabled")
+            commissionBps = status.optInt("commission_basis_points", -1)
+            balance = NativeLiveRepository.getLiveGiftBalance(session)
+            gifts = NativeLiveRepository.listLiveGifts(roomId, session)
+            error = ""
+        } catch (failure: Exception) {
+            error = failure.message ?: "LIVE gifts अभी लोड नहीं हुए।"
+        } finally {
+            loading = false
+        }
         while (true) {
             delay(10_000)
-            refresh()
+            try {
+                val status = NativeLiveRepository.getLiveGiftStatus(roomId, session)
+                enabled = status.optBoolean("enabled")
+                commissionBps = status.optInt("commission_basis_points", -1)
+                gifts = NativeLiveRepository.listLiveGifts(roomId, session)
+                error = ""
+            } catch (failure: Exception) {
+                error = failure.message ?: "LIVE gifts अभी refresh नहीं हुए।"
+            }
         }
     }
 
@@ -109,7 +128,7 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
             }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            NativeLiveRepository.LIVE_GIFT_PRICES.entries.take(8).forEach { (name, coins) ->
+            NativeLiveRepository.LIVE_GIFT_PRICES.entries.forEach { (name, coins) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("$name · $coins coins", style = MaterialTheme.typography.bodyMedium)
                     Button(
