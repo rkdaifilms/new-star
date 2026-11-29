@@ -82,10 +82,11 @@ class CopyrightWorker:
             raise WorkerError("Supabase copyright bridge rejected the worker request")
         return data
 
-    def cloudflare(self, method: str, stream_id: str) -> dict[str, Any]:
+    def cloudflare(self, method: str, stream_id: str, audio_only: bool = False) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", stream_id):
             raise WorkerError("Invalid Cloudflare Stream media identifier")
-        url = f"{API_ROOT}/accounts/{self.account_id}/stream/{stream_id}/downloads"
+        suffix = "/downloads/audio" if audio_only and method == "POST" else "/downloads"
+        url = f"{API_ROOT}/accounts/{self.account_id}/stream/{stream_id}{suffix}"
         response = self.session.request(method, url,
             headers={"Authorization": f"Bearer {self.stream_token}"},
             timeout=HTTP_TIMEOUT)
@@ -96,7 +97,7 @@ class CopyrightWorker:
         return data.get("result") or {}
 
     def audio_download_url(self, stream_id: str) -> str:
-        result = self.cloudflare("POST", stream_id)
+        result = self.cloudflare("POST", stream_id, audio_only=True)
         audio = result.get("audio") or {}
         deadline = time.monotonic() + self.download_wait_seconds
         while audio.get("status") == "inprogress" and time.monotonic() < deadline:
@@ -141,6 +142,8 @@ class CopyrightWorker:
             raise WorkerError("FFprobe could not read audio duration") from exc
         if duration <= SAMPLE_SECONDS:
             raise WorkerError("Audio is too short for two independent copyright samples")
+        if duration > 10_800:
+            raise WorkerError("Audio duration exceeds the three-hour upload limit")
         return duration
 
     @staticmethod
