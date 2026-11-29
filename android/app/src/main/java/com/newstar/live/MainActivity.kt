@@ -3696,7 +3696,7 @@ internal fun NativeVideoCard(
                                 } finally { likeBusy = false }
                             }
                         }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount") }
+                    ) { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Icon(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "Like video", tint = if (liked) androidx.compose.ui.graphics.Color(0xFFFF3B70) else MaterialTheme.colorScheme.onSurface); Text(if (likeBusy) "…" else "Like $likeCount") } }
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
@@ -3712,7 +3712,7 @@ internal fun NativeVideoCard(
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
                             } finally { commentLoading = false }
                         }
-                    }) { Text("Comments") }
+                    }) { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = "Comments"); Text("Comment") } }
                     TextButton(
                         onClick = {
                             val shareText = buildString {
@@ -3731,7 +3731,7 @@ internal fun NativeVideoCard(
                                 Toast.makeText(context, e.message ?: "Share नहीं हो सका।", Toast.LENGTH_LONG).show()
                             }
                         }
-                    ) { Text("Share") }
+                    ) { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Icon(Icons.Filled.Share, contentDescription = "Share video"); Text("Share") } }
                     TextButton(
                         enabled = !downloadBusy && !downloadRequested,
                         onClick = {
@@ -3761,14 +3761,10 @@ internal fun NativeVideoCard(
                             }
                         }
                     ) {
-                        Text(
-                            when {
-                                downloadBusy -> "Starting…"
-                                offlineSaved -> "Remove offline"
-                                downloadRequested -> "Downloading…"
-                                else -> "Download"
-                            }
-                        )
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Filled.Download, contentDescription = "Download video")
+                            Text(when { downloadBusy -> "Starting…"; offlineSaved -> "Remove offline"; downloadRequested -> "Downloading…"; else -> "Download" })
+                        }
                     }
                     TextButton(
                         onClick = {
@@ -3806,7 +3802,7 @@ internal fun NativeVideoCard(
                         onClick = {
                             openVideoGift()
                         }
-                    ) { Text("🎁 Gift") }
+                    ) { Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Icon(Icons.Filled.CardGiftcard, contentDescription = "Send gift", tint = androidx.compose.ui.graphics.Color(0xFFFFC857)); Text("Gift") } }
                 }
             }
         }
