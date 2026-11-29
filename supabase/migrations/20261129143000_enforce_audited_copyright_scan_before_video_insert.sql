@@ -31,8 +31,7 @@ as $$
 declare
   v_scan public.music_copyright_scan_sessions%rowtype;
 begin
-  if new.video_provider is distinct from 'cloudflare'
-     or new.licensed_music_track_id is not null then
+  if new.licensed_music_track_id is not null then
     return new;
   end if;
 
