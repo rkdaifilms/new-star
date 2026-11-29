@@ -129,6 +129,8 @@ class CopyrightWorker:
             break
         if response is None:
             raise WorkerError("Cloudflare audio download did not return a response")
+        if response.status_code in (301, 302, 303, 307, 308):
+            raise WorkerError("Cloudflare audio download exceeded the redirect limit")
         with response:
             response.raise_for_status()
             length = int(response.headers.get("Content-Length", "0") or 0)
