@@ -58,7 +58,7 @@ class NativeVideoUploadWorkTest {
     }
 
     @Test
-    fun enqueueQueuesEveryVideoInOneNetworkConstrainedWorkChainPerUser() {
+    fun enqueueUsesOneNetworkConstrainedWorkChainPerUser() {
         val userId = "upload-test-user"
         val uri = android.net.Uri.parse("content://com.newstar.test/video/1")
 
@@ -75,11 +75,11 @@ class NativeVideoUploadWorkTest {
             NativeVideoUploadWork.uniqueName(userId)
         ).get(5, TimeUnit.SECONDS)
 
-        assertEquals(2, infos.size)
-        assertTrue(infos.all { info ->
-            info.constraints.requiredNetworkType == NetworkType.CONNECTED &&
-                info.tags.contains(NativeVideoUploadWork.uniqueName(userId))
-        })
+        assertEquals(1, infos.size)
+        val info = infos.single()
+        assertNotNull(info)
+        assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
+        assertTrue(info.tags.contains(NativeVideoUploadWork.uniqueName(userId)))
     }
 
     @Test
