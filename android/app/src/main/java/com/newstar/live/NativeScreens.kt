@@ -1,6 +1,8 @@
 package com.newstar.live
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.app.Activity
 import android.content.ContentValues
 import android.os.Build
 import android.provider.MediaStore
@@ -37,6 +39,8 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.VerticalPager
@@ -750,6 +754,20 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         val viewerPager = rememberPagerState(initialPage = activeProfileVideoIndex, pageCount = { filteredVideos.size })
         LaunchedEffect(viewerPager.currentPage) { activeProfileVideoIndex = viewerPager.currentPage }
         Dialog(onDismissRequest = { activeProfileVideoIndex = -1 }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            val viewerActivity = remember(context) {
+                generateSequence(context as Context?) { (it as? ContextWrapper)?.baseContext }
+                    .filterIsInstance<Activity>()
+                    .firstOrNull()
+            }
+            DisposableEffect(viewerActivity) {
+                val controller = viewerActivity?.window?.let {
+                    WindowCompat.getInsetsController(it, viewerActivity.window.decorView)
+                }
+                controller?.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+                onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+            }
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
                 VerticalPager(state = viewerPager, modifier = Modifier.fillMaxSize(), key = { page -> filteredVideos[page].optString("id") }) { page ->
                     val video = filteredVideos[page]
