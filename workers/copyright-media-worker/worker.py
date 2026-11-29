@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 import time
+import threading
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
@@ -69,7 +70,7 @@ class CopyrightWorker:
         self.session.headers.update({"User-Agent": "NewStar-Copyright-Worker/1.0"})
         self.poll_seconds = max(3, min(30, int(os.getenv("DOWNLOAD_POLL_SECONDS", "10"))))
         self.download_wait_seconds = max(60, min(1800, int(os.getenv("DOWNLOAD_WAIT_SECONDS", "900"))))
-        self.max_video_jobs = max(1, min(10, int(os.getenv("WORKER_BATCH_SIZE", "3"))))
+        self.max_video_jobs = max(1, min(3, int(os.getenv("WORKER_BATCH_SIZE", "1"))))
 
     def bridge(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode()
@@ -85,7 +86,7 @@ class CopyrightWorker:
     def cloudflare(self, method: str, stream_id: str, audio_only: bool = False) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", stream_id):
             raise WorkerError("Invalid Cloudflare Stream media identifier")
-        suffix = "/downloads/audio" if audio_only and method == "POST" else "/downloads"
+        suffix = "/downloads/audio" if audio_only else "/downloads/audio"
         url = f"{API_ROOT}/accounts/{self.account_id}/stream/{stream_id}{suffix}"
         response = self.session.request(method, url,
             headers={"Authorization": f"Bearer {self.stream_token}"},
@@ -207,30 +208,45 @@ class CopyrightWorker:
         required = ("job_id", "video_id", "stream_video_id")
         if any(not isinstance(job.get(key), str) or not job[key] for key in required):
             raise WorkerError("Claimed job is missing media identity fields")
-        with tempfile.TemporaryDirectory(prefix="newstar-copyright-") as temp:
-            root = Path(temp)
-            source = root / "source.m4a"
-            sample_a = root / "sample-a.mp3"
-            sample_b = root / "sample-b.mp3"
-            download_url = self.audio_download_url(job["stream_video_id"])
-            self.download_audio(download_url, source)
-            duration = self.duration(source)
-            first_start = min(5.0, max(0.0, duration * 0.05))
-            second_start = max(first_start + SAMPLE_SECONDS, duration * 0.55)
-            if second_start + SAMPLE_SECONDS >= duration:
-                second_start = duration - SAMPLE_SECONDS - 0.5
-            if second_start <= first_start:
-                raise WorkerError("Could not select two separate audio segments")
-            samples = [
-                self.extract_sample(source, sample_a, first_start),
-                self.extract_sample(source, sample_b, second_start),
-            ]
-            result = self.identify(job, samples)
-            status = result.get("status")
-            if status not in ("passed", "match_found", "inconclusive"):
-                raise WorkerError("ACRCloud returned no final scan status")
-            LOG.info("Job %s completed with status %s", job["job_id"], status)
-            return True
+
+        heartbeat_stop = threading.Event()
+        def keep_claim_alive() -> None:
+            while not heartbeat_stop.wait(240):
+                try:
+                    self.bridge({"action": "heartbeat", "job_id": job["job_id"]})
+                except Exception:
+                    LOG.exception("Copyright job heartbeat failed for %s", job["job_id"])
+
+        heartbeat_thread = threading.Thread(target=keep_claim_alive, daemon=True)
+        heartbeat_thread.start()
+        try:
+            with tempfile.TemporaryDirectory(prefix="newstar-copyright-") as temp:
+                root = Path(temp)
+                source = root / "source.m4a"
+                sample_a = root / "sample-a.mp3"
+                sample_b = root / "sample-b.mp3"
+                download_url = self.audio_download_url(job["stream_video_id"])
+                self.download_audio(download_url, source)
+                duration = self.duration(source)
+                first_start = min(5.0, max(0.0, duration * 0.05))
+                second_start = max(first_start + SAMPLE_SECONDS, duration * 0.55)
+                if second_start + SAMPLE_SECONDS >= duration:
+                    second_start = duration - SAMPLE_SECONDS - 0.5
+                if second_start <= first_start:
+                    raise WorkerError("Could not select two separate audio segments")
+                samples = [
+                    self.extract_sample(source, sample_a, first_start),
+                    self.extract_sample(source, sample_b, second_start),
+                ]
+                result = self.identify(job, samples)
+                status = result.get("status")
+                if status not in ("passed", "match_found", "inconclusive"):
+                    raise WorkerError("ACRCloud returned no final scan status")
+                LOG.info("Job %s completed with status %s", job["job_id"], status)
+                return True
+        finally:
+            heartbeat_stop.set()
+            heartbeat_thread.join(timeout=2)
 
     def run_once(self) -> int:
         claimed = self.bridge({"action": "claim", "limit": self.max_video_jobs})
