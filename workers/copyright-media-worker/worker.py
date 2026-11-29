@@ -182,7 +182,7 @@ class CopyrightWorker:
                     (str(job["job_id"]) + str(time.time_ns())).encode()
                 ).hexdigest()[:32],
                 "status": "failed",
-                "matches": [{"title": "Worker processing failed", "artist": reason[:150]}],
+                "result": {"provider": "media-worker", "error": reason[:240]},
             })
         except Exception:
             LOG.exception("Could not persist worker failure for job %s", job.get("job_id"))
