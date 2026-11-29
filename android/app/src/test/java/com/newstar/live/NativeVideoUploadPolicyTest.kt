@@ -8,6 +8,14 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
+    fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
+        assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
+        assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
+        assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
+        assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
+    }
+
+    @Test
     fun shortsEndAtSixtySecondsAndVideosEndAtTenMinutes() {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60))
