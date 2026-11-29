@@ -2143,7 +2143,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         onValueChange = { editProfileVideoCaption = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Title / Caption") },
-                        supportingText = { Text("\${editProfileVideoCaption.length}/2000") },
+                        supportingText = { Text("${editProfileVideoCaption.length}/2000") },
                         minLines = 2,
                         maxLines = 4
                     )
