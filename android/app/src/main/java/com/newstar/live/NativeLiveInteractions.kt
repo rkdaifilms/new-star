@@ -74,6 +74,20 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
     var battleTie by remember(roomId) { mutableStateOf(false) }
     var busy by remember(roomId) { mutableStateOf(false) }
     var notice by remember(roomId) { mutableStateOf("") }
+    var flyingBattleHeart by remember(roomId) { mutableStateOf(false) }
+    var battleHeartAnimationToken by remember(roomId) { mutableIntStateOf(0) }
+    val battleHeartRise = remember(roomId) { Animatable(0f) }
+    val battleHeartAlpha = remember(roomId) { Animatable(0f) }
+
+    LaunchedEffect(battleHeartAnimationToken) {
+        if (battleHeartAnimationToken > 0) {
+            battleHeartRise.snapTo(0f)
+            battleHeartAlpha.snapTo(1f)
+            battleHeartRise.animateTo(-105f, animationSpec = tween(900))
+            battleHeartAlpha.animateTo(0f, animationSpec = tween(250))
+            flyingBattleHeart = false
+        }
+    }
 
     suspend fun refreshBattle() {
         if (battleId.isBlank()) return
@@ -99,6 +113,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
     }
 
     Card(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (battleType == "gaming") "Gaming LIVE · 4 Creator Battle" else "LIVE Room · 4 Creator Battle",
                 style = MaterialTheme.typography.titleMedium)
@@ -202,6 +217,8 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                                         NativeLiveRepository.likeLiveBattleCreator(
                                             battleId, userId, UUID.randomUUID().toString(), session
                                         )
+                                        flyingBattleHeart = true
+                                        battleHeartAnimationToken++
                                         refreshBattle()
                                     } catch (failure: Exception) {
                                         notice = failure.message ?: "Battle like दर्ज नहीं हुआ।"
@@ -268,6 +285,18 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
             }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
+        }
+        if (flyingBattleHeart) {
+            Text(
+                "❤️",
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)
+                    .graphicsLayer {
+                        translationY = battleHeartRise.value
+                        alpha = battleHeartAlpha.value
+                    },
+                fontSize = 54.sp
+            )
+        }
         }
     }
 }
