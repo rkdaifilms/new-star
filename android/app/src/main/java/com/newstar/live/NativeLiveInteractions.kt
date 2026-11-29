@@ -70,6 +70,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
         if (battleId.isBlank()) return
         val status = NativeLiveRepository.getLiveBattleStatus(battleId, session)
         battleStatus = status.optString("status", "lobby")
+        maxParticipants = status.optInt("max_participants", maxParticipants)
         val rows = status.optJSONArray("participants") ?: org.json.JSONArray()
         participants = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
         participantCount = participants.size
@@ -195,7 +196,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
 }
 
 @Composable
-internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomType: String) {
+internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomType: String, onBuyCoins: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var enabled by remember(roomId) { mutableStateOf(false) }
     var commissionBps by remember(roomId) { mutableIntStateOf(-1) }
@@ -270,10 +271,15 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
             }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (balance < NativeLiveRepository.LIVE_GIFT_PRICES.values.minOrNull() ?: 1) {
+                Button(onClick = onBuyCoins, modifier = Modifier.fillMaxWidth()) { Text("Buy Coins · Open Creator Wallet") }
+            }
             NativeLiveRepository.LIVE_GIFT_PRICES.entries.forEach { (name, coins) ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("$name · $coins coins", style = MaterialTheme.typography.bodyMedium)
-                    Button(
+                    if (balance < coins) {
+                        OutlinedButton(onClick = onBuyCoins) { Text("Buy Coins") }
+                    } else Button(
                         enabled = enabled && busyGift.isBlank() && balance >= coins,
                         onClick = {
                             busyGift = name
