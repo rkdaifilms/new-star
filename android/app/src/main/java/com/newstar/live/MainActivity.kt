@@ -2553,6 +2553,41 @@ private fun NativeHome(
 }
 
 @Composable
+private fun NativeCreatorAvatar(
+    avatarUrl: String,
+    username: String,
+    onClick: () -> Unit,
+    size: androidx.compose.ui.unit.Dp = 44.dp
+) {
+    Box(
+        modifier = Modifier.size(size).clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        if (avatarUrl.startsWith("https://")) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = "Open @${username.ifBlank { "creator" }} profile",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+            )
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text(username.firstOrNull()?.uppercase() ?: "C",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun NativeVideoCard(
     video: NativeVideo,
     session: NativeSession?,
@@ -2860,6 +2895,14 @@ private fun NativeVideoCard(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (onOpenCreator != null && video.userId.isNotBlank()) {
+                        NativeCreatorAvatar(
+                            avatarUrl = video.creatorAvatarUrl,
+                            username = video.username,
+                            onClick = { onOpenCreator(video.userId) },
+                            size = 46.dp
+                        )
+                    }
                     TextButton(
                         enabled = session != null && !likeBusy,
                         onClick = {
@@ -3000,6 +3043,15 @@ private fun NativeVideoCard(
                     Spacer(Modifier.height(10.dp))
                 }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (onOpenCreator != null && video.userId.isNotBlank()) {
+                        NativeCreatorAvatar(
+                            avatarUrl = video.creatorAvatarUrl,
+                            username = video.username,
+                            onClick = { onOpenCreator(video.userId) },
+                            size = 42.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
                     Text(
                         "@${video.username.ifBlank { "creator" }}",
                         modifier = Modifier.weight(1f).then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
