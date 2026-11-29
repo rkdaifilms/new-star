@@ -99,6 +99,12 @@ class WorkerSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkerError, "separate audio segments"):
             CopyrightWorker.sample_plan(6.0)
 
+    def test_non_finite_audio_durations_are_rejected(self):
+        for duration in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(duration=duration):
+                with self.assertRaisesRegex(WorkerError, "separate audio segments"):
+                    CopyrightWorker.sample_plan(duration)
+
     def test_default_download_uses_default_endpoint(self):
         class Response:
             def raise_for_status(self):
