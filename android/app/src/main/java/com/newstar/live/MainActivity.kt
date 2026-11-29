@@ -2515,6 +2515,7 @@ private fun NativeHome(
                                 isActive = active,
                                 immersive = true,
                                 fullScreenShorts = shortsFullScreen,
+                                onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator
                             )
                         }
@@ -2557,6 +2558,7 @@ private fun NativeVideoCard(
     isActive: Boolean = false,
     immersive: Boolean = false,
     fullScreenShorts: Boolean = false,
+    onExitFullScreenShorts: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -2838,6 +2840,17 @@ private fun NativeVideoCard(
                     }
                 }
             if (immersive) {
+                if (fullScreenShorts && onExitFullScreenShorts != null) {
+                    Surface(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
+                    ) {
+                        TextButton(onClick = onExitFullScreenShorts) {
+                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
                 // Shorts-style overlay: keep the video edge-to-edge and place
                 // real actions on top of the video instead of below a clipped player.
                 Column(
