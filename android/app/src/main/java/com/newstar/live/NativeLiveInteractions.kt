@@ -54,7 +54,7 @@ internal fun NativeLiveShareButton(roomId: String, roomTitle: String, modifier: 
 }
 
 @Composable
-internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battleType: String) {
+internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battleType: String, canCreate: Boolean = true) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var maxParticipants by remember(roomId) { mutableIntStateOf(4) }
@@ -103,7 +103,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                 }
             }
             Button(
-                enabled = roomId.isNotBlank() && battleId.isBlank() && !busy,
+                enabled = canCreate && roomId.isNotBlank() && battleId.isBlank() && !busy,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     busy = true
