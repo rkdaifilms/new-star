@@ -496,6 +496,8 @@ Deno.test("copyright fingerprint scan requires a signed-in user and validates bo
   for (const required of [
     'if (!authorization.startsWith("Bearer "))',
     'userClient.auth.getUser()',
+    'p_limit: 20',
+    "consume_ai_gateway_rate_limit",
     "encoded.length > 7_000_000",
     "sample.byteLength < 1024",
     "sample.byteLength > 5 * 1024 * 1024",
