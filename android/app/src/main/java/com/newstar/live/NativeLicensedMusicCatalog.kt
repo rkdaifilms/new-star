@@ -257,14 +257,17 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("Comedy", "Funny", "Meme", "Background music", "Instrumental", "Folk", "Sound effects")
-                    .forEach { term ->
-                        FilterChip(
-                            selected = query.equals(term, ignoreCase = true),
-                            onClick = { query = term },
-                            label = { Text(term) }
-                        )
-                    }
+                listOf(
+                    "Comedy", "Funny", "Meme", "Background music", "Instrumental", "Folk", "Sound effects",
+                    "कॉमेडी", "मजेदार", "मीम", "बैकग्राउंड म्यूजिक", "वाद्य संगीत", "लोक संगीत", "ध्वनि प्रभाव",
+                    "हास्य", "रमाइलो", "लोकगीत", "पृष्ठभूमि संगीत", "वाद्य सङ्गीत", "ध्वनि प्रभाव"
+                ).forEach { term ->
+                    FilterChip(
+                        selected = query.equals(term, ignoreCase = true),
+                        onClick = { query = term },
+                        label = { Text(term) }
+                    )
+                }
             }
             Text("Search language preference", style = MaterialTheme.typography.labelLarge)
             Row(
