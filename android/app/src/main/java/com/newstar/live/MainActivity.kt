@@ -2828,7 +2828,136 @@ private fun NativeVideoCard(
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            if (immersive) {
+                // Shorts-style overlay: keep the video edge-to-edge and place
+                // real actions on top of the video instead of below a clipped player.
+                Column(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = 92.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TextButton(
+                        enabled = session != null && !likeBusy,
+                        onClick = {
+                            val current = session ?: return@TextButton
+                            likeBusy = true
+                            likeError = null
+                            scope.launch {
+                                try {
+                                    val user = Uri.encode(current.userId)
+                                    val videoId = Uri.encode(video.id)
+                                    if (liked) {
+                                        NativeSupabase.delete("/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId", current)
+                                        liked = false
+                                        likeCount = (likeCount - 1).coerceAtLeast(0)
+                                    } else {
+                                        NativeSupabase.post("/rest/v1/likes",
+                                            JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
+                                        liked = true
+                                        likeCount += 1
+                                    }
+                                } catch (e: Exception) {
+                                    likeError = e.message ?: "Like update नहीं हुआ।"
+                                } finally { likeBusy = false }
+                            }
+                        }
+                    ) { Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount") }
+                    TextButton(
+                        onClick = {
+                            commentsOpen = true
+                            commentError = null
+                            scope.launch {
+                                try {
+                                    val rows = NativeSupabase.get(
+                                        "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+                                        session
+                                    )
+                                    commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                } catch (e: Exception) { commentError = e.message ?: "Comments लोड नहीं हुए।" }
+                            }
+                        }
+                    ) { Text("💬") }
+                    TextButton(
+                        enabled = session != null && !giftBusy,
+                        onClick = {
+                            giftDialogOpen = true
+                            giftBalance = -1
+                            giftMessage = null
+                            val current = session ?: return@TextButton
+                            scope.launch {
+                                try {
+                                    val result = NativeSupabase.invokeFunction("video-gift",
+                                        JSONObject().put("action", "balance"), current)
+                                    if (!result.optBoolean("success")) {
+                                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
+                                    }
+                                    giftBalance = result.optInt("balance", 0)
+                                } catch (e: Exception) { giftMessage = e.message ?: "Wallet balance लोड नहीं हुआ।" }
+                            }
+                        }
+                    ) { Text("🎁") }
+                    TextButton(
+                        onClick = {
+                            try {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "New Star Video")
+                                    putExtra(Intent.EXTRA_TEXT, "${video.caption.ifBlank { "Watch this video on New Star" }}\n$shareUrl")
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share video"))
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.message ?: "Share नहीं हो सका।", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ) { Text("↗") }
+                }
+                Column(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
+                        .fillMaxWidth(0.78f).padding(start = 14.dp, end = 8.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        "@${video.username.ifBlank { "creator" }}",
+                        modifier = Modifier.then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (video.caption.isNotBlank()) {
+                        Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
+                    }
+                    if (likeError != null) Text(likeError.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
+                        style = MaterialTheme.typography.labelSmall)
+                    if (followLabel.isNotBlank()) {
+                        TextButton(
+                            enabled = session != null && !followBusy && followLabel != "Requested",
+                            onClick = {
+                                val current = session ?: return@TextButton
+                                followBusy = true
+                                scope.launch {
+                                    try {
+                                        if (followLabel == "Following") {
+                                            val rows = NativeSupabase.get(
+                                                "/rest/v1/followers?select=id&follower_id=eq.${Uri.encode(current.userId)}&following_id=eq.${Uri.encode(video.userId)}&limit=1", current)
+                                            val id = rows.optJSONObject(0)?.optString("id").orEmpty()
+                                            if (id.isBlank()) throw IllegalStateException("Follow record नहीं मिला।")
+                                            NativeSupabase.delete("/rest/v1/followers?id=eq.${Uri.encode(id)}&follower_id=eq.${Uri.encode(current.userId)}", current)
+                                            followLabel = "Follow"
+                                        } else {
+                                            NativeSupabase.post("/rest/v1/followers",
+                                                JSONObject().put("follower_id", current.userId).put("following_id", video.userId), current)
+                                            followLabel = "Following"
+                                        }
+                                    } catch (e: Exception) { followError = e.message ?: "Follow update नहीं हुआ।" }
+                                    finally { followBusy = false }
+                                }
+                            }
+                        ) { Text(if (followBusy) "…" else if (followLabel == "Following") "Following" else "+ Follow",
+                            color = androidx.compose.ui.graphics.Color.White) }
+                    }
+                }
+            }
+            if (!immersive) Column(Modifier.fillMaxWidth().padding(14.dp)) {
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(
                         "@${video.username.ifBlank { "creator" }}",
