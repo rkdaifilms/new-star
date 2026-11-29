@@ -1,0 +1,37 @@
+name: Copyright Media Worker Check
+
+on:
+  pull_request:
+    paths:
+      - "workers/copyright-media-worker/**"
+      - ".github/workflows/copyright-media-worker-check.yml"
+  push:
+    branches:
+      - feature/native-video-url-batching
+    paths:
+      - "workers/copyright-media-worker/**"
+      - ".github/workflows/copyright-media-worker-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: workers/copyright-media-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: workers/copyright-media-worker/requirements.txt
+      - name: Install worker dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Compile worker
+        run: python -m py_compile worker.py test_worker.py
+      - name: Run security and endpoint tests
+        run: python -m unittest -v
