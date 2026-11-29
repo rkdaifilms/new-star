@@ -760,8 +760,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     .firstOrNull()
             }
             DisposableEffect(viewerActivity) {
-                val controller = viewerActivity?.window?.let {
-                    WindowCompat.getInsetsController(it, viewerActivity.window.decorView)
+                val controller = viewerActivity?.let { activity ->
+                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                 }
                 controller?.systemBarsBehavior =
                     androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
