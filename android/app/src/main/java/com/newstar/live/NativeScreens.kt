@@ -2335,6 +2335,9 @@ fun NativeUploadScreen(session: NativeSession) {
     var selectedFileSizeBytes by remember { mutableLongStateOf(0L) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var hashtags by remember { mutableStateOf("") }
+    var overflowMenuExpanded by remember { mutableStateOf(false) }
+    var advancedOptionsOpen by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf("General") }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
