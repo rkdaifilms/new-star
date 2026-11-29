@@ -8,6 +8,24 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
+    fun shortsEndAtSixtySecondsAndVideosEndAtTenMinutes() {
+        assertEquals("short", NativeVideoUploadPolicy.videoType(1))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(60))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(61))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(600))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun videosOverTenMinutesAreRejected() {
+        NativeVideoUploadPolicy.videoType(601)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun zeroDurationIsRejected() {
+        NativeVideoUploadPolicy.videoType(0)
+    }
+
+    @Test
     fun uniqueWorkNameIsScopedToNormalizedUserId() {
         assertEquals("new-star-video-upload-user-123", NativeVideoUploadPolicy.uniqueWorkName(" user-123 "))
     }
