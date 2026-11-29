@@ -271,7 +271,7 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
             }
             if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (balance < NativeLiveRepository.LIVE_GIFT_PRICES.values.minOrNull() ?: 1) {
+            if (balance < (NativeLiveRepository.LIVE_GIFT_PRICES.values.minOrNull() ?: 1)) {
                 Button(onClick = onBuyCoins, modifier = Modifier.fillMaxWidth()) { Text("Buy Coins · Open Creator Wallet") }
             }
             NativeLiveRepository.LIVE_GIFT_PRICES.entries.forEach { (name, coins) ->
