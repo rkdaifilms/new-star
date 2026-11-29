@@ -1,5 +1,6 @@
 package com.newstar.live
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,6 +59,60 @@ private data class LicensedMusicTrack(
             previewUrl = value.optString("preview_url").takeIf { it.startsWith("https://") },
             usageCount = value.optLong("usage_count")
         )
+    }
+}
+
+private data class OpenverseAudioCandidate(
+    val id: String,
+    val title: String,
+    val creator: String,
+    val provider: String,
+    val audioUrl: String?,
+    val sourcePage: String,
+    val license: String,
+    val licenseVersion: String,
+    val licenseUrl: String,
+    val attribution: String,
+    val durationMs: Long?
+)
+
+private object OpenverseAudioDiscovery {
+    suspend fun search(session: NativeSession, query: String): List<OpenverseAudioCandidate> {
+        val response = NativeSupabase.invokeFunction(
+            "openverse-audio-search",
+            JSONObject().put("query", query.trim()).put("page", 1),
+            session
+        )
+        require(response.optBoolean("ok")) {
+            response.optString("error").ifBlank { "Free audio search अभी उपलब्ध नहीं है।" }
+        }
+        val rows = response.optJSONArray("tracks") ?: JSONArray()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val item = rows.optJSONObject(index) ?: continue
+                val sourcePage = item.optString("sourcePage").takeIf { it.startsWith("https://") } ?: continue
+                val licenseUrl = item.optString("licenseUrl").takeIf { it.startsWith("https://") } ?: continue
+                val audioUrl = item.optString("audioUrl").takeIf { it.startsWith("https://") }
+                val id = item.optString("id")
+                val title = item.optString("title")
+                if (id.isBlank() || title.isBlank()) continue
+                add(
+                    OpenverseAudioCandidate(
+                        id = id,
+                        title = title,
+                        creator = item.optString("creator"),
+                        provider = item.optString("source").ifBlank { item.optString("provider") },
+                        audioUrl = audioUrl,
+                        sourcePage = sourcePage,
+                        license = item.optString("license"),
+                        licenseVersion = item.optString("licenseVersion"),
+                        licenseUrl = licenseUrl,
+                        attribution = item.optString("attribution"),
+                        durationMs = item.optLong("duration").takeIf { it > 0L }
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -123,9 +179,11 @@ private object NativeLicensedMusicCatalog {
 @Composable
 internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var tracks by remember { mutableStateOf<List<LicensedMusicTrack>>(emptyList()) }
+    var freeCandidates by remember { mutableStateOf<List<OpenverseAudioCandidate>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     var browseMode by remember { mutableStateOf("trending") }
@@ -187,6 +245,24 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 "किसी भी देश और भाषा में खोजें। भाषा और देश परिणामों की प्राथमिकता हैं, पाबंदी नहीं।",
                 style = MaterialTheme.typography.bodySmall
             )
+            Text("Free audio discovery", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Comedy, funny, meme, background, instrumental, folk और sound effects भी खोजें।",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("Comedy", "Funny", "Meme", "Background music", "Instrumental", "Folk", "Sound effects")
+                    .forEach { term ->
+                        FilterChip(
+                            selected = query.equals(term, ignoreCase = true),
+                            onClick = { query = term },
+                            label = { Text(term) }
+                        )
+                    }
+            }
             Text("Search language preference", style = MaterialTheme.typography.labelLarge)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -272,10 +348,12 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                         loading = true
                         searched = true
                         message = "Licensed songs खोजे जा रहे हैं…"
+                        val languageHints = NativeMusicSearchPolicy.languageHints(
+                            selectedMusicLanguage, appLanguageTag, deviceLocale.toLanguageTag()
+                        )
+                        var licensedError: String? = null
+                        var freeError: String? = null
                         try {
-                            val languageHints = NativeMusicSearchPolicy.languageHints(
-                                selectedMusicLanguage, appLanguageTag, deviceLocale.toLanguageTag()
-                            )
                             tracks = NativeLicensedMusicCatalog.search(
                                 session = session,
                                 rawQuery = query,
@@ -283,17 +361,23 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 deviceLanguageTag = languageHints.second,
                                 countryCode = selectedCountryHint
                             )
-                            message = if (tracks.isEmpty()) {
-                                "इस खोज के लिए अभी कोई licensed song उपलब्ध नहीं है। Catalog में केवल अधिकार-जाँचे हुए गाने दिखेंगे।"
-                            } else {
-                                "${tracks.size} licensed results मिले।"
-                            }
                         } catch (error: Exception) {
                             tracks = emptyList()
-                            message = error.message ?: "Music Search अभी पूरा नहीं हो सका।"
-                        } finally {
-                            loading = false
+                            licensedError = error.message
                         }
+                        try {
+                            freeCandidates = OpenverseAudioDiscovery.search(session, query)
+                        } catch (error: Exception) {
+                            freeCandidates = emptyList()
+                            freeError = error.message
+                        }
+                        message = buildList {
+                            add("${tracks.size} New Star approved songs मिले।")
+                            add("${freeCandidates.size} free-source candidates मिले।")
+                            if (licensedError != null) add("New Star catalog: ${licensedError}")
+                            if (freeError != null) add("Free search: ${freeError}")
+                        }.joinToString(" ")
+                        loading = false
                     }
                 },
                 enabled = !loading && query.trim().isNotEmpty(),
@@ -303,6 +387,73 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 else Text("Search Music")
             }
             if (searched) Text(message, style = MaterialTheme.typography.bodySmall)
+            if (freeCandidates.isNotEmpty()) {
+                Text("Free-source audio candidates", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "ये Openverse से मिले संभावित खुले-लाइसेंस वाले स्रोत हैं। स्रोत की असली शर्तें और वीडियो में sync की अनुमति जाँचे बिना इन्हें वीडियो में जोड़ना बंद है।",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                freeCandidates.forEach { track ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(track.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            listOf(track.creator, track.provider, track.license, track.licenseVersion)
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        track.durationMs?.let {
+                            Text("Duration: ${it / 1000L} sec", style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (track.attribution.isNotBlank()) {
+                            Text("Credit: ${track.attribution}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(
+                                enabled = track.audioUrl != null && !loading,
+                                onClick = {
+                                    val url = track.audioUrl ?: return@OutlinedButton
+                                    val key = "openverse:${track.id}"
+                                    if (previewingId == key) {
+                                        player.pause()
+                                        previewingId = null
+                                    } else {
+                                        player.stop()
+                                        player.clearMediaItems()
+                                        player.setMediaItem(MediaItem.fromUri(url))
+                                        player.prepare()
+                                        player.playWhenReady = true
+                                        previewingId = key
+                                    }
+                                }
+                            ) {
+                                Text(if (previewingId == "openverse:${track.id}") "Pause Preview" else "Preview")
+                            }
+                            Text(
+                                "Source",
+                                modifier = Modifier.padding(top = 12.dp).clickable {
+                                    uriHandler.openUri(track.sourcePage)
+                                },
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                "License",
+                                modifier = Modifier.padding(top = 12.dp).clickable {
+                                    uriHandler.openUri(track.licenseUrl)
+                                },
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            "अभी वीडियो में Add Sound उपलब्ध नहीं — अधिकारों की अलग जाँच बाकी है।",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
             tracks.forEach { track ->
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
