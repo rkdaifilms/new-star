@@ -61,7 +61,7 @@ Deno.serve(async (req: Request) => {
     const acrHost = Deno.env.get("ACRCLOUD_HOST") || "";
     const acrKey = Deno.env.get("ACRCLOUD_ACCESS_KEY") || "";
     const acrSecret = Deno.env.get("ACRCLOUD_ACCESS_SECRET") || "";
-    if (!/^[a-z0-9.-]+$/i.test(acrHost) || !acrHost.includes("acrcloud.com") || !acrKey || !acrSecret) {
+    if (!/^identify-(eu-west-1|ap-southeast-1|us-west-2)\.acrcloud\.com$/i.test(acrHost) || !acrKey || !acrSecret) {
       return json({ ok: false, error: "ACRCloud provider is not configured" }, 503);
     }
 
@@ -102,11 +102,11 @@ Deno.serve(async (req: Request) => {
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const dataType = "audio";
       const signatureVersion = "1";
-      const stringToSign = ["POST", "/v1/identify", acrKey, dataType, signatureVersion, timestamp].join("\\n");
+      const stringToSign = ["POST", "/v1/identify", acrKey, dataType, signatureVersion, timestamp].join("\n");
       const signingKey = await crypto.subtle.importKey("raw", encoder.encode(acrSecret),
         { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
       const signatureBytes = new Uint8Array(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(stringToSign)));
-      const signature = Array.from(signatureBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const signature = btoa(String.fromCharCode(...signatureBytes));
       const form = new FormData();
       form.set("access_key", acrKey);
       form.set("data_type", dataType);
