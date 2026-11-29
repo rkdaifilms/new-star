@@ -39,3 +39,7 @@ jobs:
         run: deno check --no-lock supabase/functions/music-catalog-admin/index.ts
       - name: Type-check signed copyright provider webhook
         run: deno check --no-lock supabase/functions/music-copyright-webhook/index.ts
+      - name: Type-check copyright fingerprint scanner
+        run: deno check --no-lock supabase/functions/copyright-scan/index.ts
+      - name: Test copyright scan session and quarantine safeguards
+        run: deno test --no-lock tests/ai-engine-core_test.ts
