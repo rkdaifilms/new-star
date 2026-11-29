@@ -576,7 +576,7 @@ fun NativeInboxScreen(
                 NativeInboxVoiceInputButton(
                     enabled = !vm.sending && !mediaLoading,
                     onRecognized = { recognized ->
-                        draft = (draft.trimEnd() + if (draft.isBlank()) "" else " " + recognized).take(2000)
+                        draft = draft.trimEnd().let { existing -> (if (existing.isBlank()) recognized else "$existing $recognized").take(2000) }
                     }
                 )
                 OutlinedTextField(
