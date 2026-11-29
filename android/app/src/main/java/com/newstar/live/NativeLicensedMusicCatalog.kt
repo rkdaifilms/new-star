@@ -79,6 +79,7 @@ private data class OpenverseAudioCandidate(
     val title: String,
     val creator: String,
     val provider: String,
+    val providerId: String,
     val audioUrl: String?,
     val sourcePage: String,
     val license: String,
@@ -115,6 +116,7 @@ private object OpenverseAudioDiscovery {
                         title = title,
                         creator = item.optString("creator"),
                         provider = item.optString("source").ifBlank { item.optString("provider") },
+                        providerId = item.optString("providerId").ifBlank { "openverse" },
                         audioUrl = audioUrl,
                         sourcePage = sourcePage,
                         license = item.optString("license"),
@@ -553,9 +555,9 @@ internal fun NativeLicensedMusicSearch(
                 }
             }
             if (freeCandidates.isNotEmpty()) {
-                Text("Free-source audio candidates", style = MaterialTheme.typography.titleMedium)
+                Text("Global free-audio candidates", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "ये Openverse से मिले संभावित खुले-लाइसेंस वाले स्रोत हैं। स्रोत की असली शर्तें और वीडियो में sync की अनुमति जाँचे बिना इन्हें वीडियो में जोड़ना बंद है।",
+                    "ये Openverse और Internet Archive से मिले संभावित खुले-लाइसेंस वाले स्रोत हैं। स्रोत की असली शर्तें और वीडियो में sync की अनुमति जाँचे बिना इन्हें वीडियो में जोड़ना बंद है।",
                     style = MaterialTheme.typography.bodySmall
                 )
                 freeCandidates.forEach { track ->
@@ -626,7 +628,7 @@ internal fun NativeLicensedMusicSearch(
                             enabled = favoriteBusyKey == null,
                             onClick = {
                                 toggleFavorite(
-                                    "openverse", track.id, track.title, track.creator,
+                                    track.providerId, track.id, track.title, track.creator,
                                     track.audioUrl, track.sourcePage, track.licenseUrl, track.licenseId
                                 )
                             }
