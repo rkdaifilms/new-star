@@ -15,7 +15,8 @@ internal object NativeCopyrightScan {
         val publishAllowed: Boolean,
         val holdUpload: Boolean,
         val note: String,
-        val matches: List<String> = emptyList()
+        val matches: List<String> = emptyList(),
+        val scanSessionId: String? = null
     )
 
     suspend fun scan(
@@ -26,22 +27,14 @@ internal object NativeCopyrightScan {
     ): Outcome {
         require(rightsAttested) { "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।" }
         val sample = extractAudioSample(context, uri)
+        val requestBody = org.json.JSONObject().put("rights_attested", true)
         if (sample == null) {
-            return Outcome(
-                scanStatus = "no_audio_track",
-                publishAllowed = true,
-                holdUpload = false,
-                note = "वीडियो में पढ़ने योग्य audio track नहीं मिला। आपने अधिकारों की पुष्टि की है; फिर भी बाहरी audio/visual rights आपकी जिम्मेदारी हैं।"
-            )
-        }
-        val response = NativeSupabase.invokeFunction(
-            "copyright-scan",
-            org.json.JSONObject()
-                .put("sample_base64", Base64.encodeToString(sample, Base64.NO_WRAP))
+            requestBody.put("no_audio_track", true)
+        } else {
+            requestBody.put("sample_base64", Base64.encodeToString(sample, Base64.NO_WRAP))
                 .put("sample_mime", "audio/mp4")
-                .put("rights_attested", true),
-            session
-        )
+        }
+        val response = NativeSupabase.invokeFunction("copyright-scan", requestBody, session)
         val status = response.optString("scan_status", "inconclusive")
         val allowed = response.optBoolean("publish_allowed", false)
         val hold = response.optBoolean("hold_upload", true)
@@ -57,7 +50,7 @@ internal object NativeCopyrightScan {
                 add(listOf(title, artist).filter { it.isNotBlank() }.joinToString(" — "))
             }
         }
-        return Outcome(status, allowed, hold, note, matches)
+        return Outcome(status, allowed, hold, note, matches, response.optString("scan_session_id").takeIf { it.isNotBlank() && it != "null" })
     }
 
     private fun extractAudioSample(context: Context, uri: Uri): ByteArray? {
