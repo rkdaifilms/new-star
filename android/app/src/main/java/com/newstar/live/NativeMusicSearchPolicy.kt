@@ -18,6 +18,20 @@ internal data class NativeMusicSearchRequest(
 internal object NativeMusicSearchPolicy {
     const val MAX_QUERY_LENGTH = 120
 
+    /**
+     * Auto prefers the app language and then the device language.
+     * All languages deliberately sends no language hints at all.
+     */
+    fun languageHints(
+        selection: String,
+        appLanguageTag: String?,
+        deviceLanguageTag: String?
+    ): Pair<String?, String?> = when (selection) {
+        "all" -> null to null
+        "auto" -> appLanguageTag to deviceLanguageTag
+        else -> selection to deviceLanguageTag
+    }
+
     fun buildRequest(
         rawQuery: String,
         selectedLanguageTag: String?,
