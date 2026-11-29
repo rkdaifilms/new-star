@@ -418,6 +418,29 @@ private fun NativeApp(
     var liveInviteAlertRefreshBusy by remember(session?.userId) { mutableStateOf(false) }
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Keep an in-app navigation history so Android Back always returns one
+    // screen at a time. At Home, consume Back instead of closing the activity.
+    val pageHistory = remember { mutableStateListOf<String>() }
+    fun navigateTo(destination: String) {
+        if (destination != page) {
+            pageHistory.add(page)
+            page = destination
+        }
+    }
+    fun navigateBack() {
+        if (pageHistory.isNotEmpty()) {
+            page = pageHistory.removeAt(pageHistory.lastIndex)
+        } else if (page != "Home") {
+            page = "Home"
+        }
+    }
+    fun resetToHome() {
+        pageHistory.clear()
+        page = "Home"
+    }
+    BackHandler(enabled = true) {
+        navigateBack()
+    }
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
 
@@ -622,7 +645,7 @@ private fun NativeApp(
         if (googleSession != null) {
             oauthSessionApplied = true
             session = googleSession
-            if (page != "Shared Video") page = "Home"
+            if (page != "Shared Video") resetToHome()
         }
     }
     // Create the creator profile after login/session restore without blocking Home.
@@ -639,12 +662,12 @@ private fun NativeApp(
     }
 
     LaunchedEffect(openGamingSignal, session?.userId) {
-        if (openGamingSignal > 0 && session != null) page = "Gaming"
+        if (openGamingSignal > 0 && session != null) navigateTo("Gaming")
     }
     LaunchedEffect(sharedVideoId) {
         val incomingId = sharedVideoId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         selectedSharedVideoId = incomingId
-        page = "Shared Video"
+        navigateTo("Shared Video")
         onSharedVideoIntentHandled()
     }
     LaunchedEffect(notificationCreatorId, notificationRowId, notificationType, session?.userId) {
@@ -668,16 +691,16 @@ private fun NativeApp(
                 type?.startsWith("content_report_") == true || type == "moderation_warning"
             val category = NativeNotificationPreferences.category(type, null)
             if (isSupportNotice) {
-                page = "Help Center"
+                navigateTo("Help Center")
             } else if (category == NativeNotificationCategory.MESSAGE && !creatorId.isNullOrBlank()) {
                 inboxTargetId = creatorId
                 inboxTargetRequestId++
-                page = "Inbox"
+                navigateTo("Inbox")
             } else if (!creatorId.isNullOrBlank()) {
                 selectedCreatorId = creatorId
-                page = "Creator"
+                navigateTo("Creator")
             } else {
-                page = "Notifications"
+                navigateTo("Notifications")
             }
             onNotificationIntentHandled()
         }
@@ -689,7 +712,7 @@ private fun NativeApp(
             if (refreshed == null) {
                 NativeSessionStore.clear(context)
                 session = null
-                page = "Home"
+                resetToHome()
                 break
             }
             session = refreshed
@@ -705,7 +728,7 @@ private fun NativeApp(
 
     if (page == "Offline Playback" && selectedOfflineVideo != null) {
         Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { selectedOfflineVideo = null; page = "Offline Library" }) {
+            TextButton(onClick = { selectedOfflineVideo = null; navigateBack() }) {
                 Text("← Offline Library")
             }
             NativeVideoCard(
@@ -719,61 +742,61 @@ private fun NativeApp(
         NativeSharedVideoScreen(
             videoId = selectedSharedVideoId!!,
             session = session,
-            onBack = { selectedSharedVideoId = null; page = "Home" },
-            onOpenCreator = { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
+            onBack = { selectedSharedVideoId = null; navigateBack() },
+            onOpenCreator = { creatorId -> selectedCreatorId = creatorId; navigateTo("Creator") }
         )
     } else if (page == "Home") {
         NativeHome(
             session = session,
-            onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-            onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
-            onNavigate = { page = it },
+            onOpenCreator = { selectedCreatorId = it; navigateTo("Creator") },
+            onAskAi = { prompt -> aiInitialPrompt = prompt; navigateTo("Creator AI") },
+            onNavigate = { navigateTo(it) },
             runtimeConfig = runtimeConfig
         )
     } else if (session == null) {
-        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
+        NativeAuthScreen(onSignedIn = { session = it; resetToHome() }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
             featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
-            onBack = { page = "Home"; blockedFeaturePage = null }
+            onBack = { blockedFeaturePage = null; navigateBack() }
         )
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
-                TextButton(onClick = { page = "Home" }) { Text("← Home") }
+                TextButton(onClick = { navigateBack() }) { Text("← Back") }
                 Spacer(Modifier.weight(1f))
                 Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
             }
             when (page) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
-                    onOpenDeveloperReports = { page = "Developer Reports" },
-                    onOpenHelpCenter = { page = "Help Center" },
-                    onOpenMonetization = { page = "Monetization" },
-                    onOpenCampaigns = { page = "Campaigns" },
-                    onOpenPrivacyPolicy = { page = "Privacy" },
-                    onOpenCreatorAi = { aiInitialPrompt = ""; page = "Creator AI" },
+                    onOpenDeveloperReports = { navigateTo("Developer Reports") },
+                    onOpenHelpCenter = { navigateTo("Help Center") },
+                    onOpenMonetization = { navigateTo("Monetization") },
+                    onOpenCampaigns = { navigateTo("Campaigns") },
+                    onOpenPrivacyPolicy = { navigateTo("Privacy") },
+                    onOpenCreatorAi = { aiInitialPrompt = ""; navigateTo("Creator AI") },
                     onLogout = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally { session = null; resetToHome() }
                         }
                     },
                     onLogoutAll = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteAllSessions(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally { session = null; resetToHome() }
                         }
                     }
                 )
                 "Developer Reports" -> NativeDeveloperReportsScreen(
                     session = session!!,
-                    onBack = { page = "Settings" }
+                    onBack = { navigateBack() }
                 )
                 "Upload" -> NativeUploadScreen(session!!)
-                "Inbox" -> NativeInboxScreen(session!!, inboxTargetId, inboxTargetRequestId) { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
+                "Inbox" -> NativeInboxScreen(session!!, inboxTargetId, inboxTargetRequestId) { creatorId -> selectedCreatorId = creatorId; navigateTo("Creator") }
                 "Notifications" -> NativeNotificationsScreen(
                     session!!,
                     notificationRefreshCounter,
@@ -788,14 +811,14 @@ private fun NativeApp(
                         notification.optString("message")
                     )
                     if (isSupportNotice) {
-                        page = "Help Center"
+                        navigateTo("Help Center")
                     } else if (category == NativeNotificationCategory.MESSAGE && creatorId.isNotBlank()) {
                         inboxTargetId = creatorId
                         inboxTargetRequestId++
-                        page = "Inbox"
+                        navigateTo("Inbox")
                     } else if (creatorId.isNotBlank() && creatorId != session!!.userId) {
                         selectedCreatorId = creatorId
-                        page = "Creator"
+                        navigateTo("Creator")
                     }
                 }
                 "Wallet" -> NativeWalletScreen(session!!)
@@ -810,14 +833,14 @@ private fun NativeApp(
                         views = 0,
                         type = "long"
                     )
-                    page = "Offline Playback"
+                    navigateTo("Offline Playback")
                 }
                 "Monetization" -> NativeMonetizationScreen(
                     session = session!!,
-                    onOpenWallet = { page = "Wallet" },
-                    onOpenFanSupport = { page = "Fan Support" }
+                    onOpenWallet = { navigateTo("Wallet") },
+                    onOpenFanSupport = { navigateTo("Fan Support") }
                 )
-                "Fan Support" -> NativeFanSupportScreen(session!!) { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
+                "Fan Support" -> NativeFanSupportScreen(session!!) { creatorId -> selectedCreatorId = creatorId; navigateTo("Creator") }
                 "Campaigns" -> NativeCampaignScreen(session!!)
                 "About" -> NativeInfoScreen("About")
                 "Contact" -> NativeInfoScreen("Contact")
@@ -835,26 +858,26 @@ private fun NativeApp(
                 "Creator" -> selectedCreatorId?.let { creatorId ->
                     NativePublicCreatorScreen(creatorId, session!!) {
                         inboxTargetId = creatorId
-                        page = "Inbox"
+                        navigateTo("Inbox")
                     }
                 }
                 "Profile" -> NativeProfileScreen(
                     session = session!!,
-                    onOpenSettings = { page = "Settings" },
-                    onNavigate = { destination -> page = destination },
+                    onOpenSettings = { navigateTo("Settings") },
+                    onNavigate = { destination -> navigateTo(destination) },
                     onLogout = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally { session = null; resetToHome() }
                         }
                     }
                 )
                 else -> NativeHome(
                     session = session,
-                    onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-                    onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
-                    onNavigate = { page = it },
+                    onOpenCreator = { selectedCreatorId = it; navigateTo("Creator") },
+                    onAskAi = { prompt -> aiInitialPrompt = prompt; navigateTo("Creator AI") },
+                    onNavigate = { navigateTo(it) },
                     runtimeConfig = runtimeConfig
                 )
             }
