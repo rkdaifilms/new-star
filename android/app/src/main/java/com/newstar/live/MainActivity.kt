@@ -2258,7 +2258,9 @@ private fun NativeHome(
     val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
     val shortsContext = LocalContext.current
     val shortsView = androidx.compose.ui.platform.LocalView.current
-    val shortsWindow = (shortsContext as? Activity)?.window
+    val shortsWindow = generateSequence(shortsContext) {
+        (it as? android.content.ContextWrapper)?.baseContext
+    }.filterIsInstance<Activity>().firstOrNull()?.window
 
     BackHandler(enabled = shortsFullScreen) {
         feedMode = "For You"
