@@ -30,14 +30,28 @@ set search_path = pg_catalog, public
 as $$
 declare
   v_scan public.music_copyright_scan_sessions%rowtype;
+  v_track public.licensed_music_tracks%rowtype;
 begin
-  if new.licensed_music_track_id is not null then
-    return new;
-  end if;
-
   if auth.uid() is null or auth.uid()::text is distinct from new.user_id then
     raise exception 'Authenticated video owner required for copyright scan';
   end if;
+
+  if new.licensed_music_track_id is not null then
+    select * into v_track
+      from public.licensed_music_tracks
+     where id = new.licensed_music_track_id
+     for share;
+    if not found
+       or v_track.is_active is distinct from true
+       or v_track.license_status <> 'approved'
+       or v_track.copyright_quarantined is distinct from false
+       or v_track.catalog_distribution_allowed is distinct from true
+       or v_track.video_synchronization_allowed is distinct from true
+       or (v_track.license_expires_at is not null and v_track.license_expires_at <= now()) then
+      raise exception 'Selected catalog music is not approved for video synchronization';
+    end if;
+  end if;
+
   if new.copyright_scan_id is null then
     raise exception 'Copyright scan is required before publishing this video';
   end if;
@@ -46,7 +60,8 @@ begin
    where id = new.copyright_scan_id for update;
   if not found
      or v_scan.user_id is distinct from auth.uid()
-     or v_scan.scan_status <> 'no_match'
+     or (new.licensed_music_track_id is null and v_scan.scan_status <> 'no_match')
+     or (new.licensed_music_track_id is not null and v_scan.scan_status not in ('no_match','no_audio_track'))
      or v_scan.publish_allowed is distinct from true
      or v_scan.hold_upload is distinct from false
      or v_scan.matched is distinct from false
@@ -61,8 +76,4 @@ begin
   return new;
 end;
 $$;
-drop trigger if exists videos_enforce_copyright_scan_session on public.videos;
-create trigger videos_enforce_copyright_scan_session
-before insert on public.videos
-for each row execute function public.enforce_video_copyright_scan_session();
 revoke all on function public.enforce_video_copyright_scan_session() from public, anon, authenticated;
