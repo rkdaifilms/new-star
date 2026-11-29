@@ -109,3 +109,12 @@ Until the relevant checks pass, show a clear setup-pending state. Never display 
 - The current web monetization page contains status information for AdSense and AdMob, but this is not an ad SDK integration and does not generate impressions or earnings.
 - Do not insert a guessed App ID or test/production ad unit. Native AdMob integration remains pending until the eligible publisher account's approved App ID and ad-unit IDs are supplied through a secure project configuration path and test ads are verified.
 - The web wrapper must not attempt to use AdSense tags as a substitute for native AdMob inventory.
+
+## Creator self-serve video promotion (2026-11-30)
+
+- The native Creator Monetization Hub now opens a dedicated Promote & Boost Video screen.
+- Creators can search and select only their own public, published, copyright-cleared videos, choose an NPR draft budget and target country codes, and save an unpaid video_promotion draft.
+- A separate RLS insert policy permits authenticated creators to save these own-video promotion drafts without the 1,000-follower brand-campaign gate. The policy still requires ownership, public visibility, published processing status, and clear music-copyright status.
+- Saving a draft does not charge the creator, start a campaign, buy views, or guarantee reach, views, or likes. Payment and ad delivery remain disabled until a provider-verified checkout, campaign approval/delivery system, refunds, and reconciliation are implemented.
+- Requested revenue rule for self-serve video promotion: 100% of verified gross promotion receipts are assigned to the New Star platform/developer account; no creator revenue share applies to a creator purchasing promotion for their own video. This is a draft policy only. No developer merchant account, payment provider callback, or platform revenue settlement route is currently active. A future server-side payment verification route must calculate and ledger the full verified amount idempotently; clients must never set the paid amount or platform fee.
+- This 100% video-promotion rule does not change the separate draft splits for gifts, sponsorships, brand/artist campaigns, affiliate, or ads.
