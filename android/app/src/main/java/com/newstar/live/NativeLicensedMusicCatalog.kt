@@ -249,6 +249,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
         trackId: String,
         title: String,
         creator: String,
+        previewUrl: String?,
         sourceUrl: String?,
         licenseUrl: String?,
         licenseId: String
@@ -262,7 +263,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                     NativeMusicFavorites.remove(session, provider, trackId)
                 } else {
                     NativeMusicFavorites.save(
-                        session, provider, trackId, title, creator, sourceUrl, licenseUrl, licenseId
+                        session, provider, trackId, title, creator, previewUrl, sourceUrl, licenseUrl, licenseId
                     )
                 }
                 favorites = NativeMusicFavorites.load(session)
