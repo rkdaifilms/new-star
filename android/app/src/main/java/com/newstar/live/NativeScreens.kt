@@ -755,9 +755,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     val video = filteredVideos[page]
                     val url = video.optString("playback_url")
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (url.startsWith("https://")) {
+                        if (page == viewerPager.currentPage && url.startsWith("https://")) {
                             NativeProfileVideoPreview(playbackUrl = url, videoType = video.optString("video_type"), fullScreen = true, modifier = Modifier.fillMaxSize())
-                        } else {
+                        } else if (!url.startsWith("https://")) {
                             Text("इस वीडियो का playback URL उपलब्ध नहीं है।", color = androidx.compose.ui.graphics.Color.White)
                         }
                         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)).padding(start = 16.dp, end = 72.dp, top = 12.dp, bottom = 20.dp)) {
