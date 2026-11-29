@@ -3447,8 +3447,8 @@ internal object NativeVideoUploader {
 
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.MINUTES)
+            .writeTimeout(10, TimeUnit.MINUTES)
             .build()
         val draft = savedDraft ?: JSONObject().apply {
             put("user_id", session.userId)
