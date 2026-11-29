@@ -94,11 +94,11 @@ Deno.serve(async (req: Request) => {
   };
 
   if (payload.no_audio_track === true) {
-    const scanSessionId = await recordScan("no_audio_track", true, false, false);
+    const scanSessionId = await recordScan("no_audio_track", false, true, false);
     return reply({ ok: true, configured: true, scan_status: "no_audio_track",
-      scan_session_id: scanSessionId, recognized: false, hold_upload: false,
-      publish_allowed: true, requires_rights_review: false, rights_attestation_required: true,
-      note: "No audio track was detected. The creator rights declaration is recorded; this is not a general copyright clearance." }, 200, headers);
+      scan_session_id: scanSessionId, recognized: null, hold_upload: true,
+      publish_allowed: false, requires_rights_review: true, rights_attestation_required: true,
+      note: "No audio sample could be verified. Publishing is held; use a verifiable audio track or an approved catalog track." }, 200, headers);
   }
 
   const encoded = typeof payload.sample_base64 === "string" ? payload.sample_base64 : "";
