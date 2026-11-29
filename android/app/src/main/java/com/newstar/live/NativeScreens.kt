@@ -451,7 +451,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 TextButton(onClick = onOpenSettings) { Text("⚙ Settings") }
                 TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
-                TextButton(onClick = onLogout) { Text("⋮") }
+                TextButton(onClick = onLogout) { Text("Logout") }
             }
         }
         if (loading) CircularProgressIndicator()
