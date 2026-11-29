@@ -37,6 +37,8 @@ data class NativeDeveloperReportsState(
     val loading: Boolean = false,
     val reports: List<JSONObject> = emptyList(),
     val tickets: List<JSONObject> = emptyList(),
+    val musicReviews: List<JSONObject> = emptyList(),
+    val busyMusicReviewId: String? = null,
     val busyReportId: String? = null,
     val busyTicketId: String? = null,
     val error: String? = null,
@@ -76,6 +78,39 @@ class NativeDeveloperReportsRepository {
         )
         if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Warning notification नहीं भेजी गई।" })
         return response.optBoolean("notification_sent")
+    }
+
+    suspend fun loadMusicReviews(session: NativeSession): List<JSONObject> {
+        val response = NativeSupabase.invokeFunction(
+            "music-catalog-admin", JSONObject().put("action", "list_pending"), session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(
+            response.optString("error").ifBlank { "Music rights reviews लोड नहीं हुए।" }
+        )
+        val rows = response.optJSONArray("reviews") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun decideMusicReview(
+        session: NativeSession,
+        reviewId: String,
+        approve: Boolean,
+        rejectionReason: String = ""
+    ): Boolean {
+        val response = NativeSupabase.invokeFunction(
+            "music-catalog-admin",
+            JSONObject()
+                .put("action", if (approve) "approve_track" else "reject_track")
+                .put("review_id", reviewId)
+                .put("rejection_reason", rejectionReason)
+                .put("catalog_distribution_allowed", true)
+                .put("video_synchronization_allowed", true),
+            session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(
+            response.optString("error").ifBlank { "Music review update नहीं हुआ।" }
+        )
+        return true
     }
 
     suspend fun loadTickets(session: NativeSession): List<JSONObject> {
@@ -128,12 +163,14 @@ class NativeDeveloperReportsViewModel(
             try {
                 val reports = repository.load(session)
                 val tickets = repository.loadTickets(session)
+                val musicReviews = repository.loadMusicReviews(session)
                 state = NativeDeveloperReportsState(
                     checkingAccess = false,
                     isOwner = true,
                     reports = reports,
                     tickets = tickets,
-                    message = if (reports.isEmpty() && tickets.isEmpty()) "अभी कोई content report या support ticket नहीं है।" else null
+                    musicReviews = musicReviews,
+                    message = if (reports.isEmpty() && tickets.isEmpty() && musicReviews.isEmpty()) "अभी कोई report, support ticket या music review pending नहीं है।" else null
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -143,6 +180,28 @@ class NativeDeveloperReportsViewModel(
                     isOwner = false,
                     error = error.message ?: "Developer reports लोड नहीं हुईं।"
                 )
+            }
+        }
+    }
+
+    fun decideMusicReview(session: NativeSession, review: JSONObject, approve: Boolean) {
+        if (state.busyMusicReviewId != null || state.busyReportId != null || state.busyTicketId != null) return
+        val id = review.optString("id")
+        state = state.copy(busyMusicReviewId = id, error = null, message = null)
+        viewModelScope.launch {
+            try {
+                repository.decideMusicReview(
+                    session, id, approve,
+                    if (approve) "" else "Rights evidence is incomplete or could not be verified by the owner."
+                )
+                state = state.copy(
+                    musicReviews = state.musicReviews.filterNot { it.optString("id") == id },
+                    busyMusicReviewId = null,
+                    message = if (approve) "Track को catalog और video-sync permission के लिए approve किया गया।" else "Track reject हुआ और inactive रहेगा।"
+                )
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                state = state.copy(busyMusicReviewId = null, error = error.message ?: "Music review update नहीं हुआ।")
             }
         }
     }
@@ -233,8 +292,8 @@ fun NativeDeveloperReportsScreen(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                Text("Developer · Content Safety", style = MaterialTheme.typography.titleLarge)
-                Text("Owner-only report review · server-verified", style = MaterialTheme.typography.bodySmall)
+                Text("Developer · Safety & Music Rights", style = MaterialTheme.typography.titleLarge)
+                Text("Owner-only reports, support and music-license review", style = MaterialTheme.typography.bodySmall)
             }
             OutlinedButton(onClick = onBack) { Text("Back") }
         }
@@ -247,7 +306,7 @@ fun NativeDeveloperReportsScreen(
         if (!state.loading && state.isOwner) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${state.reports.size} recent reports", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null && state.busyTicketId == null) {
+                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null && state.busyTicketId == null && state.busyMusicReviewId == null) {
                     Text("Refresh")
                 }
             }
@@ -255,6 +314,37 @@ fun NativeDeveloperReportsScreen(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item {
+                    Text("Music rights approval queue · ${state.musicReviews.size}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "सिर्फ तभी approve करें जब license, rights holder, New Star catalog distribution और creator video synchronization की अनुमति असली स्रोत पर जाँच ली गई हो।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(state.musicReviews, key = { "music-${it.optString("id")}" }) { review ->
+                    val reviewId = review.optString("id")
+                    val track = review.optJSONObject("track") ?: JSONObject()
+                    val busy = state.busyMusicReviewId == reviewId
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(track.optString("title", "Untitled track"), style = MaterialTheme.typography.titleMedium)
+                            Text(track.optString("artist"), style = MaterialTheme.typography.bodyMedium)
+                            Text("Provider: ${track.optString("provider")} · ${track.optString("duration_seconds")} sec", style = MaterialTheme.typography.bodySmall)
+                            Text("Rights holder: ${review.optString("rights_holder")}", style = MaterialTheme.typography.bodySmall)
+                            Text("License: ${review.optString("license_reference")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Evidence: ${review.optString("evidence_url")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Source: ${review.optString("provider_track_page")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Status: pending · Video use remains blocked", style = MaterialTheme.typography.labelLarge)
+                            if (busy) CircularProgressIndicator() else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { viewModel.decideMusicReview(session, review, true) }) { Text("Approve rights") }
+                                    OutlinedButton(onClick = { viewModel.decideMusicReview(session, review, false) }) { Text("Reject") }
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Text("Support tickets · ${state.tickets.size}", style = MaterialTheme.typography.titleMedium)
                 }
