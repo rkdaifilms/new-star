@@ -43,10 +43,10 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser();
   if (authError || !auth.user) return json({ error: "Valid login required." }, 401, headers);
 
-  let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
+  let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
   if (!supportedActions.includes(String(action))) return json({ error: "This LIVE interaction is not enabled on the server yet." }, 501, headers);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -528,6 +528,51 @@ Deno.serve(async (req: Request) => {
       .eq("status", "admitted").select("id").maybeSingle();
     if (error || !data) return json({ error: "You are not an admitted guest in this room." }, 409, headers);
     return json({ ok: true }, 200, headers);
+  }
+
+  if (action === "battle-create") {
+    const roomId = String(body.room_id || "");
+    const battleType = body.battle_type === "gaming" ? "gaming" : "live";
+    const maxParticipants = Number(body.max_participants);
+    if (!roomId || !Number.isInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 4) {
+      return json({ error: "Choose a LIVE room and a battle size from two to four creators." }, 400, headers);
+    }
+    const { data, error } = await admin.rpc("live_battle_create", {
+      p_user_id: creatorId, p_room_id: roomId, p_battle_type: battleType,
+      p_max_participants: maxParticipants
+    });
+    if (error || !data) return json({ error: error?.message || "Could not create the battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-join") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_join", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not join this battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-leave") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_leave", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not leave this battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-status") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_status", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not load battle status." }, 403, headers);
+    return json({ ok: true, ...data }, 200, headers);
   }
 
   if (action === "pk-join-queue") {
