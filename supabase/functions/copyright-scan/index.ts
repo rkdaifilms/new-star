@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
   if (licensedTrackId && !/^[0-9a-fA-F-]{36}$/.test(licensedTrackId)) {
     return reply({ ok: false, error: "Licensed music track ID is invalid" }, 400, headers);
   }
-  let licensedTrackTitle = "";
+
   if (licensedTrackId) {
     const { data: licensedTrack, error: licensedTrackError } = await admin
       .from("licensed_music_tracks")
@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
     if (licensedTrackError || !licensedTrack || (licenseExpiry !== null && (!Number.isFinite(licenseExpiry) || licenseExpiry <= Date.now()))) {
       return reply({ ok: false, error: "Selected catalog music is not currently approved for video synchronization" }, 403, headers);
     }
-    licensedTrackTitle = String(licensedTrack.title || "");
+
   }
   const { data: rateAllowed, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
     p_user_id: user.id,
@@ -118,18 +118,12 @@ Deno.serve(async (req: Request) => {
   };
 
   if (payload.no_audio_track === true) {
-    const licensedCatalogAudio = Boolean(licensedTrackId && licensedTrackTitle);
-    const scanSessionId = await recordScan(
-      "no_audio_track", licensedCatalogAudio, !licensedCatalogAudio, false
-    );
+    const scanSessionId = await recordScan("no_audio_track", false, true, false);
     return reply({ ok: true, configured: true, scan_status: "no_audio_track",
-      scan_session_id: scanSessionId, recognized: null, hold_upload: !licensedCatalogAudio,
-      publish_allowed: licensedCatalogAudio, requires_rights_review: !licensedCatalogAudio,
-      licensed_catalog_track_verified: licensedCatalogAudio,
+      scan_session_id: scanSessionId, recognized: null, hold_upload: true,
+      publish_allowed: false, requires_rights_review: true,
       rights_attestation_required: true,
-      note: licensedCatalogAudio
-        ? "The source video has no audio track. The selected New Star catalog music is currently approved for video synchronization."
-        : "No audio track could be verified. Publishing is held unless an approved New Star catalog track supplies the final audio." }, 200, headers);
+      note: "The uploaded video did not provide a verifiable audio sample. Publishing remains blocked; the final mixed video must be scanned." }, 200, headers);
   }
 
   const encoded = typeof payload.sample_base64 === "string" ? payload.sample_base64 : "";
