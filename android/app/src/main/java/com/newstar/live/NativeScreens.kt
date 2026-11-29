@@ -4523,7 +4523,7 @@ fun NativeGamingScreen(
                     value = gameSearchQuery,
                     onValueChange = { gameSearchQuery = it.take(80) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("गेम का नाम लिखकर खोजें") },
+                    label = { Text("गेम या ऐप का नाम लिखकर खोजें") },
                     singleLine = true
                 )
                 Text(
@@ -4566,7 +4566,12 @@ fun NativeGamingScreen(
                 }
             }
         }
-        Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। LIVE eligibility server पर जाँची जाएगी।")
+        Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। सूची में फोन के installed और launchable ऐप दिखते हैं; हर ऐप गेम नहीं होता। LIVE eligibility server पर जाँची जाएगी。")
+        Text(
+            "ऑडियो स्थिति: अभी stream में स्क्रीन और अनुमति मिलने पर microphone भेजा जाता है। गेम का internal/system audio अभी stream में शामिल नहीं है; इसे अलग native audio pipeline और Android/game compatibility testing की जरूरत है।",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall
+        )
         OutlinedTextField(
             value = state.title,
             onValueChange = gamingViewModel::setTitle,
