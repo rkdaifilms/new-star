@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -99,6 +102,29 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
     var searched by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("गाने का नाम या कलाकार अपनी भाषा में खोजें।") }
     var previewingId by remember { mutableStateOf<String?>(null) }
+    var selectedMusicLanguage by remember { mutableStateOf("auto") }
+    val musicLanguages = remember {
+        listOf(
+            "auto" to "Auto",
+            "all" to "All languages",
+            "ne-NP" to "नेपाली",
+            "hi-IN" to "हिंदी",
+            "bho-IN" to "भोजपुरी",
+            "pa-IN" to "ਪੰਜਾਬੀ",
+            "bn-BD" to "বাংলা",
+            "en-US" to "English",
+            "ur-PK" to "اردو",
+            "ta-IN" to "தமிழ்",
+            "ar" to "العربية",
+            "es" to "Español",
+            "pt" to "Português",
+            "fr" to "Français",
+            "id" to "Indonesia",
+            "ja-JP" to "日本語",
+            "ko-KR" to "한국어",
+            "zh-CN" to "中文"
+        )
+    }
     val deviceLocale = remember { Locale.getDefault() }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
 
@@ -120,6 +146,23 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 "किसी भी देश और भाषा में खोजें। भाषा और देश परिणामों की प्राथमिकता हैं, पाबंदी नहीं।",
                 style = MaterialTheme.typography.bodySmall
             )
+            Text("Search language preference", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                musicLanguages.forEach { (tag, label) ->
+                    FilterChip(
+                        selected = selectedMusicLanguage == tag,
+                        onClick = { selectedMusicLanguage = tag },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Text(
+                "यह सिर्फ परिणामों की प्राथमिकता है। All languages चुनकर या किसी भी लिपि में लिखकर वैश्विक खोज करें।",
+                style = MaterialTheme.typography.bodySmall
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(NativeMusicSearchPolicy.MAX_QUERY_LENGTH) },
@@ -138,8 +181,10 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             tracks = NativeLicensedMusicCatalog.search(
                                 session = session,
                                 rawQuery = query,
-                                selectedLanguageTag = deviceLocale.toLanguageTag(),
-                                deviceLanguageTag = deviceLocale.toLanguageTag(),
+                                selectedLanguageTag = selectedMusicLanguage
+                                    .takeIf { it != "auto" && it != "all" },
+                                deviceLanguageTag = if (selectedMusicLanguage == "all") null
+                                    else deviceLocale.toLanguageTag(),
                                 countryCode = deviceLocale.country
                             )
                             message = if (tracks.isEmpty()) {
