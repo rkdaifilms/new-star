@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,14 @@ fun NativeFanSupportScreen(
     var fans by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var following by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedTab by remember(session.userId) { mutableIntStateOf(0) }
+    val tabHistory = remember(session.userId) { mutableStateListOf<Int>() }
+    BackHandler(enabled = tabHistory.isNotEmpty() || selectedTab != 0) {
+        if (tabHistory.isNotEmpty()) {
+            selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
+        } else {
+            selectedTab = 0
+        }
+    }
     var loading by remember(session.userId) { mutableStateOf(true) }
     var error by remember(session.userId) { mutableStateOf("") }
     var refreshKey by remember(session.userId) { mutableIntStateOf(0) }
@@ -96,8 +105,8 @@ fun NativeFanSupportScreen(
             }
         }
         TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Your Fans") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("You Support") })
+            Tab(selected = selectedTab == 0, onClick = { if (selectedTab != 0) { tabHistory.add(selectedTab); selectedTab = 0 } }, text = { Text("Your Fans") })
+            Tab(selected = selectedTab == 1, onClick = { if (selectedTab != 1) { tabHistory.add(selectedTab); selectedTab = 1 } }, text = { Text("You Support") })
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
