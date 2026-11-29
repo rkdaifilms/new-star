@@ -4356,6 +4356,26 @@ fun NativeGamingScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    var gameSearchQuery by remember { mutableStateOf("") }
+    var gameLaunchMessage by remember { mutableStateOf("") }
+    val launchableApps = remember(context.packageName) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        context.packageManager.queryIntentActivities(launcherIntent, 0)
+            .mapNotNull { resolve ->
+                val info = resolve.activityInfo ?: return@mapNotNull null
+                if (info.packageName == context.packageName) return@mapNotNull null
+                val label = resolve.loadLabel(context.packageManager)?.toString()?.trim().orEmpty()
+                if (label.isBlank()) null else label to info.packageName
+            }
+            .distinctBy { it.second }
+            .sortedBy { it.first.lowercase() }
+    }
+    val matchingLaunchableApps = remember(launchableApps, gameSearchQuery) {
+        val query = gameSearchQuery.trim()
+        if (query.isBlank()) launchableApps.take(12)
+        else launchableApps.filter { it.first.contains(query, ignoreCase = true) || it.second.contains(query, ignoreCase = true) }.take(20)
+    }
     val gamingViewModel: NativeGamingViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         key = "native-gaming-${session.userId}",
         factory = remember(session.userId) { NativeGamingViewModel.Factory(session) }
@@ -4496,6 +4516,56 @@ fun NativeGamingScreen(
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Native Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("अपने फोन में गेम या ऐप खोजें", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = gameSearchQuery,
+                    onValueChange = { gameSearchQuery = it.take(80) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("गेम का नाम लिखकर खोजें") },
+                    singleLine = true
+                )
+                Text(
+                    if (state.streaming) "Gaming LIVE चालू है। नीचे Open दबाकर गेम खोलें; स्क्रीन कैप्चर जारी रहेगा।"
+                    else "पहले Gaming LIVE शुरू करें, फिर यहाँ से गेम खोलें। Android में installed और launchable ऐप ही दिखेंगे।",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (matchingLaunchableApps.isEmpty()) {
+                    Text(
+                        if (gameSearchQuery.isBlank()) "इस फोन में launchable ऐप नहीं मिले।"
+                        else "इस नाम से कोई installed और launchable ऐप नहीं मिला।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    matchingLaunchableApps.forEach { (appLabel, packageName) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(appLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(
+                                enabled = state.streaming && !state.preparing,
+                                onClick = {
+                                    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+                                    if (launchIntent == null) {
+                                        gameLaunchMessage = "$appLabel को Android ने launch करने की अनुमति नहीं दी।"
+                                    } else {
+                                        runCatching {
+                                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            context.startActivity(launchIntent)
+                                            gameLaunchMessage = "$appLabel खोला जा रहा है।"
+                                        }.onFailure {
+                                            gameLaunchMessage = "$appLabel नहीं खुल सका: ${it.message ?: "Android launch error"}"
+                                        }
+                                    }
+                                }
+                            ) { Text("Open") }
+                        }
+                    }
+                }
+                if (gameLaunchMessage.isNotBlank()) {
+                    Text(gameLaunchMessage, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। LIVE eligibility server पर जाँची जाएगी।")
         OutlinedTextField(
             value = state.title,
