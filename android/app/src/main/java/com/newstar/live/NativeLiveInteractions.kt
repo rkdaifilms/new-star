@@ -261,6 +261,10 @@ internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomTyp
                 }
             }
             Text("आपका coin balance: $balance", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = onBuyCoins,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("🪙 Open Creator Wallet · Buy Coins") }
             if (!enabled) {
                 Text(
                     "Gift sending अभी बंद है। Platform commission और creator eligibility की server approval pending है। कोई coin नहीं कटेगा।",
