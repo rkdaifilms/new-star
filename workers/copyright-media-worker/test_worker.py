@@ -99,6 +99,17 @@ class WorkerSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkerError, "separate audio segments"):
             CopyrightWorker.sample_plan(6.0)
 
+    def test_scan_stops_when_heartbeat_lease_is_lost(self):
+        import threading
+        failed = threading.Event()
+        failed.set()
+        with self.assertRaisesRegex(WorkerError, "lease heartbeat failed"):
+            CopyrightWorker.ensure_claim_alive(failed)
+
+    def test_scan_continues_when_heartbeat_is_healthy(self):
+        import threading
+        CopyrightWorker.ensure_claim_alive(threading.Event())
+
     def test_non_finite_audio_durations_are_rejected(self):
         for duration in (float("nan"), float("inf"), float("-inf")):
             with self.subTest(duration=duration):
