@@ -41,6 +41,7 @@ The signed `identify` action accepts exactly two base64-encoded audio samples fr
   "job_id": "<claimed job UUID>",
   "video_id": "<video UUID>",
   "stream_video_id": "<Cloudflare Stream ID>",
+  "attempt": 1,
   "samples": ["<base64 sample one>", "<base64 sample two>"]
 }
 ```
@@ -57,6 +58,7 @@ Send a signed request such as:
   "job_id":"<claimed job UUID>",
   "video_id":"<video UUID>",
   "stream_video_id":"<Cloudflare Stream ID>",
+  "attempt":1,
   "provider_event_id":"<unique worker result ID>",
   "status":"passed",
   "matches":[]
@@ -67,7 +69,7 @@ For `match_found`, include only concise title/artist/ISRC/score metadata. A fing
 
 ## Not yet live
 
-The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. Until those exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
+The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. The latest claim-attempt fencing migration and matching Edge Function source are committed to the feature branch but are not yet applied/deployed together in production; the deployed Edge Function is still on its previous contract. Roll out the SQL migration and matching Edge Function as a coordinated change while no worker is processing jobs. Until the worker and secrets exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
 
 ## Trusted media worker implementation
 
