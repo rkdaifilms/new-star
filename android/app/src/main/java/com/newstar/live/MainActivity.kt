@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -2855,6 +2856,10 @@ private fun NativeVideoCard(
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var commentCount by remember(video.id) { mutableIntStateOf(0) }
+    var floatingActionEmoji by remember(video.id) { mutableStateOf("") }
+    var floatingActionToken by remember(video.id) { mutableIntStateOf(0) }
+    val floatingActionOffset = remember(video.id) { Animatable(0f) }
+    val floatingActionAlpha = remember(video.id) { Animatable(0f) }
     var commentLoading by remember(video.id) { mutableStateOf(false) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
@@ -2997,6 +3002,15 @@ private fun NativeVideoCard(
             val rows = NativeSupabase.get("/rest/v1/video_comments?select=id&video_id=eq." + Uri.encode(video.id) + "&limit=1000", session)
             commentCount = rows.length()
         } catch (_: Exception) { }
+    }
+    LaunchedEffect(floatingActionToken) {
+        if (floatingActionToken > 0) {
+            floatingActionOffset.snapTo(0f)
+            floatingActionAlpha.snapTo(1f)
+            floatingActionOffset.animateTo(-150f, animationSpec = androidx.compose.animation.core.tween(850))
+            floatingActionAlpha.animateTo(0f, animationSpec = androidx.compose.animation.core.tween(250))
+            floatingActionEmoji = ""
+        }
     }
     LaunchedEffect(video.id) {
         offlineSaved = withContext(Dispatchers.IO) {
@@ -3159,6 +3173,19 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
+                if (floatingActionEmoji.isNotBlank()) {
+                    Text(
+                        text = floatingActionEmoji,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
+                            .graphicsLayer {
+                                translationY = floatingActionOffset.value
+                                alpha = floatingActionAlpha.value
+                                scaleX = 1.15f
+                                scaleY = 1.15f
+                            },
+                        fontSize = 68.sp
+                    )
+                }
                 if (playerError != null) {
                     Surface(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.Center).padding(20.dp),
@@ -3225,6 +3252,8 @@ private fun NativeVideoCard(
                                             JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
                                         liked = true
                                         likeCount += 1
+                                        floatingActionEmoji = "♥"
+                                        floatingActionToken += 1
                                     }
                                 } catch (e: Exception) {
                                     likeError = e.message ?: "Like update नहीं हुआ।"
@@ -3781,6 +3810,8 @@ private fun NativeVideoCard(
                                                 throw IllegalStateException(result.optString("error", "Gift नहीं भेजा जा सका।"))
                                             }
                                             giftMessage = "Gift sent: $giftName · $coins coins"
+                                            floatingActionEmoji = "🎁"
+                                            floatingActionToken += 1
                                             val balance = NativeSupabase.invokeFunction(
                                                 "video-gift", JSONObject().put("action", "balance"), current
                                             )
