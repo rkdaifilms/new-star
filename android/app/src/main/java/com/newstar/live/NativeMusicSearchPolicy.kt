@@ -30,9 +30,15 @@ internal object NativeMusicSearchPolicy {
             "Music search 120 अक्षरों से छोटा होना चाहिए।"
         }
 
-        val languages = linkedSetOf<String>()
-        normalizeLanguageTag(selectedLanguageTag)?.let(languages::add)
-        normalizeLanguageTag(deviceLanguageTag)?.let(languages::add)
+        // Keep the most specific preferred tag for each language. For example,
+        // selected "hi-IN" wins over device fallback "hi" instead of returning
+        // duplicate hints for the same language.
+        val languagesByLanguage = linkedMapOf<String, String>()
+        listOf(selectedLanguageTag, deviceLanguageTag).forEach { candidate ->
+            val normalized = normalizeLanguageTag(candidate) ?: return@forEach
+            val language = Locale.forLanguageTag(normalized).language
+            if (language.isNotBlank()) languagesByLanguage.putIfAbsent(language, normalized)
+        }
 
         val country = countryCode
             ?.trim()
@@ -41,7 +47,7 @@ internal object NativeMusicSearchPolicy {
 
         return NativeMusicSearchRequest(
             query = query,
-            preferredLanguageTags = languages.toList(),
+            preferredLanguageTags = languagesByLanguage.values.toList(),
             countryCode = country
         )
     }

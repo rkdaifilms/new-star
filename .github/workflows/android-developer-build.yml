@@ -2,7 +2,7 @@ name: New Star Developer compile verification (no APK release)
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/native-video-url-batching]
     paths:
       - "developer-android/**"
       - ".github/workflows/android-developer-build.yml"
