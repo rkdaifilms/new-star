@@ -8,12 +8,13 @@ create table if not exists public.music_copyright_scan_sessions (
   matched boolean not null default false,
   matches jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default (now() + interval '30 minutes'),
+  expires_at timestamptz not null default (now() + interval '24 hours'),
   consumed_at timestamptz,
   video_id uuid
 );
 create index if not exists music_copyright_scan_sessions_user_created_idx
   on public.music_copyright_scan_sessions(user_id, created_at desc);
+alter table public.music_copyright_scan_sessions alter column expires_at set default (now() + interval '24 hours');
 alter table public.music_copyright_scan_sessions enable row level security;
 revoke all on public.music_copyright_scan_sessions from public, anon, authenticated;
 grant all on public.music_copyright_scan_sessions to service_role;
