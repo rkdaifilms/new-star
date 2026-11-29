@@ -18,7 +18,7 @@ internal object NativeRuntimeFeaturePolicy {
         "Live" -> "live_streaming"
         "Gaming" -> "live_gaming"
         "Creator AI" -> "creator_ai"
-        "Profile" -> "show_profile"
+        "Profile", "Creator" -> "show_profile"
         "Search" -> "show_search"
         else -> null
     }
