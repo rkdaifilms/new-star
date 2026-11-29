@@ -5,8 +5,8 @@ Deno.test("Cloudflare media worker requires signed requests and atomically claim
     'x-newstar-timestamp',
     'x-newstar-signature',
     'HMAC',
-    'claim_copyright_media_scan_jobs',
-    'complete_copyright_media_scan_job',
+    'admin.schema("private").rpc("claim_copyright_media_scan_jobs"',
+    'admin.schema("private").rpc("complete_copyright_media_scan_job"',
     '["passed", "match_found", "inconclusive", "failed"]',
     'p_stream_video_id: streamId',
     'p_result: { provider: "acrcloud", status, matches: safeMatches }',
@@ -40,5 +40,18 @@ Deno.test("Cloudflare video queue migration preserves valid processing states an
     'on conflict (video_id) do nothing'
   ]) {
     if (!migration.includes(required)) throw new Error("Copyright media scan queue migration guard missing: " + required);
+  }
+});
+
+Deno.test("atomic copyright scan completion updates job and video visibility in one transaction", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261130014000_atomic_complete_copyright_media_scan.sql", import.meta.url));
+  for (const required of [
+    "for update",
+    "update public.videos",
+    "update private.copyright_media_scan_jobs",
+    "if not found then",
+    "return jsonb_build_object('ok',true,'duplicate',true"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Atomic copyright completion guard missing: " + required);
   }
 });
