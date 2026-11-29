@@ -2612,8 +2612,12 @@ private fun NativeHome(
         (it as? android.content.ContextWrapper)?.baseContext
     }.filterIsInstance<Activity>().firstOrNull()?.window
 
-    BackHandler(enabled = tabHistory.isNotEmpty() || shortsFullScreen) {
-        if (tabHistory.isNotEmpty()) {
+    BackHandler(enabled = searchExpanded || menuExpanded || tabHistory.isNotEmpty() || shortsFullScreen) {
+        if (searchExpanded) {
+            searchExpanded = false
+        } else if (menuExpanded) {
+            menuExpanded = false
+        } else if (tabHistory.isNotEmpty()) {
             val previous = tabHistory.removeAt(tabHistory.lastIndex)
             feedMode = previous.first
             category = previous.second
