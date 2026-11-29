@@ -156,7 +156,6 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                     val seat = creator.optInt("seat_number")
                     val displayName = creator.optString("display_name", "Creator")
                     Text("Seat $seat: $displayName", style = MaterialTheme.typography.bodySmall)
-                        style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
