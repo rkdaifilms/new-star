@@ -114,7 +114,9 @@ Deno.serve(async (req: Request) => {
       form.set("signature", signature);
       form.set("sample_bytes", String(sample.byteLength));
       form.set("timestamp", timestamp);
-      form.set("sample", new Blob([sample], { type: "application/octet-stream" }), "sample.bin");
+      const sampleBuffer = new ArrayBuffer(sample.byteLength);
+      new Uint8Array(sampleBuffer).set(sample);
+      form.set("sample", new Blob([sampleBuffer], { type: "application/octet-stream" }), "sample.bin");
       const response = await fetch("https://" + acrHost + "/v1/identify", {
         method: "POST", body: form, signal: AbortSignal.timeout(12_000),
       });
