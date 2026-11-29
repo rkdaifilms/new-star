@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""New Star copyright media worker.
+
+Runs only on trusted server infrastructure. Requires FFmpeg/ffprobe and server-side
+Cloudflare + Supabase bridge credentials. Never exposes media URLs or credentials.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import requests
+
+LOG = logging.getLogger("newstar-copyright-worker")
+API_ROOT = "https://api.cloudflare.com/client/v4"
+MAX_AUDIO_DOWNLOAD = 1_000_000_000
+SAMPLE_SECONDS = 12
+HTTP_TIMEOUT = (10, 45)
+
+
+class WorkerError(RuntimeError):
+    pass
+
+
+def required_env(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise WorkerError(f"Missing required environment variable: {name}")
+    return value
+
+
+def signed_headers(raw: bytes, secret: str, now: int | None = None) -> dict[str, str]:
+    timestamp = str(int(time.time()) if now is None else now)
+    signature = hmac.new(secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    return {"Content-Type": "application/json", "x-newstar-timestamp": timestamp,
+            "x-newstar-signature": signature}
+
+
+def valid_download_url(value: str) -> bool:
+    try:
+        parsed = urlparse(value)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme == "https" and (
+            host.endswith(".cloudflarestream.com") or host.endswith(".videodelivery.net")
+        ) and not parsed.username and not parsed.password
+    except ValueError:
+        return False
+
+
+class CopyrightWorker:
+    def __init__(self) -> None:
+        self.supabase_url = required_env("SUPABASE_URL").rstrip("/")
+        self.worker_secret = required_env("COPYRIGHT_MEDIA_WORKER_SECRET")
+        self.account_id = required_env("CLOUDFLARE_ACCOUNT_ID")
+        self.stream_token = required_env("CLOUDFLARE_STREAM_TOKEN")
+        self.bridge_url = self.supabase_url + "/functions/v1/copyright-media-worker"
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": "NewStar-Copyright-Worker/1.0"})
+        self.poll_seconds = max(3, min(30, int(os.getenv("DOWNLOAD_POLL_SECONDS", "10"))))
+        self.download_wait_seconds = max(60, min(1800, int(os.getenv("DOWNLOAD_WAIT_SECONDS", "900"))))
+        self.max_video_jobs = max(1, min(10, int(os.getenv("WORKER_BATCH_SIZE", "3"))))
+
+    def bridge(self, payload: dict[str, Any]) -> dict[str, Any]:
+        raw = json.dumps(payload, separators=(",", ":"), ensure_ascii=True).encode()
+        response = self.session.post(self.bridge_url, data=raw,
+                                     headers=signed_headers(raw, self.worker_secret),
+                                     timeout=HTTP_TIMEOUT)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict) or data.get("ok") is not True:
+            raise WorkerError("Supabase copyright bridge rejected the worker request")
+        return data
+
+    def cloudflare(self, method: str, stream_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", stream_id):
+            raise WorkerError("Invalid Cloudflare Stream media identifier")
+        url = f"{API_ROOT}/accounts/{self.account_id}/stream/{stream_id}/downloads"
+        response = self.session.request(method, url,
+            headers={"Authorization": f"Bearer {self.stream_token}"},
+            timeout=HTTP_TIMEOUT)
+        response.raise_for_status()
+        data = response.json()
+        if data.get("success") is not True:
+            raise WorkerError("Cloudflare Stream download API returned an error")
+        return data.get("result") or {}
+
+    def audio_download_url(self, stream_id: str) -> str:
+        result = self.cloudflare("POST", stream_id)
+        audio = result.get("audio") or {}
+        deadline = time.monotonic() + self.download_wait_seconds
+        while audio.get("status") == "inprogress" and time.monotonic() < deadline:
+            time.sleep(self.poll_seconds)
+            result = self.cloudflare("GET", stream_id)
+            audio = result.get("audio") or {}
+        if audio.get("status") != "ready":
+            raise WorkerError("Cloudflare audio download is not ready")
+        url = audio.get("url")
+        if not isinstance(url, str) or not valid_download_url(url):
+            raise WorkerError("Cloudflare returned an invalid audio download URL")
+        return url
+
+    def download_audio(self, url: str, target: Path) -> None:
+        with self.session.get(url, stream=True, timeout=(15, 90)) as response:
+            response.raise_for_status()
+            length = int(response.headers.get("Content-Length", "0") or 0)
+            if length > MAX_AUDIO_DOWNLOAD:
+                raise WorkerError("Cloudflare audio download exceeds the configured size limit")
+            total = 0
+            with target.open("wb") as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_AUDIO_DOWNLOAD:
+                        raise WorkerError("Cloudflare audio download exceeded the configured size limit")
+                    output.write(chunk)
+        if total < 16_000:
+            raise WorkerError("Cloudflare audio download is empty or too small")
+
+    @staticmethod
+    def duration(path: Path) -> float:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+        try:
+            duration = float(result.stdout.strip())
+        except ValueError as exc:
+            raise WorkerError("FFprobe could not read audio duration") from exc
+        if duration <= SAMPLE_SECONDS:
+            raise WorkerError("Audio is too short for two independent copyright samples")
+        return duration
+
+    @staticmethod
+    def extract_sample(source: Path, target: Path, start: float) -> bytes:
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+             "-ss", f"{start:.3f}", "-i", str(source), "-t", str(SAMPLE_SECONDS),
+             "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "96k",
+             str(target)],
+            check=True, capture_output=True, timeout=90,
+        )
+        data = target.read_bytes()
+        if not 16_000 <= len(data) <= 1_000_000:
+            raise WorkerError("Extracted audio sample is outside ACRCloud size limits")
+        return data
+
+    def identify(self, job: dict[str, Any], samples: list[bytes]) -> dict[str, Any]:
+        if len(samples) != 2:
+            raise WorkerError("Exactly two audio samples are required")
+        return self.bridge({
+            "action": "identify",
+            "job_id": job["job_id"],
+            "video_id": job["video_id"],
+            "stream_video_id": job["stream_video_id"],
+            "samples": [base64.b64encode(sample).decode("ascii") for sample in samples],
+        })
+
+    def fail_job(self, job: dict[str, Any], reason: str) -> None:
+        try:
+            self.bridge({
+                "action": "complete",
+                "job_id": job["job_id"],
+                "video_id": job["video_id"],
+                "stream_video_id": job["stream_video_id"],
+                "provider_event_id": "worker-failed-" + hashlib.sha256(
+                    (str(job["job_id"]) + str(time.time_ns())).encode()
+                ).hexdigest()[:32],
+                "status": "failed",
+                "matches": [{"title": "Worker processing failed", "artist": reason[:150]}],
+            })
+        except Exception:
+            LOG.exception("Could not persist worker failure for job %s", job.get("job_id"))
+
+    def process_job(self, job: dict[str, Any]) -> bool:
+        required = ("job_id", "video_id", "stream_video_id")
+        if any(not isinstance(job.get(key), str) or not job[key] for key in required):
+            raise WorkerError("Claimed job is missing media identity fields")
+        with tempfile.TemporaryDirectory(prefix="newstar-copyright-") as temp:
+            root = Path(temp)
+            source = root / "source.m4a"
+            sample_a = root / "sample-a.mp3"
+            sample_b = root / "sample-b.mp3"
+            download_url = self.audio_download_url(job["stream_video_id"])
+            self.download_audio(download_url, source)
+            duration = self.duration(source)
+            first_start = min(5.0, max(0.0, duration * 0.05))
+            second_start = max(first_start + SAMPLE_SECONDS, duration * 0.55)
+            if second_start + SAMPLE_SECONDS >= duration:
+                second_start = duration - SAMPLE_SECONDS - 0.5
+            if second_start <= first_start:
+                raise WorkerError("Could not select two separate audio segments")
+            samples = [
+                self.extract_sample(source, sample_a, first_start),
+                self.extract_sample(source, sample_b, second_start),
+            ]
+            result = self.identify(job, samples)
+            status = result.get("status")
+            if status not in ("passed", "match_found", "inconclusive"):
+                raise WorkerError("ACRCloud returned no final scan status")
+            LOG.info("Job %s completed with status %s", job["job_id"], status)
+            return True
+
+    def run_once(self) -> int:
+        claimed = self.bridge({"action": "claim", "limit": self.max_video_jobs})
+        jobs = claimed.get("jobs") or []
+        if not isinstance(jobs, list):
+            raise WorkerError("Supabase returned an invalid claim batch")
+        processed = 0
+        for job in jobs:
+            if not isinstance(job, dict):
+                continue
+            try:
+                self.process_job(job)
+            except Exception as exc:
+                LOG.exception("Copyright scan failed for job %s", job.get("job_id"))
+                self.fail_job(job, str(exc))
+            processed += 1
+        return processed
+
+
+def main() -> None:
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    worker = CopyrightWorker()
+    interval = max(10, min(300, int(os.getenv("WORKER_POLL_SECONDS", "30"))))
+    LOG.info("New Star copyright worker started; batch size=%s", worker.max_video_jobs)
+    while True:
+        try:
+            count = worker.run_once()
+            if count:
+                LOG.info("Claimed and processed %s copyright jobs", count)
+        except Exception:
+            LOG.exception("Copyright worker poll failed")
+        time.sleep(interval)
+
+
+if __name__ == "__main__":
+    main()
