@@ -2447,6 +2447,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var rightsConfirmed by remember { mutableStateOf(false) }
     var copyrightReviewed by remember { mutableStateOf(false) }
     var copyrightScanning by remember { mutableStateOf(false) }
+    var copyrightScanSessionId by remember { mutableStateOf<String?>(null) }
     var copyrightReviewStatus by remember { mutableStateOf("Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।") }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
@@ -2796,6 +2797,11 @@ fun NativeUploadScreen(session: NativeSession) {
             scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
             return
         }
+        if (selectedLicensedMusic == null && copyrightScanSessionId.isNullOrBlank()) {
+            status = "इस वीडियो का नया, सफल Copyright Scan session नहीं मिला। दोबारा Scan करें।"
+            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+            return
+        }
         val uri = selected ?: return
         try {
             if (uri.scheme == "content") {
@@ -2822,7 +2828,8 @@ fun NativeUploadScreen(session: NativeSession) {
                 context, uri, session.userId, title, publishDescription, category,
                 visibility, audienceType, mediaKind, affiliateLink,
                 selectedLocation?.toString(), locationVisibility,
-                licensedMusicTrackId = selectedLicensedMusic?.id
+                licensedMusicTrackId = selectedLicensedMusic?.id,
+                copyrightScanId = copyrightScanSessionId
             )
             uploading = true
             hasRecoverableUpload = true
@@ -3498,6 +3505,7 @@ fun NativeUploadScreen(session: NativeSession) {
                         onClick = {
                             rightsConfirmed = !rightsConfirmed
                             copyrightReviewed = false
+                            copyrightScanSessionId = null
                             copyrightReviewStatus = "अधिकार की पुष्टि बदल गई है। दोबारा Check दबाएँ।"
                         },
                         enabled = !uploading,
@@ -3508,6 +3516,7 @@ fun NativeUploadScreen(session: NativeSession) {
                             if (!copyrightScanning) scope.launch {
                                 copyrightScanning = true
                                 copyrightReviewed = false
+                                copyrightScanSessionId = null
                                 try {
                                     require(rightsConfirmed) {
                                         "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।"
@@ -3532,6 +3541,7 @@ fun NativeUploadScreen(session: NativeSession) {
                                             ?: error("Copyright scan के लिए Login session सत्यापित नहीं हो सका।")
                                         NativeCopyrightScan.scan(context, videoUri, activeSession, rightsConfirmed)
                                     }
+                                    copyrightScanSessionId = outcome.scanSessionId
                                     copyrightReviewStatus = buildString {
                                         append(outcome.note)
                                         outcome.matches.takeIf { it.isNotEmpty() }?.let {
@@ -3539,7 +3549,8 @@ fun NativeUploadScreen(session: NativeSession) {
                                             append(it.joinToString("; "))
                                         }
                                     }
-                                    copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload
+                                    copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload &&
+                                        (selectedLicensedMusic != null || !outcome.scanSessionId.isNullOrBlank())
                                     if (!copyrightReviewed) {
                                         status = if (outcome.scanStatus == "match_found") {
                                             "Audio reference match मिला। Publish रोक दिया गया है; Rights Review और audio replacement जरूरी है।"
@@ -3903,6 +3914,7 @@ internal object NativeVideoUploader {
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
         licensedMusicTrackId: String?,
+        copyrightScanId: String?,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         suspend fun licensedTrackAvailable(activeSession: NativeSession, trackId: String?): Boolean {
@@ -4226,6 +4238,7 @@ internal object NativeVideoUploader {
             put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
             put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
+            put("copyright_scan_id", copyrightScanId ?: JSONObject.NULL)
             put("music_copyright_status", effectiveMusicCopyrightStatus)
         }
         val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
