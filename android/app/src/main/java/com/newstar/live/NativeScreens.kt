@@ -496,7 +496,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     Text("⋮", style = MaterialTheme.typography.headlineMedium)
                 }
                 DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("⚙ Settings") }, onClick = { profileMenuExpanded = false; onOpenSettings() })
+                    DropdownMenuItem(text = { Text("⚙ All Settings") }, onClick = { profileMenuExpanded = false; onOpenSettings() })
                     DropdownMenuItem(text = { Text("📷 Create / Upload") }, onClick = { profileMenuExpanded = false; onNavigate("Upload") })
                     DropdownMenuItem(text = { Text("💰 Wallet") }, onClick = { profileMenuExpanded = false; onNavigate("Wallet") })
                     DropdownMenuItem(text = { Text("✉ Inbox") }, onClick = { profileMenuExpanded = false; onNavigate("Inbox") })
