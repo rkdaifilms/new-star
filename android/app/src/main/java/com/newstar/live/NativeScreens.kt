@@ -3776,7 +3776,8 @@ fun NativeGamingScreen(
     session: NativeSession,
     roomId: String?,
     onStart: (String) -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val gamingViewModel: NativeGamingViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
@@ -3784,6 +3785,32 @@ fun NativeGamingScreen(
         factory = remember(session.userId) { NativeGamingViewModel.Factory(session) }
     )
     val state by gamingViewModel.state.collectAsStateWithLifecycle()
+    var confirmBackFromGaming by remember { mutableStateOf(false) }
+    BackHandler(enabled = state.streaming || state.preparing || !roomId.isNullOrBlank()) {
+        confirmBackFromGaming = true
+    }
+    if (confirmBackFromGaming) {
+        AlertDialog(
+            onDismissRequest = { confirmBackFromGaming = false },
+            title = { Text("Gaming LIVE अभी चल रहा है") },
+            text = { Text("पीछे जाने से पहले Gaming LIVE बंद करना होगा। क्या आप LIVE बंद करके पिछली स्क्रीन पर जाना चाहते हैं?") },
+            confirmButton = {
+                TextButton(
+                    enabled = !state.pkBusy,
+                    onClick = {
+                        confirmBackFromGaming = false
+                        gamingViewModel.stopLive {
+                            onStop()
+                            onBack()
+                        }
+                    }
+                ) { Text("LIVE बंद करके Back") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBackFromGaming = false }) { Text("यहीं रहें") }
+            }
+        )
+    }
     val guestCameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         val cameraGranted = grants[android.Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
