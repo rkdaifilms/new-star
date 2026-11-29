@@ -9,7 +9,9 @@ Deno.test("Cloudflare media worker requires signed requests and atomically claim
     'admin.schema("private").rpc("complete_copyright_media_scan_job"',
     '["passed", "match_found", "inconclusive", "failed"]',
     'p_stream_video_id: streamId',
-    'p_result: { provider: "acrcloud", status, matches: safeMatches }',
+    'p_result: {',
+    'resultProvider',
+    'resultError',
     'This is not legal copyright clearance'
   ]) {
     if (!worker.includes(required)) throw new Error("Copyright media worker security/flow guard missing: " + required);
