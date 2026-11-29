@@ -442,6 +442,10 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                 }
 
 
+                NativeLiveShareButton(roomId!!, title, androidx.compose.ui.Modifier.fillMaxWidth())
+                NativeLiveGiftPanel(session, roomId!!, "live")
+                NativeLiveBattlePanel(session, roomId!!, "live")
+
                 androidx.compose.material3.Card(androidx.compose.ui.Modifier.fillMaxWidth()) {
                     androidx.compose.foundation.layout.Column(
                         androidx.compose.ui.Modifier.padding(12.dp),

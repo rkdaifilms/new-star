@@ -4488,6 +4488,10 @@ fun NativeGamingScreen(
         }
 
         if (state.streaming && !roomId.isNullOrBlank()) {
+            NativeLiveBattlePanel(session, roomId, "gaming")
+        }
+
+        if (state.streaming && !roomId.isNullOrBlank()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Friendly LIVE PK Battle", style = MaterialTheme.typography.titleMedium)
