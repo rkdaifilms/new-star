@@ -1721,12 +1721,45 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val profileVideoManagement: NativeProfileVideoManagementViewModel =
+        viewModel(key = "profile-video-management-$creatorId")
+    val profileVideoManagementState = profileVideoManagement.uiState
+    var editingProfileVideo by remember(creatorId) { mutableStateOf<JSONObject?>(null) }
+    var editProfileVideoCaption by remember(creatorId) { mutableStateOf("") }
+    var editProfileVideoTags by remember(creatorId) { mutableStateOf("") }
+    var editProfileVideoVisibility by remember(creatorId) { mutableStateOf("public") }
+    var deletingProfileVideo by remember(creatorId) { mutableStateOf<JSONObject?>(null) }
+    var audioMixProfileVideo by remember(creatorId) { mutableStateOf<JSONObject?>(null) }
     val visibleVideos = remember(videos, videoTab) {
         when (videoTab) {
             "Shorts" -> videos.filter { it.optString("video_type").equals("short", true) }
             "Long videos" -> videos.filter { it.optString("video_type").equals("long", true) }
             else -> videos
         }
+    }
+
+    LaunchedEffect(profileVideoManagementState.updatedVideo) {
+        val updated = profileVideoManagementState.updatedVideo ?: return@LaunchedEffect
+        val updatedId = updated.optString("id")
+        videos = videos.map { current ->
+            if (current.optString("id") != updatedId) current else JSONObject(current.toString()).apply {
+                put("caption", updated.optString("caption"))
+                put("tags", updated.optJSONArray("tags") ?: JSONArray())
+                put("visibility", updated.optString("visibility", "public"))
+            }
+        }
+        editingProfileVideo = null
+        Toast.makeText(context, profileVideoManagementState.message ?: "Video details सेव हो गए।", Toast.LENGTH_SHORT).show()
+        profileVideoManagement.clearFeedback()
+    }
+
+    LaunchedEffect(profileVideoManagementState.deletedVideoId) {
+        val deletedId = profileVideoManagementState.deletedVideoId ?: return@LaunchedEffect
+        videos = videos.filterNot { it.optString("id") == deletedId }
+        creatorVideoCount = (creatorVideoCount - 1).coerceAtLeast(0)
+        deletingProfileVideo = null
+        Toast.makeText(context, profileVideoManagementState.message ?: "Video delete हो गया।", Toast.LENGTH_LONG).show()
+        profileVideoManagement.clearFeedback()
     }
 
     LaunchedEffect(creatorId, session.userId, session.accessToken) {
@@ -1813,7 +1846,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 videos = emptyList()
             } else {
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
                     session
                 )
                 val ids = JSONArray()
@@ -1836,6 +1869,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("likes_count", row.optInt("likes_count"))
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
+                            .put("video_url", row.optString("video_url"))
+                            .put("tags", row.optJSONArray("tags") ?: JSONArray())
+                            .put("visibility", row.optString("visibility", "public"))
                     }
                 } else videos = emptyList()
             }
@@ -2044,7 +2080,42 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             type = row.optString("video_type").ifBlank { "short" },
                             userId = creatorId
                         )
-                        NativeVideoCard(nativeVideo, session)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NativeVideoCard(nativeVideo, session)
+                            if (creatorId == session.userId) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            profileVideoManagement.clearFeedback()
+                                            editingProfileVideo = row
+                                            editProfileVideoCaption = row.optString("caption")
+                                            editProfileVideoTags = row.optJSONArray("tags")?.let { tags ->
+                                                (0 until tags.length()).joinToString(" ") { tags.optString(it) }
+                                            }.orEmpty()
+                                            editProfileVideoVisibility = row.optString("visibility").takeIf {
+                                                it in setOf("public", "unlisted", "private")
+                                            } ?: "public"
+                                        }
+                                    ) { Text("Edit details") }
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { audioMixProfileVideo = row }
+                                    ) { Text("Voice / Music") }
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !profileVideoManagementState.busy,
+                                        onClick = {
+                                            profileVideoManagement.clearFeedback()
+                                            deletingProfileVideo = row
+                                        }
+                                    ) { Text("Delete") }
+                                }
+                            }
+                        }
                     }
                     if (visibleVideos.isEmpty()) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
@@ -2053,6 +2124,159 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+
+    val editTarget = editingProfileVideo
+    if (editTarget != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!profileVideoManagementState.busy) {
+                    editingProfileVideo = null
+                    profileVideoManagement.clearFeedback()
+                }
+            },
+            title = { Text("Edit video details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editProfileVideoCaption,
+                        onValueChange = { editProfileVideoCaption = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Title / Caption") },
+                        supportingText = { Text("\${editProfileVideoCaption.length}/2000") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    OutlinedTextField(
+                        value = editProfileVideoTags,
+                        onValueChange = { editProfileVideoTags = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Hashtags (space or comma separated)") },
+                        supportingText = { Text("Maximum 30 hashtags") }
+                    )
+                    Text("Video visibility", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
+                            FilterChip(
+                                selected = editProfileVideoVisibility == value,
+                                onClick = { editProfileVideoVisibility = value },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    if (profileVideoManagementState.error != null) {
+                        Text(profileVideoManagementState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (profileVideoManagementState.busy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Saving…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !profileVideoManagementState.busy &&
+                        editProfileVideoCaption.length <= 2000 &&
+                        editProfileVideoTags.length <= 1000,
+                    onClick = {
+                        profileVideoManagement.update(
+                            session,
+                            editTarget.optString("id"),
+                            editProfileVideoCaption,
+                            editProfileVideoTags,
+                            editProfileVideoVisibility
+                        )
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !profileVideoManagementState.busy,
+                    onClick = {
+                        editingProfileVideo = null
+                        profileVideoManagement.clearFeedback()
+                    }
+                ) { Text("Cancel") }
+            }
+        )
+    }
+
+    val deleteTarget = deletingProfileVideo
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!profileVideoManagementState.busy) {
+                    deletingProfileVideo = null
+                    profileVideoManagement.clearFeedback()
+                }
+            },
+            title = { Text("Delete this video?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("यह वीडियो आपके Creator Profile से हट जाएगा। Storage media cleanup भी की जाएगी।")
+                    if (profileVideoManagementState.error != null) {
+                        Text(profileVideoManagementState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (profileVideoManagementState.busy) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !profileVideoManagementState.busy,
+                    onClick = { profileVideoManagement.delete(session, deleteTarget) }
+                ) { Text("Delete permanently", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !profileVideoManagementState.busy,
+                    onClick = {
+                        deletingProfileVideo = null
+                        profileVideoManagement.clearFeedback()
+                    }
+                ) { Text("Cancel") }
+            }
+        )
+    }
+
+    val audioTarget = audioMixProfileVideo
+    if (audioTarget != null) {
+        NativeProfileVideoAudioMixerDialog(
+            session = session,
+            video = audioTarget,
+            onDismiss = { audioMixProfileVideo = null },
+            onSaved = { updated ->
+                audioMixProfileVideo = null
+                scope.launch {
+                    try {
+                        val videoId = updated.optString("id")
+                        val ids = JSONArray().put(videoId)
+                        val resolved = NativeSupabase.invokeFunction(
+                            "video-url",
+                            JSONObject().put("video_ids", ids),
+                            session
+                        )
+                        require(resolved.optBoolean("ok")) { "नए वीडियो का playback URL resolve नहीं हुआ।" }
+                        val url = resolved.optJSONObject("urls")?.optString(videoId).orEmpty()
+                        require(url.startsWith("https://")) { "नए वीडियो का सुरक्षित URL उपलब्ध नहीं है।" }
+                        videos = videos.map { current ->
+                            if (current.optString("id") != videoId) current else JSONObject(current.toString()).apply {
+                                put("video_url", updated.optString("video_url"))
+                                put("url", url)
+                            }
+                        }
+                        Toast.makeText(context, "Voice / Music Mix सेव हो गया।", Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        error = e.message ?: "Updated video playback URL resolve नहीं हुआ।"
+                        profileRefresh++
+                    }
+                }
+            }
+        )
     }
 }
 
