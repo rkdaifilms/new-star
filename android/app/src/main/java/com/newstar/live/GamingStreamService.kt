@@ -32,7 +32,9 @@ class GamingStreamService : Service() {
     private var track: VideoTrack? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: org.webrtc.AudioTrack? = null
-    private var includeMic = false
+    @Volatile private var includeMic = false
+    private var includeSystemAudio = false
+    private var screenAudioCapture: GamingScreenAudioCapture? = null
     private var texture: SurfaceTextureHelper? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
     private var whipResource: String? = null
@@ -56,19 +58,30 @@ class GamingStreamService : Service() {
                 includeMic = false
                 emit("error", "Microphone permission उपलब्ध नहीं है। Android Settings में अनुमति देने के बाद नया Gaming LIVE शुरू करें।")
             } else {
-                track.setEnabled(requested)
                 includeMic = requested
+                track.setEnabled(requested || includeSystemAudio)
                 emit(
                     "connected",
-                    if (requested) "Gaming screen और microphone चालू हैं।"
-                    else "Gaming screen चालू है; microphone mute है।"
+                    when {
+                        requested && includeSystemAudio -> "Gaming screen, microphone और supported game audio चालू हैं।"
+                        requested -> "Gaming screen और microphone चालू हैं।"
+                        includeSystemAudio -> "Gaming screen और supported game audio चालू हैं; microphone mute है।"
+                        else -> "Gaming screen चालू है; microphone mute है।"
+                    }
                 )
             }
             return START_NOT_STICKY
         }
         if (intent?.action == START) {
-            includeMic = intent.getBooleanExtra(INCLUDE_MIC, false) &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val audioPermissionGranted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            includeMic = intent.getBooleanExtra(INCLUDE_MIC, false) && audioPermissionGranted
+            includeSystemAudio = intent.getBooleanExtra(INCLUDE_SYSTEM_AUDIO, false) &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && audioPermissionGranted
+            if (intent.getBooleanExtra(INCLUDE_SYSTEM_AUDIO, false) && !includeSystemAudio) {
+                emit("audio_warning", "Game audio के लिए Android 10+ और RECORD_AUDIO permission जरूरी है। Screen LIVE जारी रहेगी।")
+            }
             val foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
                 if (includeMic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), foregroundTypes)
@@ -97,8 +110,18 @@ class GamingStreamService : Service() {
         val factoryBuilder = PeerConnectionFactory.builder()
             .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl!!.eglBaseContext, true, true))
             .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl!!.eglBaseContext))
-        if (includeMic) {
-            audioDeviceModule = JavaAudioDeviceModule.builder(applicationContext).createAudioDeviceModule()
+        if (includeMic || includeSystemAudio) {
+            val audioBuilder = JavaAudioDeviceModule.builder(applicationContext)
+                .setAudioFormat(android.media.AudioFormat.ENCODING_PCM_16BIT)
+            if (includeSystemAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                screenAudioCapture = GamingScreenAudioCapture(
+                    projectionProvider = { capturer?.getMediaProjection() },
+                    microphoneEnabled = { includeMic },
+                    onUnavailable = { message -> emit("audio_warning", message) }
+                )
+                audioBuilder.setAudioBufferCallback(screenAudioCapture)
+            }
+            audioDeviceModule = audioBuilder.createAudioDeviceModule()
             factoryBuilder.setAudioDeviceModule(audioDeviceModule!!)
         }
         factory = factoryBuilder.createPeerConnectionFactory()
@@ -111,9 +134,10 @@ class GamingStreamService : Service() {
         capturer!!.initialize(texture!!, applicationContext, source!!.capturerObserver)
         capturer!!.startCapture(1920, 1080, 30)
         track = factory!!.createVideoTrack("newstar-screen", source)
-        if (includeMic) {
+        if (includeMic || includeSystemAudio) {
             audioSource = factory!!.createAudioSource(MediaConstraints())
-            audioTrack = factory!!.createAudioTrack("newstar-microphone", audioSource!!)
+            audioTrack = factory!!.createAudioTrack("newstar-audio", audioSource!!)
+            // Keep the WebRTC track alive for system audio while the creator mutes the mic.
             audioTrack!!.setEnabled(true)
         }
 
@@ -168,8 +192,12 @@ class GamingStreamService : Service() {
         if (!connected.await(20, TimeUnit.SECONDS)) error("Cloudflare accepted WHIP, but the WebRTC media connection did not become active.")
         emit(
             "connected",
-            if (includeMic) "Gaming screen and microphone are connected to Cloudflare."
-            else "Gaming screen connected to Cloudflare. Microphone is off.",
+            when {
+                includeMic && includeSystemAudio -> "Gaming screen, microphone और supported game audio Cloudflare से connected हैं।"
+                includeSystemAudio -> "Gaming screen और supported game audio connected हैं; microphone mute है।"
+                includeMic -> "Gaming screen and microphone are connected to Cloudflare."
+                else -> "Gaming screen connected to Cloudflare. Microphone is off."
+            },
             whipResource ?: ""
         )
     }
@@ -217,6 +245,8 @@ class GamingStreamService : Service() {
                 c.responseCode; c.disconnect()
             }
         }
+        runCatching { screenAudioCapture?.release() }
+        screenAudioCapture = null
         runCatching { capturer?.stopCapture() }
         runCatching { peer?.close() }
         runCatching { track?.dispose() }
@@ -252,7 +282,15 @@ class GamingStreamService : Service() {
     }
 
     private fun emit(status: String, message: String, resource: String = "") {
-        sendBroadcast(Intent(STATUS).setPackage(packageName).putExtra("status", status).putExtra("message", message).putExtra("resource", resource).putExtra("mic_available", audioTrack != null).putExtra("mic_enabled", audioTrack?.enabled() == true))
+        sendBroadcast(
+            Intent(STATUS).setPackage(packageName)
+                .putExtra("status", status)
+                .putExtra("message", message)
+                .putExtra("resource", resource)
+                .putExtra("mic_available", audioTrack != null)
+                .putExtra("mic_enabled", includeMic)
+                .putExtra("system_audio_requested", includeSystemAudio)
+        )
     }
 
     override fun onDestroy() { stopStreaming(); super.onDestroy() }
@@ -267,6 +305,7 @@ class GamingStreamService : Service() {
         const val RESULT_DATA = "result_data"
         const val WHIP_URL = "whip_url"
         const val INCLUDE_MIC = "include_mic"
+        const val INCLUDE_SYSTEM_AUDIO = "include_system_audio"
         private const val CHANNEL = "newstar_gaming_live"
         private const val NOTIFICATION_ID = 7041
     }

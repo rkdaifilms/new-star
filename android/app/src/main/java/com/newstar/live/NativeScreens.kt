@@ -4351,13 +4351,14 @@ internal object NativeVideoUploader {
 fun NativeGamingScreen(
     session: NativeSession,
     roomId: String?,
-    onStart: (String) -> Unit,
+    onStart: (String, Boolean) -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     var gameSearchQuery by remember { mutableStateOf("") }
     var gameLaunchMessage by remember { mutableStateOf("") }
+    var shareGameAudio by remember { mutableStateOf(false) }
     val launchableApps = remember(context.packageName) {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
@@ -4567,9 +4568,31 @@ fun NativeGamingScreen(
             }
         }
         Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। सूची में फोन के installed और launchable ऐप दिखते हैं; हर ऐप गेम नहीं होता। LIVE eligibility server पर जाँची जाएगी。")
+        Card(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = shareGameAudio,
+                    onCheckedChange = { shareGameAudio = it },
+                    enabled = !state.preparing && !state.streaming && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("Game का internal audio भी LIVE में भेजें", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                            "Optional · Android 10+ · supported apps only · RECORD_AUDIO permission जरूरी"
+                        else "इस Android version पर internal game audio capture उपलब्ध नहीं है।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
         Text(
-            "ऑडियो स्थिति: अभी stream में स्क्रीन और अनुमति मिलने पर microphone भेजा जाता है। गेम का internal/system audio अभी stream में शामिल नहीं है; इसे अलग native audio pipeline और Android/game compatibility testing की जरूरत है।",
-            color = MaterialTheme.colorScheme.error,
+            "कुछ games/apps अपनी audio policy के कारण internal audio capture रोक सकते हैं। ऐसे में screen और microphone LIVE जारी रहेंगे; हर game का audio आने की guarantee नहीं है।",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
         OutlinedTextField(
@@ -4584,7 +4607,7 @@ fun NativeGamingScreen(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 gamingViewModel.beginPreparing()
-                onStart(state.title.trim())
+                onStart(state.title.trim(), shareGameAudio)
             }
         ) { Text(if (state.preparing) "Preparing…" else "Start Gaming LIVE") }
 

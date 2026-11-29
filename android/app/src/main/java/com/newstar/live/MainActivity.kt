@@ -96,6 +96,8 @@ class MainActivity : ComponentActivity() {
     private var gamingStatusReceiver: BroadcastReceiver? = null
     private var queuedGamingSession: NativeSession? = null
     private var queuedGamingTitle: String? = null
+    private var queuedGamingShareSystemAudio = false
+    private var pendingGamingShareSystemAudio = false
     private val oauthSession = mutableStateOf<NativeSession?>(null)
     private val notificationCreatorId = mutableStateOf<String?>(null)
     private val notificationRowId = mutableStateOf<String?>(null)
@@ -109,18 +111,22 @@ class MainActivity : ComponentActivity() {
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val session = queuedGamingSession
         val title = queuedGamingTitle
+        val shareSystemAudio = queuedGamingShareSystemAudio
         queuedGamingSession = null
         queuedGamingTitle = null
-        if (session != null && title != null) createGamingRoom(session, title, granted)
+        queuedGamingShareSystemAudio = false
+        if (session != null && title != null) createGamingRoom(session, title, granted, shareSystemAudio)
     }
 
     private val screenPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val session = pendingGamingSession
         val roomId = pendingGamingRoomId
         val whip = pendingGamingWhip
+        val shareSystemAudio = pendingGamingShareSystemAudio
         pendingGamingSession = null
         pendingGamingRoomId = null
         pendingGamingWhip = null
+        pendingGamingShareSystemAudio = false
         if (result.resultCode == Activity.RESULT_OK && result.data != null && session != null && roomId != null && whip != null) {
             val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val intent = Intent(this, GamingStreamService::class.java).apply {
@@ -129,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 putExtra(GamingStreamService.RESULT_DATA, result.data)
                 putExtra(GamingStreamService.WHIP_URL, whip)
                 putExtra(GamingStreamService.INCLUDE_MIC, micGranted)
+                putExtra(GamingStreamService.INCLUDE_SYSTEM_AUDIO, shareSystemAudio && micGranted)
             }
             ContextCompat.startForegroundService(this, intent)
         } else if (session != null && roomId != null) {
@@ -357,17 +364,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun prepareGaming(session: NativeSession, title: String) {
+    private fun prepareGaming(session: NativeSession, title: String, shareSystemAudio: Boolean) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            createGamingRoom(session, title, true)
+            createGamingRoom(session, title, true, shareSystemAudio)
         } else {
             queuedGamingSession = session
             queuedGamingTitle = title
+            queuedGamingShareSystemAudio = shareSystemAudio
             microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
         }
     }
 
-    private fun createGamingRoom(session: NativeSession, title: String, micGranted: Boolean) {
+    private fun createGamingRoom(
+        session: NativeSession,
+        title: String,
+        micGranted: Boolean,
+        shareSystemAudio: Boolean
+    ) {
         lifecycleScope.launch {
             try {
                 val response = NativeSupabase.invokeFunction("cloudflare-live", JSONObject()
@@ -380,6 +393,8 @@ class MainActivity : ComponentActivity() {
                 pendingGamingSession = session
                 pendingGamingRoomId = roomId
                 pendingGamingWhip = response.getString("whip_url")
+                pendingGamingShareSystemAudio = shareSystemAudio && micGranted &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
                 activeGamingRoomId = roomId
                 activeGamingRoomState.value = roomId
                 activeGamingSession = session
@@ -428,7 +443,7 @@ private fun NativeApp(
     referralId: String?,
     onGoogleSignIn: () -> Unit,
     gamingRoomId: String?,
-    onStartGaming: (NativeSession, String) -> Unit,
+    onStartGaming: (NativeSession, String, Boolean) -> Unit,
     onStopGaming: (NativeSession) -> Unit
 ) {
     val context = LocalContext.current
@@ -899,7 +914,7 @@ private fun NativeApp(
                 "Gaming" -> NativeGamingScreen(
                     session = session!!,
                     roomId = gamingRoomId,
-                    onStart = { title -> onStartGaming(session!!, title) },
+                    onStart = { title, shareAudio -> onStartGaming(session!!, title, shareAudio) },
                     onStop = { onStopGaming(session!!) },
                     onBack = { navigateBack() }
                 )
