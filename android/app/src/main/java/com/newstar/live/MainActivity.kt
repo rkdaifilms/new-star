@@ -2152,7 +2152,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     ), session)
                     if (creatorId == session.userId) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(Modifier.weight(1f), onClick = {
+                            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                                 profileVideoManagement.clearFeedback()
                                 editingProfileVideo = row
                                 editProfileVideoCaption = row.optString("caption")
@@ -2164,11 +2164,11 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                                 } ?: "public"
                                 activePublicVideoId = null
                             }) { Text("Edit") }
-                            OutlinedButton(Modifier.weight(1f), onClick = {
+                            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                                 audioMixProfileVideo = row
                                 activePublicVideoId = null
                             }) { Text("Voice / Music") }
-                            OutlinedButton(Modifier.weight(1f), enabled = !profileVideoManagementState.busy,
+                            OutlinedButton(modifier = Modifier.weight(1f), enabled = !profileVideoManagementState.busy,
                                 onClick = {
                                     profileVideoManagement.clearFeedback()
                                     deletingProfileVideo = row
