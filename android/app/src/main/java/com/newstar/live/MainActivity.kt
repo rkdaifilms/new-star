@@ -616,6 +616,19 @@ private fun NativeApp(
             if (page != "Shared Video") page = "Home"
         }
     }
+    // Create the creator profile after login/session restore without blocking Home.
+    // Profile creation failures are logged and retried when the creator opens Profile.
+    LaunchedEffect(session?.userId) {
+        val current = session ?: return@LaunchedEffect
+        try {
+            NativeSupabase.ensureCreatorProfile(current)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.e("NewStarProfile", "Creator profile bootstrap deferred", error)
+        }
+    }
+
     LaunchedEffect(openGamingSignal, session?.userId) {
         if (openGamingSignal > 0 && session != null) page = "Gaming"
     }
