@@ -885,7 +885,7 @@ private fun NativeApp(
                 "Privacy" -> NativeInfoScreen("Privacy")
                 "Creator AI" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
                 "Help Center" -> NativeHelpCenterScreen(session!!)
-                "Live" -> NativeLiveDiscoveryScreen(session!!, selectedLiveRoomId)
+                "Live" -> NativeLiveDiscoveryScreen(session!!, selectedLiveRoomId) { navigateTo("Wallet") }
                 "Gaming" -> NativeGamingScreen(
                     session = session!!,
                     roomId = gamingRoomId,
@@ -962,7 +962,7 @@ private fun NativeRuntimeConfigBanner(config: JSONObject) {
 }
 
 @Composable
-private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: String? = null) {
+private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: String? = null, onOpenWallet: () -> Unit = {}) {
     var rooms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
@@ -1155,7 +1155,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
                         }
                         NativeLiveSfuViewer(session, room.optString("id"))
                         NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
-                        NativeLiveRoomChat(session, room.optString("id"), room.optString("room_title", "New Star LIVE"), room.optString("room_type", "live"), room.optString("creator_id") == session.userId) { navigateTo("Wallet") }
+                        NativeLiveRoomChat(session, room.optString("id"), room.optString("room_title", "New Star LIVE"), room.optString("room_type", "live"), room.optString("creator_id") == session.userId, onOpenWallet)
                     }
                 }
             }
