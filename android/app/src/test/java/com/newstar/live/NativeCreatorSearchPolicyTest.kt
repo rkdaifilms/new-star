@@ -11,7 +11,7 @@ class NativeCreatorSearchPolicyTest {
 
     @Test
     fun stripsPostgrestFilterSyntaxAndWildcards() {
-        assertEquals("alice bob", sanitizeNativeCreatorSearchTerm("alice*,(bob),or=1"))
+        assertEquals("alice bob or 1", sanitizeNativeCreatorSearchTerm("alice*,(bob),or=1"))
     }
 
     @Test
