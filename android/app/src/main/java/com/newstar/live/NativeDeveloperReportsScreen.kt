@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +39,9 @@ data class NativeDeveloperReportsState(
     val reports: List<JSONObject> = emptyList(),
     val tickets: List<JSONObject> = emptyList(),
     val musicReviews: List<JSONObject> = emptyList(),
+    val copyrightClaims: List<JSONObject> = emptyList(),
     val busyMusicReviewId: String? = null,
+    val busyCopyrightClaimId: String? = null,
     val busyReportId: String? = null,
     val busyTicketId: String? = null,
     val error: String? = null,
@@ -113,6 +116,36 @@ class NativeDeveloperReportsRepository {
         return true
     }
 
+    suspend fun loadCopyrightClaims(session: NativeSession): List<JSONObject> {
+        val response = NativeSupabase.invokeFunction(
+            "music-copyright-claims", JSONObject().put("action", "list_pending_claims"), session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(
+            response.optString("error").ifBlank { "Copyright claims लोड नहीं हुए।" }
+        )
+        val rows = response.optJSONArray("claims") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun reviewCopyrightClaim(
+        session: NativeSession,
+        claimId: String,
+        confirm: Boolean,
+        note: String
+    ) {
+        val response = NativeSupabase.invokeFunction(
+            "music-copyright-claims",
+            JSONObject().put("action", "review_claim")
+                .put("claim_id", claimId)
+                .put("decision", if (confirm) "confirm" else "dismiss")
+                .put("review_note", note.trim()),
+            session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(
+            response.optString("error").ifBlank { "Copyright claim review save नहीं हुई।" }
+        )
+    }
+
     suspend fun loadTickets(session: NativeSession): List<JSONObject> {
         val response = NativeSupabase.invokeFunction("support-desk", JSONObject().put("action", "list_owner_tickets"), session)
         if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Support tickets लोड नहीं हुए।" })
@@ -164,13 +197,15 @@ class NativeDeveloperReportsViewModel(
                 val reports = repository.load(session)
                 val tickets = repository.loadTickets(session)
                 val musicReviews = repository.loadMusicReviews(session)
+                val copyrightClaims = repository.loadCopyrightClaims(session)
                 state = NativeDeveloperReportsState(
                     checkingAccess = false,
                     isOwner = true,
                     reports = reports,
                     tickets = tickets,
                     musicReviews = musicReviews,
-                    message = if (reports.isEmpty() && tickets.isEmpty() && musicReviews.isEmpty()) "अभी कोई report, support ticket या music review pending नहीं है।" else null
+                    copyrightClaims = copyrightClaims,
+                    message = if (reports.isEmpty() && tickets.isEmpty() && musicReviews.isEmpty() && copyrightClaims.isEmpty()) "अभी कोई report, support ticket या music review pending नहीं है।" else null
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -202,6 +237,29 @@ class NativeDeveloperReportsViewModel(
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 state = state.copy(busyMusicReviewId = null, error = error.message ?: "Music review update नहीं हुआ।")
+            }
+        }
+    }
+
+    fun reviewCopyrightClaim(session: NativeSession, claim: JSONObject, confirm: Boolean, note: String) {
+        if (state.busyCopyrightClaimId != null || state.busyReportId != null || state.busyTicketId != null || state.busyMusicReviewId != null) return
+        val id = claim.optString("id")
+        state = state.copy(busyCopyrightClaimId = id, error = null, message = null)
+        viewModelScope.launch {
+            try {
+                repository.reviewCopyrightClaim(session, id, confirm, note)
+                state = state.copy(
+                    copyrightClaims = state.copyrightClaims.filterNot { it.optString("id") == id },
+                    busyCopyrightClaimId = null,
+                    message = if (confirm) {
+                        "Copyright claim confirm हुआ। Track और उससे जुड़े वीडियो unavailable रहेंगे।"
+                    } else {
+                        "Claim dismiss हुआ; track फिर भी सुरक्षित रूप से unavailable रहेगा।"
+                    }
+                )
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                state = state.copy(busyCopyrightClaimId = null, error = error.message ?: "Copyright claim review save नहीं हुई।")
             }
         }
     }
@@ -284,6 +342,8 @@ fun NativeDeveloperReportsScreen(
 ) {
     val state = viewModel.state
     var warningConfirmation by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<JSONObject?>(null) }
+    var copyrightReviewSelection by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<JSONObject, Boolean>?>(null) }
+    var copyrightReviewNote by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     LaunchedEffect(session.userId) { viewModel.load(session) }
 
     Column(
@@ -306,7 +366,7 @@ fun NativeDeveloperReportsScreen(
         if (!state.loading && state.isOwner) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${state.reports.size} recent reports", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null && state.busyTicketId == null && state.busyMusicReviewId == null) {
+                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null && state.busyTicketId == null && state.busyMusicReviewId == null && state.busyCopyrightClaimId == null) {
                     Text("Refresh")
                 }
             }
@@ -314,6 +374,42 @@ fun NativeDeveloperReportsScreen(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item {
+                    Text("Copyright claims · ${state.copyrightClaims.size}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "नई claim मिलने पर track और उससे जुड़े वीडियो पहले ही quarantine हो चुके होते हैं। यहाँ केवल evidence review और audit decision होता है; dismiss करने से भी गाना अपने-आप दोबारा चालू नहीं होगा।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                items(state.copyrightClaims, key = { "claim-${it.optString("id")}" }) { claim ->
+                    val claimId = claim.optString("id")
+                    val track = claim.optJSONObject("track") ?: JSONObject()
+                    val busy = state.busyCopyrightClaimId == claimId
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(track.optString("title", "Unknown track"), style = MaterialTheme.typography.titleMedium)
+                            Text(track.optString("artist"), style = MaterialTheme.typography.bodyMedium)
+                            Text("Provider: ${claim.optString("provider")} · ${claim.optString("provider_track_id")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Claim: ${claim.optString("claim_reference")} · ${claim.optString("claim_type")}", style = MaterialTheme.typography.labelLarge)
+                            Text("Evidence: ${claim.optString("evidence_url")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Reported: ${claim.optString("created_at")}", style = MaterialTheme.typography.bodySmall)
+                            Text("Track status: quarantined · License revoked · Linked videos private", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            if (busy) CircularProgressIndicator() else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        copyrightReviewSelection = claim to true
+                                        copyrightReviewNote = ""
+                                    }) { Text("Confirm claim") }
+                                    OutlinedButton(onClick = {
+                                        copyrightReviewSelection = claim to false
+                                        copyrightReviewNote = ""
+                                    }) { Text("Dismiss claim") }
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Text("Music rights approval queue · ${state.musicReviews.size}", style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -412,6 +508,41 @@ fun NativeDeveloperReportsScreen(
         } else if (!state.loading && !state.isOwner && state.error == null) {
             Text("यह सुविधा केवल verified Developer Owner के लिए उपलब्ध है।")
         }
+    }
+    copyrightReviewSelection?.let { (claim, confirm) ->
+        AlertDialog(
+            onDismissRequest = { copyrightReviewSelection = null },
+            title = { Text(if (confirm) "Confirm copyright claim" else "Dismiss copyright claim") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Claim ${claim.optString("claim_reference")} · ${claim.optString("claim_type")}")
+                    Text(
+                        if (confirm) "Evidence के आधार पर claim valid है। Track और affected videos unavailable रहेंगे।"
+                        else "Evidence के आधार पर यह claim dismiss किया जा रहा है। Safety के लिए track फिर भी unavailable रहेगा।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = copyrightReviewNote,
+                        onValueChange = { copyrightReviewNote = it.take(1000) },
+                        label = { Text("Review note (required)") },
+                        minLines = 2,
+                        enabled = state.busyCopyrightClaimId == null
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = copyrightReviewNote.trim().length >= 5 && state.busyCopyrightClaimId == null,
+                    onClick = {
+                        viewModel.reviewCopyrightClaim(session, claim, confirm, copyrightReviewNote)
+                        copyrightReviewSelection = null
+                    }
+                ) { Text(if (confirm) "Confirm" else "Dismiss") }
+            },
+            dismissButton = {
+                TextButton(onClick = { copyrightReviewSelection = null }) { Text("Cancel") }
+            }
+        )
     }
     warningConfirmation?.let { report ->
         AlertDialog(
