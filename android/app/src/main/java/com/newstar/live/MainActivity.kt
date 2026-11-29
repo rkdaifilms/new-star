@@ -448,7 +448,7 @@ private fun NativeApp(
         val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
         if (requiredFeature != null && page !in setOf("Upload", "Live", "Gaming", "Profile") && !NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, requiredFeature)) {
             blockedFeaturePage = page
-            page = "Feature Disabled"
+            navigateTo("Feature Disabled")
         } else if (page != "Feature Disabled") {
             blockedFeaturePage = null
         }
@@ -2459,6 +2459,20 @@ private fun NativeHome(
     val feedContext = LocalContext.current.applicationContext
     var category by remember { mutableStateOf("All") }
     var feedMode by remember { mutableStateOf("For You") }
+    val tabHistory = remember { mutableStateListOf<Pair<String, String>>() }
+    fun selectFeedTab(value: String) {
+        if (value != feedMode || category != "All") {
+            tabHistory.add(feedMode to category)
+            feedMode = value
+            category = "All"
+        }
+    }
+    fun selectCategory(value: String) {
+        if (value != category) {
+            tabHistory.add(feedMode to category)
+            category = value
+        }
+    }
     var search by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     var creatorResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -2598,8 +2612,14 @@ private fun NativeHome(
         (it as? android.content.ContextWrapper)?.baseContext
     }.filterIsInstance<Activity>().firstOrNull()?.window
 
-    BackHandler(enabled = shortsFullScreen) {
-        feedMode = "For You"
+    BackHandler(enabled = tabHistory.isNotEmpty() || shortsFullScreen) {
+        if (tabHistory.isNotEmpty()) {
+            val previous = tabHistory.removeAt(tabHistory.lastIndex)
+            feedMode = previous.first
+            category = previous.second
+        } else if (shortsFullScreen) {
+            feedMode = "For You"
+        }
     }
 
     DisposableEffect(shortsFullScreen, shortsWindow, shortsView) {
@@ -2799,8 +2819,8 @@ private fun NativeHome(
                         modifier = Modifier
                             .clickable {
                                 if (name == "LIVE") onNavigate("Live")
-                                else if (isFeedTab) feedMode = name
-                                else category = name
+                                else if (isFeedTab) selectFeedTab(name)
+                                else selectCategory(name)
                             }
                             .padding(horizontal = 2.dp, vertical = 3.dp),
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
