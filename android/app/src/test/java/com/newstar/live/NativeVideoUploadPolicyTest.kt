@@ -8,24 +8,25 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
-    fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
+    fun durationRoundingNeverAllowsFractionsPastShortOrThreeHourLimits() {
         assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
         assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
-        assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
-        assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
+        assertEquals(10_800L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_000L))
+        assertEquals(10_801L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_001L))
     }
 
     @Test
-    fun shortsEndAtSixtySecondsAndVideosEndAtTenMinutes() {
+    fun shortsEndAtSixtySecondsAndVideosEndAtThreeHours() {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60))
         assertEquals("long", NativeVideoUploadPolicy.videoType(61))
         assertEquals("long", NativeVideoUploadPolicy.videoType(600))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(10_800))
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun videosOverTenMinutesAreRejected() {
-        NativeVideoUploadPolicy.videoType(601)
+    fun videosOverThreeHoursAreRejected() {
+        NativeVideoUploadPolicy.videoType(10_801)
     }
 
     @Test(expected = IllegalArgumentException::class)
