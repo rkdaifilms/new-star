@@ -416,55 +416,6 @@ private fun NativeApp(
     var liveInviteAlertRefreshBusy by remember(session?.userId) { mutableStateOf(false) }
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // Match the web feed's creator monetization gate before exposing native gifts.
-    // The secure Edge Function independently validates every gift transaction.
-    val openVideoGift: () -> Unit = {
-        val current = session
-        if (current == null) {
-            Toast.makeText(context, "Gift भेजने के लिए पहले Login करें।", Toast.LENGTH_SHORT).show()
-        } else if (!giftBusy) {
-            giftBusy = true
-            giftMessage = null
-            scope.launch {
-                try {
-                    val access = JSONObject(
-                        NativeSupabase.post(
-                            "/rest/v1/rpc/get_creator_feature_access",
-                            JSONObject(),
-                            current
-                        )
-                    )
-                    if (!access.optBoolean("video_gifts_access")) {
-                        Toast.makeText(
-                            context,
-                            "Video Gifts, approved creator monetization के बाद ही उपलब्ध होंगे।",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        return@launch
-                    }
-                    giftDialogOpen = true
-                    giftBalance = -1
-                    val result = NativeSupabase.invokeFunction(
-                        "video-gift",
-                        JSONObject().put("action", "balance"),
-                        current
-                    )
-                    if (!result.optBoolean("success")) {
-                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
-                    }
-                    giftBalance = result.optInt("balance", 0)
-                } catch (e: Exception) {
-                    Toast.makeText(
-                        context,
-                        e.message ?: "Gift eligibility या wallet balance verify नहीं हुआ।",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } finally {
-                    giftBusy = false
-                }
-            }
-        }
-    }
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
 
@@ -2710,6 +2661,55 @@ private fun NativeVideoCard(
     val reportViewModel: NativeContentReportViewModel = viewModel(key = "content-report-${video.id}")
     val reportState = reportViewModel.uiState
     val scope = rememberCoroutineScope()
+    // Match the web feed's creator monetization gate before exposing native gifts.
+    // The secure Edge Function independently validates every gift transaction.
+    val openVideoGift: () -> Unit = {
+        val current = session
+        if (current == null) {
+            Toast.makeText(context, "Gift भेजने के लिए पहले Login करें।", Toast.LENGTH_SHORT).show()
+        } else if (!giftBusy) {
+            giftBusy = true
+            giftMessage = null
+            scope.launch {
+                try {
+                    val access = JSONObject(
+                        NativeSupabase.post(
+                            "/rest/v1/rpc/get_creator_feature_access",
+                            JSONObject(),
+                            current
+                        )
+                    )
+                    if (!access.optBoolean("video_gifts_access")) {
+                        Toast.makeText(
+                            context,
+                            "Video Gifts, approved creator monetization के बाद ही उपलब्ध होंगे।",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@launch
+                    }
+                    giftDialogOpen = true
+                    giftBalance = -1
+                    val result = NativeSupabase.invokeFunction(
+                        "video-gift",
+                        JSONObject().put("action", "balance"),
+                        current
+                    )
+                    if (!result.optBoolean("success")) {
+                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
+                    }
+                    giftBalance = result.optInt("balance", 0)
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        e.message ?: "Gift eligibility या wallet balance verify नहीं हुआ।",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } finally {
+                    giftBusy = false
+                }
+            }
+        }
+    }
     LaunchedEffect(session?.userId) {
         val current = session ?: return@LaunchedEffect
         try {
