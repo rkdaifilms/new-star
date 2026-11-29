@@ -397,18 +397,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             if (sourceVideos.isEmpty()) {
                 videos = emptyList()
             } else {
-                val videoIds = JSONArray().apply { sourceVideos.forEach { put(it.optString("id")) } }
-                val playbackResult = NativeSupabase.invokeFunction(
-                    "video-url",
-                    JSONObject().put("video_ids", videoIds),
+                val playbackUrls = NativeSupabase.resolveVideoUrls(
+                    sourceVideos.map { it.optString("id") },
                     session
                 )
-                require(playbackResult.optBoolean("ok")) {
-                    "आपके वीडियो के सुरक्षित Playback URL नहीं मिल सके। Refresh करके दोबारा कोशिश करें।"
-                }
-                val playbackUrls = playbackResult.optJSONObject("urls") ?: JSONObject()
                 videos = sourceVideos.map { row ->
-                    JSONObject(row.toString()).put("playback_url", playbackUrls.optString(row.optString("id")))
+                    JSONObject(row.toString()).put("playback_url", playbackUrls[row.optString("id")].orEmpty())
                 }
             }
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
