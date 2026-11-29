@@ -2820,7 +2820,8 @@ fun NativeUploadScreen(session: NativeSession) {
             NativeVideoUploadWork.enqueue(
                 context, uri, session.userId, title, publishDescription, category,
                 visibility, audienceType, mediaKind, affiliateLink,
-                selectedLocation?.toString(), locationVisibility
+                selectedLocation?.toString(), locationVisibility,
+                licensedMusicTrackId = selectedLicensedMusic?.id
             )
             uploading = true
             hasRecoverableUpload = true
@@ -3868,6 +3869,7 @@ internal object NativeVideoUploader {
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
+        licensedMusicTrackId: String?,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
@@ -3987,6 +3989,7 @@ internal object NativeVideoUploader {
             put("width", width)
             put("height", height)
             put("file_name", name)
+            put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
         }
         draft.put("title", title)
         draft.put("description", description)
@@ -3997,6 +4000,7 @@ internal object NativeVideoUploader {
         draft.put("affiliate_link", affiliateLink)
         draft.put("location", location ?: JSONObject.NULL)
         draft.put("location_visibility", locationVisibility)
+        draft.put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
         NativeUploadDraftStore.save(context, session.userId, draft)
         var offset = if (finalizedVideoId.isNotBlank()) {
             size
@@ -4171,6 +4175,8 @@ internal object NativeVideoUploader {
             put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
             put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
+            put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
+            put("music_copyright_status", "clear")
         }
         val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
             // A process can die after Postgres commits but before video_id is
