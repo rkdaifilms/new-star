@@ -2362,13 +2362,33 @@ private fun NativeHome(
                         beyondViewportPageCount = 0
                     ) { page ->
                         val video = visibleFeed[page]
-                        NativeVideoCard(
-                            video = video,
-                            session = session,
-                            isActive = feedPagerState.currentPage == page && feedPagerState.isScrollInProgress.not(),
-                            immersive = true,
-                            onOpenCreator = onOpenCreator
-                        )
+                        val active = feedPagerState.currentPage == page &&
+                            feedPagerState.isScrollInProgress.not()
+                        if (video.type.equals("long", true)) {
+                            // YouTube-style landscape layout: keep the complete 16:9 frame
+                            // and its actions together instead of shrinking it inside a
+                            // full-height portrait player.
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                NativeVideoCard(
+                                    video = video,
+                                    session = session,
+                                    isActive = active,
+                                    immersive = false,
+                                    onOpenCreator = onOpenCreator
+                                )
+                            }
+                        } else {
+                            NativeVideoCard(
+                                video = video,
+                                session = session,
+                                isActive = active,
+                                immersive = true,
+                                onOpenCreator = onOpenCreator
+                            )
+                        }
                     }
                     if (loadingMore) {
                         Surface(
@@ -2649,12 +2669,22 @@ private fun NativeVideoCard(
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
                             useController = !immersive
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            // Shorts fill the portrait viewport; landscape videos retain their
+                            // full 16:9 frame without being squeezed into a tiny portrait window.
+                            resizeMode = if (video.type.equals("long", true)) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            } else {
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            }
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = !immersive
-                            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            view.resizeMode = if (video.type.equals("long", true)) {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            } else {
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            }
                         }
                     )
                 } else {
