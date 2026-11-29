@@ -336,12 +336,11 @@ fun NativeDeveloperReportsScreen(
                             Text("Evidence: ${review.optString("evidence_url")}", style = MaterialTheme.typography.bodySmall)
                             Text("Source: ${review.optString("provider_track_page")}", style = MaterialTheme.typography.bodySmall)
                             Text("Status: pending · Video use remains blocked", style = MaterialTheme.typography.labelLarge)
-                            if (busy) CircularProgressIndicator() else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { viewModel.decideMusicReview(session, review, true) }) { Text("Approve rights") }
-                                    OutlinedButton(onClick = { viewModel.decideMusicReview(session, review, false) }) { Text("Reject") }
-                                }
-                            }
+                            Text(
+                                "Activation locked: final rights approval must be completed by an adult-authorized legal reviewer. This queue does not grant music rights.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
