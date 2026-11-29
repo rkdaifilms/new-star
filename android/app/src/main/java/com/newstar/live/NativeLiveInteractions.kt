@@ -63,6 +63,9 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
     var battleStatus by remember(roomId) { mutableStateOf("idle") }
     var participantCount by remember(roomId) { mutableIntStateOf(0) }
     var participants by remember(roomId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var remainingSeconds by remember(roomId) { mutableIntStateOf(0) }
+    var winnerUserId by remember(roomId) { mutableStateOf("") }
+    var battleTie by remember(roomId) { mutableStateOf(false) }
     var busy by remember(roomId) { mutableStateOf(false) }
     var notice by remember(roomId) { mutableStateOf("") }
 
@@ -74,6 +77,9 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
         val rows = status.optJSONArray("participants") ?: org.json.JSONArray()
         participants = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
         participantCount = participants.size
+        remainingSeconds = status.optInt("remaining_seconds", 0).coerceAtLeast(0)
+        winnerUserId = status.optString("winner_user_id").takeUnless { it == "null" }.orEmpty()
+        battleTie = status.optBoolean("is_tie")
     }
 
     LaunchedEffect(battleId, session.userId, session.accessToken) {
@@ -81,7 +87,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
             while (true) {
                 try { refreshBattle(); notice = "" }
                 catch (failure: Exception) { notice = failure.message ?: "Battle refresh नहीं हुआ।" }
-                delay(4_000)
+                delay(1_000)
             }
         }
     }
@@ -152,10 +158,73 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
             if (battleId.isNotBlank()) {
                 Text("Battle ID: ${battleId}", style = MaterialTheme.typography.labelSmall)
                 Text("Status: ${battleStatus} · ${participantCount} / ${maxParticipants} creators")
+                if (battleStatus == "active") {
+                    val minutes = remainingSeconds / 60
+                    val seconds = remainingSeconds % 60
+                    Text("Battle timer · " + "%d:%02d".format(minutes, seconds),
+                        style = MaterialTheme.typography.titleMedium)
+                }
+                if (battleStatus == "completed") {
+                    val winnerName = participants.firstOrNull {
+                        it.optString("user_id") == winnerUserId
+                    }?.optString("display_name", "Creator").orEmpty()
+                    val resultText = when {
+                        battleTie -> "Battle Draw · बराबर स्कोर"
+                        winnerUserId.isNotBlank() -> "🏆 Winner · " + winnerName
+                        else -> "Battle पूरी हुई"
+                    }
+                    Text(resultText, style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                }
                 participants.forEach { creator ->
                     val seat = creator.optInt("seat_number")
                     val displayName = creator.optString("display_name", "Creator")
-                    Text("Seat $seat: $displayName", style = MaterialTheme.typography.bodySmall)
+                    val userId = creator.optString("user_id")
+                    val score = creator.optLong("score_points", 0L)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Seat $seat: $displayName", style = MaterialTheme.typography.bodyMedium)
+                            Text("Score · $score points", style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            enabled = battleStatus == "active" && userId.isNotBlank() &&
+                                userId != session.userId && !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        NativeLiveRepository.likeLiveBattleCreator(
+                                            battleId, userId, UUID.randomUUID().toString(), session
+                                        )
+                                        refreshBattle()
+                                    } catch (failure: Exception) {
+                                        notice = failure.message ?: "Battle like दर्ज नहीं हुआ।"
+                                    } finally { busy = false }
+                                }
+                            }
+                        ) { Text("♥ Like +1") }
+                    }
+                }
+                Text("हर मान्य Like = 1 point · LIVE gift = gift के coin value के बराबर points (gift तभी जब server पर gifting enabled हो)।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (canCreate && battleStatus == "active") {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    NativeLiveRepository.finishLiveBattle(battleId, session)
+                                    refreshBattle()
+                                    notice = "Battle score lock हो गया। Winner result server से मिला।"
+                                } catch (failure: Exception) {
+                                    notice = failure.message ?: "Battle समाप्त नहीं हुई।"
+                                } finally { busy = false }
+                            }
+                        }
+                    ) { Text("Finish Battle · Declare Winner") }
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
