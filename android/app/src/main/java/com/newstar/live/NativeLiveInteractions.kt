@@ -1,0 +1,150 @@
+package com.newstar.live
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.UUID
+
+internal fun shareNativeLiveRoom(context: Context, roomId: String, roomTitle: String) {
+    if (roomId.isBlank()) return
+    val safeTitle = roomTitle.ifBlank { "New Star LIVE" }.take(100)
+    val roomLink = "https://new-star-delta.vercel.app/live.html?room_id=$roomId"
+    val text = "Join my New Star LIVE: $safeTitle\nRoom ID: $roomId\n$roomLink"
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, "Share New Star LIVE"))
+}
+
+@Composable
+internal fun NativeLiveShareButton(roomId: String, roomTitle: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = { shareNativeLiveRoom(context, roomId, roomTitle) },
+        enabled = roomId.isNotBlank(),
+        modifier = modifier
+    ) { Text("↗ Share LIVE") }
+}
+
+@Composable
+internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomType: String) {
+    val scope = rememberCoroutineScope()
+    var enabled by remember(roomId) { mutableStateOf(false) }
+    var commissionBps by remember(roomId) { mutableIntStateOf(-1) }
+    var balance by remember(session.userId) { mutableIntStateOf(0) }
+    var gifts by remember(roomId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var loading by remember(roomId) { mutableStateOf(true) }
+    var busyGift by remember(roomId) { mutableStateOf("") }
+    var notice by remember(roomId) { mutableStateOf("") }
+    var error by remember(roomId) { mutableStateOf("") }
+
+    suspend fun refresh() {
+        try {
+            val status = NativeLiveRepository.getLiveGiftStatus(roomId, session)
+            enabled = status.optBoolean("enabled")
+            commissionBps = status.optInt("commission_basis_points", -1)
+            balance = NativeLiveRepository.getLiveGiftBalance(session)
+            gifts = NativeLiveRepository.listLiveGifts(roomId, session)
+            error = ""
+        } catch (failure: Exception) {
+            error = failure.message ?: "LIVE gifts अभी लोड नहीं हुए।"
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(roomId, session.userId, session.accessToken) {
+        refresh()
+        while (true) {
+            delay(10_000)
+            refresh()
+        }
+    }
+
+    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(if (roomType == "gaming") "Gaming LIVE Gifts" else "LIVE Room Gifts",
+                    style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { scope.launch { loading = true; refresh() } }, enabled = !loading) {
+                    Text(if (loading) "Loading…" else "Refresh")
+                }
+            }
+            Text("आपका coin balance: $balance", style = MaterialTheme.typography.bodySmall)
+            if (!enabled) {
+                Text(
+                    "Gift sending अभी बंद है। Platform commission और creator eligibility की server approval pending है। कोई coin नहीं कटेगा।",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                Text("Server-approved LIVE gift commission: $commissionBps basis points. हर gift की eligibility और coin balance server पर जाँची जाएगी。",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            NativeLiveRepository.LIVE_GIFT_PRICES.entries.take(8).forEach { (name, coins) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("$name · $coins coins", style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        enabled = enabled && busyGift.isBlank() && balance >= coins,
+                        onClick = {
+                            busyGift = name
+                            notice = ""
+                            error = ""
+                            scope.launch {
+                                try {
+                                    val result = NativeLiveRepository.sendLiveGift(
+                                        roomId, name, coins, UUID.randomUUID().toString(), session
+                                    )
+                                    balance = result.optInt("remaining_coins", balance - coins)
+                                    notice = "$name gift server ने स्वीकार किया।"
+                                    refresh()
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "Gift नहीं भेजा गया।"
+                                } finally { busyGift = "" }
+                            }
+                        }
+                    ) { Text(if (busyGift == name) "Sending…" else "Send") }
+                }
+            }
+            Text("Recent LIVE gifts", style = MaterialTheme.typography.titleSmall)
+            if (gifts.isEmpty() && !loading) {
+                Text("अभी इस LIVE में कोई gift नहीं आया।", style = MaterialTheme.typography.bodySmall)
+            } else {
+                gifts.take(5).forEach { gift ->
+                    Text(
+                        "${gift.optString("sender_name", "Viewer")} sent ${gift.optString("gift_name")} · ${gift.optInt("coins")} coins",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+}

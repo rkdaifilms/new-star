@@ -380,6 +380,53 @@ internal object NativeLiveRepository {
         return result.optInt("total")
     }
 
+
+    suspend fun getLiveGiftStatus(roomId: String, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "live-gift-status").put("room_id", roomId),
+            session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE Gift status उपलब्ध नहीं है।"))
+        return result
+    }
+
+    suspend fun getLiveGiftBalance(session: NativeSession): Int {
+        val result = NativeSupabase.invokeFunction("cloudflare-live", JSONObject().put("action", "live-gift-balance"), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Coin balance लोड नहीं हुआ।"))
+        return result.optInt("balance")
+    }
+
+    suspend fun listLiveGifts(roomId: String, session: NativeSession): List<JSONObject> {
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live", JSONObject().put("action", "live-gift-list").put("room_id", roomId), session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE gifts लोड नहीं हुए।"))
+        val rows = result.optJSONArray("gifts") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun sendLiveGift(roomId: String, giftName: String, coins: Int, requestId: String, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+        require(giftName in LIVE_GIFT_PRICES && LIVE_GIFT_PRICES[giftName] == coins) { "Gift selection या coin price अमान्य है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "live-gift-send").put("room_id", roomId)
+                .put("gift_name", giftName).put("coins", coins).put("request_id", requestId),
+            session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE gift नहीं भेजा गया।"))
+        return result
+    }
+
+    val LIVE_GIFT_PRICES = linkedMapOf(
+        "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+        "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+        "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+        "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+    )
+
     private suspend fun invokeSeatAction(
         action: String,
         roomId: String,

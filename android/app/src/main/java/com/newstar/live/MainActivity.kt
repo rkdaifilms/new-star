@@ -1745,6 +1745,8 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                 } else Text("Send")
             }
         }
+        NativeLiveShareButton(roomId, "New Star LIVE", Modifier.fillMaxWidth())
+        NativeLiveGiftPanel(session, roomId, "live")
     }
 }
 
