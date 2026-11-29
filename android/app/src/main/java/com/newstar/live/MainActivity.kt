@@ -3000,6 +3000,8 @@ internal fun NativeVideoCard(
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentActionTarget by remember(video.id) { mutableStateOf<JSONObject?>(null) }
+    var commentActionBusy by remember(video.id) { mutableStateOf(false) }
     var giftDialogOpen by remember(video.id) { mutableStateOf(false) }
     var giftBusy by remember(video.id) { mutableStateOf(false) }
     var giftBalance by remember(video.id) { mutableIntStateOf(-1) }
@@ -3981,7 +3983,14 @@ internal fun NativeVideoCard(
                             Column(Modifier.fillMaxWidth()) {
                                 Text("@${row.optString("username").ifBlank { "creator" }}",
                                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text(row.optString("comment"))
+                                Text(
+                                    row.optString("comment"),
+                                    modifier = Modifier.pointerInput(row.optString("id")) {
+                                        androidx.compose.foundation.gestures.detectTapGestures(
+                                            onLongPress = { commentActionTarget = row }
+                                        )
+                                    }
+                                )
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -4056,6 +4065,97 @@ internal fun NativeVideoCard(
             },
             dismissButton = {
                 TextButton(onClick = { commentsOpen = false }, enabled = !commentBusy) { Text("Close") }
+            }
+        )
+    }
+    val commentAction = commentActionTarget
+    if (commentAction != null) {
+        val authorId = commentAction.optString("user_id")
+        val canDelete = session?.userId == video.userId
+        val canBlock = !authorId.isBlank() && authorId != session?.userId
+        AlertDialog(
+            onDismissRequest = { if (!commentActionBusy) commentActionTarget = null },
+            title = { Text("Comment options") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("@${commentAction.optString("username").ifBlank { "creator" }}")
+                    Text(commentAction.optString("comment"), maxLines = 4)
+                    Text(
+                        if (canDelete) "आप अपने वीडियो से इस Comment को हटा सकते हैं।"
+                        else "इस Comment को Report करें या इसके Creator को Block करें।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (commentActionBusy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Please wait…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (canDelete) {
+                    TextButton(
+                        enabled = !commentActionBusy,
+                        onClick = {
+                            val current = session ?: return@TextButton
+                            commentActionBusy = true
+                            scope.launch {
+                                try {
+                                    val id = Uri.encode(commentAction.optString("id"))
+                                    NativeSupabase.delete(
+                                        "/rest/v1/video_comments?id=eq.$id&video_id=eq.${Uri.encode(video.id)}",
+                                        current
+                                    )
+                                    commentRows = commentRows.filterNot { it.optString("id") == commentAction.optString("id") }
+                                    commentCount = (commentCount - 1).coerceAtLeast(0)
+                                    commentActionTarget = null
+                                    Toast.makeText(context, "Comment delete हो गया।", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    commentError = e.message ?: "Comment delete नहीं हुआ।"
+                                } finally { commentActionBusy = false }
+                            }
+                        }
+                    ) { Text("Delete comment", color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canBlock) {
+                        TextButton(
+                            enabled = !commentActionBusy,
+                            onClick = {
+                                val current = session ?: return@TextButton
+                                commentActionBusy = true
+                                scope.launch {
+                                    try {
+                                        val blocked = Uri.encode(authorId)
+                                        val existing = NativeSupabase.get(
+                                            "/rest/v1/user_blocks?select=id&blocker_id=eq.${Uri.encode(current.userId)}&blocked_id=eq.$blocked&limit=1",
+                                            current
+                                        )
+                                        if (existing.length() == 0) {
+                                            NativeSupabase.post(
+                                                "/rest/v1/user_blocks",
+                                                JSONObject().put("blocker_id", current.userId).put("blocked_id", authorId),
+                                                current
+                                            )
+                                        }
+                                        commentActionTarget = null
+                                        Toast.makeText(context, "Creator block हो गया।", Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        commentError = e.message ?: "Creator block नहीं हुआ।"
+                                    } finally { commentActionBusy = false }
+                                }
+                            }
+                        ) { Text("Block creator") }
+                    }
+                    TextButton(
+                        enabled = !commentActionBusy,
+                        onClick = { commentActionTarget = null }
+                    ) { Text("Close") }
+                }
             }
         )
     }
