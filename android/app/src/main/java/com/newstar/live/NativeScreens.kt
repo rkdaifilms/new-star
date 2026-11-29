@@ -3151,7 +3151,15 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording && copyrightReviewed, onClick = {
+        val pendingAudioEdits = musicUri != null || voiceoverFile != null
+        if (pendingAudioEdits) {
+            Text(
+                "Music या Voiceover चुना गया है, लेकिन अभी final video में mix नहीं हुआ। पहले editor में Apply edits करें; उसके बाद Copyright Check दोबारा चलाएँ।",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording && copyrightReviewed && !pendingAudioEdits, onClick = {
             val uri = selected ?: return@Button
             try {
                 if (uri.scheme == "content") {
