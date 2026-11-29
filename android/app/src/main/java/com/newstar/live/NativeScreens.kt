@@ -3027,6 +3027,7 @@ fun NativeUploadScreen(session: NativeSession) {
             }
             Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
             Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
+            NativeLicensedMusicSearch(session = session, modifier = Modifier.padding(vertical = 8.dp))
             Text("Music Library", style = MaterialTheme.typography.titleMedium)
             Text("अपने डिवाइस से गाना या Shorts के लिए छोटा music clip चुनें। इस समय New Star में licensed online music catalog उपलब्ध नहीं है।", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
