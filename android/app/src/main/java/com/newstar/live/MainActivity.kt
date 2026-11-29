@@ -14,6 +14,7 @@ import android.widget.Toast
 import android.os.Bundle
 import android.os.Environment
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -41,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -2253,6 +2256,27 @@ private fun NativeHome(
     }
 
     val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
+    val shortsContext = LocalContext.current
+    val shortsView = androidx.compose.ui.platform.LocalView.current
+    val shortsWindow = (shortsContext as? Activity)?.window
+
+    BackHandler(enabled = shortsFullScreen) {
+        feedMode = "For You"
+    }
+
+    DisposableEffect(shortsFullScreen, shortsWindow, shortsView) {
+        val controller = shortsWindow?.let { WindowCompat.getInsetsController(it, shortsView) }
+        if (shortsFullScreen && controller != null) {
+            controller.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (shortsFullScreen) controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -3605,16 +3629,20 @@ private object NativeFeed {
         val ids = rows.mapNotNull { it.optString("user_id").takeIf { id -> id.isNotBlank() } }.distinct()
         if (ids.isEmpty()) return emptyMap()
         val filter = Uri.encode("(" + ids.joinToString(",") + ")")
-        val profiles = NativeSupabase.get(
-            "/rest/v1/creator_public_profiles?select=user_id,avatar_url&user_id=in.$filter",
-            session
-        )
-        return (0 until profiles.length()).mapNotNull { index ->
-            val profile = profiles.optJSONObject(index) ?: return@mapNotNull null
-            val id = profile.optString("user_id")
-            val avatar = profile.optString("avatar_url")
-            if (id.isNotBlank() && avatar.startsWith("https://")) id to avatar else null
-        }.toMap()
+        return try {
+            val profiles = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=user_id,avatar_url&user_id=in.$filter",
+                session
+            )
+            (0 until profiles.length()).mapNotNull { index ->
+                val profile = profiles.optJSONObject(index) ?: return@mapNotNull null
+                val id = profile.optString("user_id")
+                val avatar = profile.optString("avatar_url")
+                if (id.isNotBlank() && avatar.startsWith("https://")) id to avatar else null
+            }.toMap()
+        } catch (_: Exception) {
+            emptyMap()
+        }
     }
 
     private suspend fun blockedCreatorIds(session: NativeSession?): Set<String> {
