@@ -2251,8 +2251,11 @@ private fun NativeHome(
         }
     }
 
+    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
+
     Scaffold(
         topBar = {
+            if (!shortsFullScreen) {
             TopAppBar(
                 title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
                 actions = {
@@ -2300,8 +2303,10 @@ private fun NativeHome(
                     }
                 }
             )
+            }
         },
         bottomBar = {
+            if (!shortsFullScreen) {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
@@ -2325,6 +2330,7 @@ private fun NativeHome(
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
+            }
             }
         }
     ) { padding ->
@@ -2419,6 +2425,7 @@ private fun NativeHome(
             } else {
             // One compact, transparent horizontal selector keeps more vertical
             // room for the video. Feed tabs and categories share the same swipe row.
+            if (!shortsFullScreen) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -2461,6 +2468,7 @@ private fun NativeHome(
                         )
                     }
                 }
+            }
             }
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
@@ -2506,6 +2514,7 @@ private fun NativeHome(
                                 session = session,
                                 isActive = active,
                                 immersive = true,
+                                fullScreenShorts = shortsFullScreen,
                                 onOpenCreator = onOpenCreator
                             )
                         }
@@ -2547,6 +2556,7 @@ private fun NativeVideoCard(
     session: NativeSession?,
     isActive: Boolean = false,
     immersive: Boolean = false,
+    fullScreenShorts: Boolean = false,
     onOpenCreator: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -2774,11 +2784,11 @@ private fun NativeVideoCard(
                 else MaterialTheme.colorScheme.surfaceVariant
         )
     ) {
-        Column {
-            // The Shorts player owns the full available portrait viewport.
+        Column(modifier = if (immersive) Modifier.fillMaxSize() else Modifier) {
+            // In Shorts mode the player owns the entire measured feed viewport.
             Box(
                 modifier = if (immersive) {
-                    Modifier.fillMaxWidth().weight(1f)
+                    Modifier.fillMaxSize()
                 } else {
                     Modifier.fillMaxWidth().aspectRatio(if (video.type.equals("long", true)) 16f / 9f else videoAspectRatio)
                 }
@@ -2832,7 +2842,7 @@ private fun NativeVideoCard(
                 // real actions on top of the video instead of below a clipped player.
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = 92.dp),
+                        .padding(end = 8.dp, bottom = if (fullScreenShorts) 24.dp else 92.dp),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
