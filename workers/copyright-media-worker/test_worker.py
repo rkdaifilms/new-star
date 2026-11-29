@@ -80,6 +80,25 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertEqual(worker.session.calls, 4)
         self.assertFalse(target.exists())
 
+    def test_short_video_uses_two_non_overlapping_three_second_samples(self):
+        seconds, first, second = CopyrightWorker.sample_plan(10.0)
+        self.assertEqual(seconds, 3)
+        self.assertGreaterEqual(second, first + seconds + 0.5)
+
+    def test_medium_video_uses_two_non_overlapping_six_second_samples(self):
+        seconds, first, second = CopyrightWorker.sample_plan(20.0)
+        self.assertEqual(seconds, 6)
+        self.assertGreaterEqual(second, first + seconds + 0.5)
+
+    def test_long_video_uses_two_non_overlapping_twelve_second_samples(self):
+        seconds, first, second = CopyrightWorker.sample_plan(120.0)
+        self.assertEqual(seconds, 12)
+        self.assertGreaterEqual(second, first + seconds + 0.5)
+
+    def test_audio_too_short_for_two_independent_samples_is_rejected(self):
+        with self.assertRaisesRegex(WorkerError, "separate audio segments"):
+            CopyrightWorker.sample_plan(6.0)
+
     def test_default_download_uses_default_endpoint(self):
         class Response:
             def raise_for_status(self):
