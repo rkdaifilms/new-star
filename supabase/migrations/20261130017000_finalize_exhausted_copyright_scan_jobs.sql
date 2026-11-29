@@ -23,7 +23,10 @@ begin
              'terminal', true
            )
    where j.attempts >= 5
-     and j.status in ('pending', 'scanning', 'inconclusive');
+     and (
+       j.status in ('pending', 'failed', 'inconclusive')
+       or (j.status = 'scanning' and j.updated_at < now() - interval '20 minutes')
+     );
 
   return query
   with picked as (
