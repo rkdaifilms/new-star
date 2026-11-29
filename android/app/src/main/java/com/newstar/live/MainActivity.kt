@@ -663,8 +663,12 @@ private fun NativeApp(
                 } catch (_: Exception) {
                 }
             }
+            val isSupportNotice = type?.startsWith("support_") == true ||
+                type?.startsWith("content_report_") == true || type == "moderation_warning"
             val category = NativeNotificationPreferences.category(type, null)
-            if (category == NativeNotificationCategory.MESSAGE && !creatorId.isNullOrBlank()) {
+            if (isSupportNotice) {
+                page = "Help Center"
+            } else if (category == NativeNotificationCategory.MESSAGE && !creatorId.isNullOrBlank()) {
                 inboxTargetId = creatorId
                 inboxTargetRequestId++
                 page = "Inbox"
