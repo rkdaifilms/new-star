@@ -50,6 +50,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.LazyColumn
@@ -470,6 +472,18 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
         MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
     )))) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.size(250.dp).offset(x = 190.dp, y = 110.dp)
+            .background(Brush.radialGradient(listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                androidx.compose.ui.graphics.Color.Transparent
+            )), CircleShape))
+        Box(Modifier.size(210.dp).offset(x = (-90).dp, y = 390.dp)
+            .background(Brush.radialGradient(listOf(
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f),
+                androidx.compose.ui.graphics.Color.Transparent
+            )), CircleShape))
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -497,7 +511,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             }
         } else {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    .shadow(16.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
                     .onSizeChanged { coverPreviewSize = it }
                     .pointerInput(coverPreviewSize, editing) {
                         if (editing) detectDragGestures { change, dragAmount ->
@@ -533,16 +550,27 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 ) { Text("✎", color = androidx.compose.ui.graphics.Color.White) }
             }
             Box(Modifier.fillMaxWidth().height(66.dp), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.offset(y = (-48).dp)) {
+                Box(Modifier.offset(y = (-48).dp)
+                    .size(120.dp)
+                    .shadow(18.dp, CircleShape)
+                    .background(Brush.sweepGradient(listOf(
+                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.tertiary,
+                        MaterialTheme.colorScheme.secondary,
+                        MaterialTheme.colorScheme.primary
+                    )), CircleShape)
+                    .padding(4.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .padding(3.dp)) {
                     if (avatarUrl.isNotBlank()) {
                         AsyncImage(
                             model = avatarUrl, contentDescription = "Profile photo",
-                            modifier = Modifier.size(112.dp).clip(CircleShape)
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface),
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        Box(Modifier.size(112.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                        Box(Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center) {
                             Text((fullName.ifBlank { username }.ifBlank { "N" }).take(1).uppercase(),
                                 style = MaterialTheme.typography.headlineLarge)
@@ -551,11 +579,18 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     IconButton(
                         onClick = { avatarPicker.launch(arrayOf("image/*")) },
                         modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                            .shadow(5.dp, CircleShape)
                             .background(MaterialTheme.colorScheme.primary, CircleShape)
                     ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary) }
                 }
             }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth()
+                .padding(top = 8.dp)
+                .shadow(12.dp, RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), RoundedCornerShape(24.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(fullName.ifBlank { username.ifBlank { session.email } },
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("@${username.ifBlank { "creator" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -589,7 +624,14 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 }
             }
             if (editing) {
-                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
+                Column(Modifier.fillMaxWidth()
+                    .padding(top = 16.dp)
+                    .shadow(10.dp, RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.97f), RoundedCornerShape(22.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें.",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Zoom")
                 Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
@@ -800,6 +842,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     }) { Text("Cancel") }
                 }
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
+                }
             } else {
                 Text(bio)
                 if (education.isNotBlank()) {
