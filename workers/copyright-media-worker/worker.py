@@ -103,7 +103,7 @@ class CopyrightWorker:
         deadline = time.monotonic() + self.download_wait_seconds
         while audio.get("status") == "inprogress" and time.monotonic() < deadline:
             time.sleep(self.poll_seconds)
-            result = self.cloudflare("GET", stream_id)
+            result = self.cloudflare("GET", stream_id, audio_only=True)
             audio = result.get("audio") or {}
         if audio.get("status") != "ready":
             raise WorkerError("Cloudflare audio download is not ready")
