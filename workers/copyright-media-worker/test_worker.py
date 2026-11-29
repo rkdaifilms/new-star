@@ -33,7 +33,8 @@ class WorkerSecurityTests(unittest.TestCase):
             / "20261130017000_finalize_exhausted_copyright_scan_jobs.sql"
         ).read_text(encoding="utf-8").lower()
         self.assertIn("j.attempts >= 5", migration)
-        self.assertIn("j.status in ('pending', 'scanning', 'inconclusive')", migration)
+        self.assertIn("j.status in ('pending', 'failed', 'inconclusive')", migration)
+        self.assertIn("j.status = 'scanning' and j.updated_at < now() - interval '20 minutes'", migration)
         self.assertIn("set status = 'failed'", migration)
         self.assertIn("'automatic scan retry limit exhausted'", migration)
         self.assertIn("j.attempts < 5", migration)
