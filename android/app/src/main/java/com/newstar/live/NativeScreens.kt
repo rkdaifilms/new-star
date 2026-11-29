@@ -2855,9 +2855,19 @@ fun NativeUploadScreen(session: NativeSession) {
         Modifier.fillMaxSize().verticalScroll(uploadScrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("New Star · Create Post", style = MaterialTheme.typography.headlineSmall)
-        Text("पहले वीडियो चुनें, फिर उसकी जानकारी और दर्शक सेट करें। अंत में Publish Video दबाएँ।",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Upload", style = MaterialTheme.typography.headlineSmall)
+            Box {
+                IconButton(onClick = { overflowMenuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
+                DropdownMenu(expanded = overflowMenuExpanded, onDismissRequest = { overflowMenuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("✂ Edit") }, onClick = { overflowMenuExpanded = false; editing = !editing })
+                    DropdownMenuItem(text = { Text("© Copyright") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = true })
+                    DropdownMenuItem(text = { Text("⌖ Location") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = true })
+                    DropdownMenuItem(text = { Text("⚙ More settings") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = !advancedOptionsOpen })
+                    DropdownMenuItem(text = { Text("ⓘ Video info") }, onClick = { overflowMenuExpanded = false; selected?.let(::inspectSelectedVideo) })
+                }
+            }
+        }
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2865,10 +2875,10 @@ fun NativeUploadScreen(session: NativeSession) {
             )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Native Camera Studio") }
+            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("＋ Gallery") }
+            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("▣ Camera") }
         }
-        Text(selected?.lastPathSegment ?: "कोई वीडियो नहीं चुना गया")
+        if (selected != null) Text(selected?.lastPathSegment?.take(48).orEmpty(), style = MaterialTheme.typography.labelSmall)
         if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
             val isShort = sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_SHORT_DURATION_SECONDS
             Card(Modifier.fillMaxWidth()) {
@@ -3432,22 +3442,21 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") })
+        OutlinedTextField(title, { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !uploading)
+        OutlinedTextField(description, { description = it.take(NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH) }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, maxLines = 4, enabled = !uploading)
+        OutlinedTextField(hashtags, { hashtags = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("# Hashtags") }, placeholder = { Text("#gaming #shorts") }, singleLine = true, enabled = !uploading)
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
                 FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        Text("Who is this post for?", style = MaterialTheme.typography.titleSmall)
+        Text("Age / Audience", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("Everyone · all ages") })
             FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
         }
-        Text("Everyone का मतलब बच्चे, युवा और बड़े सभी देख सकते हैं। Made for Kids केवल बच्चों के लिए बनाए गए वीडियो के लिए चुनें।",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (advancedOptionsOpen) {
         Text("Media Type", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
@@ -3464,7 +3473,7 @@ fun NativeUploadScreen(session: NativeSession) {
             singleLine = true,
             enabled = !uploading
         )
-        Text("Video Location · दुनिया भर की जगह खोजें", style = MaterialTheme.typography.titleSmall)
+        Text("⌖ Location", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
             onValueChange = {
@@ -3472,7 +3481,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 if (selectedLocation?.optString("name") != it.trim()) selectedLocation = null
             },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("City, region या country") },
+            label = { Text("Search location") },
             singleLine = true,
             enabled = !uploading
         )
@@ -3484,7 +3493,7 @@ fun NativeUploadScreen(session: NativeSession) {
                             selectedLocation = feature
                             locationQuery = feature.optString("name")
                             locationResults = emptyList()
-                            locationSearchMessage = "✓ चुनी गई लोकेशन: ${feature.optString("name")}"
+                            locationSearchMessage = feature.optString("name")}
                         },
                         enabled = !uploading,
                         modifier = Modifier.fillMaxWidth()
@@ -3494,7 +3503,7 @@ fun NativeUploadScreen(session: NativeSession) {
         } else {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
-        Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
+        Text("Location visibility", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
             FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
@@ -3582,10 +3591,11 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-        Text("Upload progress · $progress%", style = MaterialTheme.typography.titleSmall)
-        Text("Video type: " + if (sourceDurationSeconds in 1..60) "Shorts" else if (sourceDurationSeconds in 61..600) "Long Video" else "Select a video",
-            style = MaterialTheme.typography.bodySmall)
+        } // advancedOptionsOpen
+        if (selected != null) {
+            LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+            if (uploading || progress > 0) Text("$progress%", style = MaterialTheme.typography.labelSmall)
+        }
         if (pendingAudioEdits) {
             Text(
                 "Music या Voiceover चुना गया है, लेकिन अभी final video में mix नहीं हुआ। पहले editor में Apply edits करें; उसके बाद Copyright Check दोबारा चलाएँ।",
