@@ -200,6 +200,54 @@ internal fun NativeLiveHostControls(session: NativeSession) {
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var notice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var roomId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var confirmBackFromLive by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = roomId != null) {
+        confirmBackFromLive = true
+    }
+    if (confirmBackFromLive) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmBackFromLive = false },
+            title = { androidx.compose.material3.Text("LIVE अभी चल रहा है") },
+            text = { androidx.compose.material3.Text("पिछली स्क्रीन पर जाने से पहले आपका LIVE बंद होगा। क्या आप LIVE बंद करके आगे बढ़ना चाहते हैं?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                sfuSubscriber?.stop()
+                                sfuSubscriber = null
+                                publisher?.stop()
+                                val activeRoom = roomId ?: return@launch
+                                val response = NativeSupabase.invokeFunction(
+                                    "cloudflare-live",
+                                    org.json.JSONObject().put("action", "stop").put("room_id", activeRoom),
+                                    session
+                                )
+                                if (!response.optBoolean("ok")) {
+                                    throw IllegalStateException(response.optString("error", "LIVE बंद नहीं हुआ।"))
+                                }
+                                publisher = null
+                                roomId = null
+                                confirmBackFromLive = false
+                                notice = "LIVE बंद हुआ। अब Back दबाकर पिछली स्क्रीन पर जा सकते हैं।"
+                            } catch (e: Exception) {
+                                notice = e.message ?: "LIVE बंद नहीं हुआ।"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { androidx.compose.material3.Text("LIVE बंद करें") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmBackFromLive = false }) {
+                    androidx.compose.material3.Text("यहीं रहें")
+                }
+            }
+        )
+    }
     var publisher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeLivePublisher?>(null) }
     var micEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
     var cameraEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
