@@ -140,7 +140,9 @@ Deno.serve(async (req: Request) => {
     for (let i = 0; i < signatureBytes.length; i++) binary += String.fromCharCode(signatureBytes[i]);
 
     const form = new FormData();
-    form.append("sample", new Blob([sample], { type: mime }), "new-star-audio-sample");
+    const sampleBuffer = new Uint8Array(sample.byteLength);
+    sampleBuffer.set(sample);
+    form.append("sample", new Blob([sampleBuffer.buffer as ArrayBuffer], { type: mime }), "new-star-audio-sample");
     form.append("sample_bytes", String(sample.byteLength));
     form.append("access_key", accessKey);
     form.append("data_type", "audio");
@@ -162,13 +164,23 @@ Deno.serve(async (req: Request) => {
     const statusCode = Number(result?.status?.code);
     if (statusCode === 0) {
       const music = Array.isArray(result?.metadata?.music) ? result.metadata.music : [];
-      const matches = music.slice(0, 5).map((item: Record<string, unknown>) => ({
-        title: String(item?.title || ""),
-        artist: Array.isArray(item?.artists) ? item.artists.map((artist: Record<string, unknown>) => String(artist?.name || "")).filter(Boolean).join(", ") : "",
-        album: String(item?.album?.name || ""),
-        isrc: String(item?.external_ids?.isrc || ""),
-        score: Number(item?.score || 0),
-      }));
+      const matches = music.slice(0, 5).map((item: Record<string, unknown>) => {
+        const album = item.album && typeof item.album === "object"
+          ? item.album as Record<string, unknown> : {};
+        const externalIds = item.external_ids && typeof item.external_ids === "object"
+          ? item.external_ids as Record<string, unknown> : {};
+        const artists = Array.isArray(item.artists) ? item.artists : [];
+        return {
+          title: String(item.title || ""),
+          artist: artists.map((artist) => {
+            if (!artist || typeof artist !== "object") return "";
+            return String((artist as Record<string, unknown>).name || "");
+          }).filter(Boolean).join(", "),
+          album: String(album.name || ""),
+          isrc: String(externalIds.isrc || ""),
+          score: Number(item.score || 0),
+        };
+      });
       const recognized = matches.length > 0;
       const scanStatus = recognized ? "match_found" : "no_match";
       const publishAllowed = !recognized;
