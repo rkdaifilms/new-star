@@ -381,6 +381,57 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ ok: true, monetization: config }), { headers: cors });
   }
 
+  if (body.action === "update_runtime_config") {
+    const { data: adminRole, error: roleError } = await admin.schema("private").from("admin_users")
+      .select("role").eq("user_id", user.id).maybeSingle();
+    if (roleError || !adminRole || adminRole.role !== "owner") return fail("Developer owner access only", 403);
+    const input = body.runtime_config;
+    if (!input || typeof input !== "object" || Array.isArray(input)) return fail("Runtime config must be an object.");
+    const current = await admin.from("app_runtime_config").select("config,version").eq("id", true).single();
+    if (current.error || !current.data) return fail("Runtime config row is unavailable.", 503);
+    const previous = current.data.config && typeof current.data.config === "object" ? current.data.config : {};
+    const next = { ...previous };
+    if (Object.prototype.hasOwnProperty.call(input, "announcement_enabled")) {
+      if (typeof input.announcement_enabled !== "boolean") return fail("Announcement switch must be true or false.");
+      next.announcement_enabled = input.announcement_enabled;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "announcement")) {
+      if (typeof input.announcement !== "string" || input.announcement.length > 240) return fail("Announcement must be 240 characters or fewer.");
+      next.announcement = input.announcement.trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "maintenance_mode")) {
+      if (typeof input.maintenance_mode !== "boolean") return fail("Maintenance switch must be true or false.");
+      next.maintenance_mode = input.maintenance_mode;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "maintenance_message")) {
+      if (typeof input.maintenance_message !== "string" || input.maintenance_message.length > 240) return fail("Maintenance message must be 240 characters or fewer.");
+      next.maintenance_message = input.maintenance_message.trim();
+    }
+    if (Object.prototype.hasOwnProperty.call(input, "feature_flags")) {
+      const flags = input.feature_flags;
+      if (!flags || typeof flags !== "object" || Array.isArray(flags)) return fail("Feature flags must be an object.");
+      const allowedFlags = ["creator_ai", "live_gaming", "show_search", "show_profile", "live_streaming", "allow_video_upload"];
+      const mergedFlags = { ...(previous.feature_flags || {}) };
+      for (const [key, value] of Object.entries(flags)) {
+        if (!allowedFlags.includes(key) || typeof value !== "boolean") return fail("Invalid feature flag: " + key);
+        mergedFlags[key] = value;
+      }
+      next.feature_flags = mergedFlags;
+    }
+    const nextVersion = Number(current.data.version || 0) + 1;
+    const { data: saved, error: saveError } = await admin.from("app_runtime_config")
+      .update({ config: next, version: nextVersion, updated_at: new Date().toISOString() })
+      .eq("id", true).eq("version", current.data.version)
+      .select("version,updated_at").maybeSingle();
+    if (saveError) return fail("Could not save runtime config: " + saveError.message, 500);
+    if (!saved) return fail("Runtime config changed at the same time. Refresh and retry.", 409);
+    const { error: auditError } = await admin.schema("private").from("admin_audit_logs").insert({
+      actor_id: user.id, action: "runtime_config_updated", target_type: "app_runtime_config",
+      details: { version: nextVersion, changed_keys: Object.keys(input) }
+    });
+    return new Response(JSON.stringify({ ok: true, config: next, version: nextVersion, audit_logged: !auditError }), { headers: cors });
+  }
+
   if (body.action === "send_gift") {
     // Fail closed: this legacy action only supported video gifts and is not a
     // verified unified route for Video, LIVE (hosting + battle), and LIVE Gaming.
