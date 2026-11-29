@@ -429,7 +429,7 @@ private fun NativeApp(
             android.util.Log.w("NewStarRemoteConfig", "Using cached runtime config", error)
         }
         while (true) {
-            delay(5 * 60 * 1000L)
+            delay(60 * 1000L)
             try {
                 runtimeConfig = NativeRuntimeConfig.refresh(context)
             } catch (error: Exception) {
@@ -2251,7 +2251,7 @@ private fun NativeHome(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("🌟 New Star", fontWeight = FontWeight.Bold) },
+                title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
                 actions = {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2301,26 +2301,26 @@ private fun NativeHome(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
-                    label = { Text("Home", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
                     NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                        label = { Text("Post", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
                 NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
-                    label = { Text("Inbox", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
                     NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                        label = { Text("LIVE", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
                     NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                        label = { Text("Game", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
-                    label = { Text("Coins", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
-                        label = { Text("Me", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
             }
         }
