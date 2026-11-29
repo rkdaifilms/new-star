@@ -64,6 +64,8 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;x86_64" "emulator"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v adb
           echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$ANDROID_HOME/emulator/emulator" -avd newstar-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > android-test-results/emulator.log 2>&1 &
           EMULATOR_PID=$!
