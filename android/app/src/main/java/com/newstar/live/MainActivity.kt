@@ -779,11 +779,16 @@ private fun NativeApp(
                     notificationRealtimeStatus
                 ) { notification ->
                     val creatorId = notification.optString("actor_id")
+                    val type = notification.optString("type")
+                    val isSupportNotice = type.startsWith("support_") ||
+                        type.startsWith("content_report_") || type == "moderation_warning"
                     val category = NativeNotificationPreferences.category(
-                        notification.optString("type"),
+                        type,
                         notification.optString("message")
                     )
-                    if (category == NativeNotificationCategory.MESSAGE && creatorId.isNotBlank()) {
+                    if (isSupportNotice) {
+                        page = "Help Center"
+                    } else if (category == NativeNotificationCategory.MESSAGE && creatorId.isNotBlank()) {
                         inboxTargetId = creatorId
                         inboxTargetRequestId++
                         page = "Inbox"
