@@ -1,0 +1,54 @@
+# New Star Cloudflare media copyright worker
+
+## Current server-side contract
+
+The Supabase Edge Function `copyright-media-worker` is the authenticated queue/callback bridge:
+
+- `POST /functions/v1/copyright-media-worker`
+- Requires `COPYRIGHT_MEDIA_WORKER_SECRET` in Supabase Edge Function secrets.
+- Every request is signed with HMAC-SHA256 over `<unix-seconds>.<exact-raw-request-body>`.
+- Headers: `x-newstar-timestamp` and lowercase-hex `x-newstar-signature`.
+- Timestamps must be within five minutes.
+- The endpoint has JWT verification disabled because it performs its own HMAC authentication. Never call it from the Android app or browser.
+
+## Claim jobs
+
+Sign and send:
+
+```json
+{"action":"claim","limit":5}
+```
+
+The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five.
+
+## Required worker processing
+
+A trusted server worker still needs to perform these steps:
+
+1. Use a least-privilege Cloudflare Stream token to request an authorized downloadable MP4 for the claimed `stream_video_id`. Cloudflare Stream download generation must be enabled for the account/video; a ready-to-stream playback URL is not an original-media download.
+2. Download only that claimed video, enforce a size/time limit, and delete temporary media after processing.
+3. Use FFmpeg (or another trusted media decoder) to extract audio from the final processed MP4. Check more than one bounded segment (for example an early and a middle segment) so an intro-only sample cannot clear an entire video.
+4. Submit valid audio samples to the configured ACRCloud identify endpoint using its official credentials.
+5. Report `passed` only for a successful provider response that explicitly means no reference match. Report `match_found` for an identified reference, `inconclusive` for uncertain results, and `failed` for retryable infrastructure failures. A no-match is not legal clearance.
+
+## Complete a job
+
+Send a signed request such as:
+
+```json
+{
+  "action":"complete",
+  "job_id":"<claimed job UUID>",
+  "video_id":"<video UUID>",
+  "stream_video_id":"<Cloudflare Stream ID>",
+  "provider_event_id":"<unique worker result ID>",
+  "status":"passed",
+  "matches":[]
+}
+```
+
+For `match_found`, include only concise title/artist/ISRC/score metadata. A fingerprint match alone is not a legal claim. Matching, inconclusive, and failed videos remain private for review. A passed no-match scan restores the video's saved visibility, while the creator's rights declaration remains required.
+
+## Not yet live
+
+The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The actual media extraction worker/scheduler, Cloudflare download permission, and `COPYRIGHT_MEDIA_WORKER_SECRET` have not been configured or connected. Until those exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
