@@ -2663,7 +2663,6 @@ private fun NativeHome(
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 listOf(
                                     "My Profile" to "Profile",
-                                    "Settings" to "Settings",
                                     "Creator Studio AI" to "Creator AI",
                                     "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload",
