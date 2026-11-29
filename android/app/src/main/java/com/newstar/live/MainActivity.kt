@@ -1112,7 +1112,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
                         }
                         NativeLiveSfuViewer(session, room.optString("id"))
                         NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
-                        NativeLiveRoomChat(session, room.optString("id"))
+                        NativeLiveRoomChat(session, room.optString("id"), room.optString("room_title", "New Star LIVE"), room.optString("room_type", "live"))
                     }
                 }
             }
@@ -1614,7 +1614,7 @@ private fun NativeLiveGuestControls(session: NativeSession, roomId: String, isHo
 }
 
 @Composable
-private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
+private fun NativeLiveRoomChat(session: NativeSession, roomId: String, roomTitle: String, roomType: String) {
     val chatViewModel: NativeLiveChatViewModel = viewModel(key = "native-live-chat-$roomId")
     val chatState by chatViewModel.state.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1745,8 +1745,8 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                 } else Text("Send")
             }
         }
-        NativeLiveShareButton(roomId, "New Star LIVE", Modifier.fillMaxWidth())
-        NativeLiveGiftPanel(session, roomId, "live")
+        NativeLiveShareButton(roomId, roomTitle, Modifier.fillMaxWidth())
+        NativeLiveGiftPanel(session, roomId, roomType)
     }
 }
 
