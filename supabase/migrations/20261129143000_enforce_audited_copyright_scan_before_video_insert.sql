@@ -1,0 +1,69 @@
+create table if not exists public.music_copyright_scan_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  provider text not null default 'acrcloud',
+  scan_status text not null check (scan_status in ('no_match','match_found','no_audio_track','unavailable','inconclusive','provider_error','scan_error')),
+  publish_allowed boolean not null default false,
+  hold_upload boolean not null default true,
+  matched boolean not null default false,
+  matches jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '30 minutes'),
+  consumed_at timestamptz,
+  video_id uuid
+);
+create index if not exists music_copyright_scan_sessions_user_created_idx
+  on public.music_copyright_scan_sessions(user_id, created_at desc);
+alter table public.music_copyright_scan_sessions enable row level security;
+revoke all on public.music_copyright_scan_sessions from public, anon, authenticated;
+grant all on public.music_copyright_scan_sessions to service_role;
+
+alter table public.videos
+  add column if not exists copyright_scan_id uuid
+  references public.music_copyright_scan_sessions(id) on delete set null;
+
+create or replace function public.enforce_video_copyright_scan_session()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  v_scan public.music_copyright_scan_sessions%rowtype;
+begin
+  if new.video_provider is distinct from 'cloudflare'
+     or new.licensed_music_track_id is not null then
+    return new;
+  end if;
+
+  if auth.uid() is null or auth.uid()::text is distinct from new.user_id then
+    raise exception 'Authenticated video owner required for copyright scan';
+  end if;
+  if new.copyright_scan_id is null then
+    raise exception 'Copyright scan is required before publishing this video';
+  end if;
+
+  select * into v_scan from public.music_copyright_scan_sessions
+   where id = new.copyright_scan_id for update;
+  if not found
+     or v_scan.user_id is distinct from auth.uid()
+     or v_scan.scan_status not in ('no_match','no_audio_track')
+     or v_scan.publish_allowed is distinct from true
+     or v_scan.hold_upload is distinct from false
+     or v_scan.matched is distinct from false
+     or v_scan.expires_at <= now()
+     or v_scan.consumed_at is not null then
+    raise exception 'Copyright scan is missing, expired, already used, or requires review';
+  end if;
+
+  update public.music_copyright_scan_sessions
+     set consumed_at = now(), video_id = new.id
+   where id = v_scan.id;
+  return new;
+end;
+$$;
+drop trigger if exists videos_enforce_copyright_scan_session on public.videos;
+create trigger videos_enforce_copyright_scan_session
+before insert on public.videos
+for each row execute function public.enforce_video_copyright_scan_session();
+revoke all on function public.enforce_video_copyright_scan_session() from public, anon, authenticated;
