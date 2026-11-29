@@ -10,6 +10,29 @@ from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_
 
 
 class WorkerSecurityTests(unittest.TestCase):
+    def test_claim_attempt_migration_fences_stale_workers(self):
+        migration = (
+            Path(__file__).resolve().parents[2]
+            / "supabase" / "migrations"
+            / "20261130016000_bind_copyright_worker_to_claim_attempt.sql"
+        ).read_text(encoding="utf-8").lower()
+        self.assertIn("p_attempt integer", migration)
+        self.assertIn("and attempts = p_attempt", migration)
+        self.assertIn("v_job.attempts <> p_attempt", migration)
+        self.assertIn("drop function if exists private.complete_copyright_media_scan_job", migration)
+
+    def test_worker_requires_claim_attempt_before_processing(self):
+        worker = object.__new__(CopyrightWorker)
+        job = {"job_id": "job", "video_id": "video", "stream_video_id": "streamid"}
+        with self.assertRaisesRegex(WorkerError, "valid claim attempt"):
+            worker.process_job(job)
+
+    def test_worker_rejects_boolean_as_claim_attempt(self):
+        worker = object.__new__(CopyrightWorker)
+        job = {"job_id": "job", "video_id": "video", "stream_video_id": "streamid", "attempt": True}
+        with self.assertRaisesRegex(WorkerError, "valid claim attempt"):
+            worker.process_job(job)
+
     def test_heartbeat_rpc_migration_exists_and_is_service_role_only(self):
         migration = (
             Path(__file__).resolve().parents[2]
