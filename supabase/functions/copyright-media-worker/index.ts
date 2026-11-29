@@ -94,5 +94,10 @@ Deno.serve(async (req: Request) => {
       error: conflict ? "Job is not currently claimed or event was already processed" :
         "Could not atomically save copyright scan result" }, conflict ? 409 : 503);
   }
-  return json(result.data || { ok: true, status });
+  return json({
+    ...(result.data && typeof result.data === "object" ? result.data : { ok: true, status }),
+    note: status === "passed"
+      ? "No reference match was returned. This is not legal copyright clearance; creator rights declaration still applies."
+      : "Video remains private for human rights review. A fingerprint match alone is not a legal claim.",
+  });
 });
