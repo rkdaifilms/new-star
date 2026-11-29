@@ -3545,7 +3545,7 @@ fun NativeUploadScreen(session: NativeSession) {
                                     copyrightReviewStatus = buildString {
                                         append(outcome.note)
                                         outcome.matches.takeIf { it.isNotEmpty() }?.let {
-                                            append("\\nReference matches: ")
+                                            append("\nReference matches: ")
                                             append(it.joinToString("; "))
                                         }
                                     }
