@@ -2344,7 +2344,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var locationVisibility by remember { mutableStateOf("public") }
     var progress by remember { mutableIntStateOf(0) }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। 60 सेकंड तक Shorts, उससे अधिक 3 घंटे तक सामान्य वीडियो। अधिकतम आकार 5 GiB है।") }
+    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video। अधिकतम आकार 5 GiB है।") }
     var uploading by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
@@ -3732,7 +3732,7 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
         } finally { retriever.release() }
-        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 3 घंटे से अधिक है।" }
+        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
