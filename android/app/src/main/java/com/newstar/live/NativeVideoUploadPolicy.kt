@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import java.io.IOException
+import java.net.URI
 
 /**
  * Pure upload policy shared by WorkManager scheduling and the worker.
@@ -44,6 +45,22 @@ object NativeVideoUploadPolicy {
         val normalized = userId.trim()
         require(normalized.isNotEmpty()) { "A user ID is required for a unique upload." }
         return "new-star-video-upload-$normalized"
+    }
+
+    fun normalizedPostLink(value: String): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return null
+        require(trimmed.length <= MAX_AFFILIATE_LENGTH) { "Post link 1000 characters से छोटा होना चाहिए।" }
+        val parsed = try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Post link का URL सही नहीं है।")
+        }
+        require(parsed.scheme.equals("https", ignoreCase = true) &&
+            !parsed.host.isNullOrBlank() && parsed.rawUserInfo == null) {
+            "Post link के लिए valid HTTPS URL डालें।"
+        }
+        return parsed.normalize().toASCIIString()
     }
 
     fun bounded(value: String, maxLength: Int): String {
