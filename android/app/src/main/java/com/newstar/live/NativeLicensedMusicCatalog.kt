@@ -34,6 +34,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -273,6 +274,50 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
         }
     }
 
+    LaunchedEffect(query, selectedMusicLanguage) {
+        val searchTerm = query.trim()
+        if (searchTerm.length < 2) return@LaunchedEffect
+        delay(700)
+        val languageSelection = selectedMusicLanguage
+        val hints = NativeMusicSearchPolicy.languageHints(
+            languageSelection, appLanguageTag, deviceLocale.toLanguageTag()
+        )
+        loading = true
+        searched = true
+        message = "आपकी खोज के अनुसार दुनिया भर के गाने ढूँढ रहे हैं…"
+        var approved: List<LicensedMusicTrack> = emptyList()
+        var candidates: List<OpenverseAudioCandidate> = emptyList()
+        var pages = 1
+        val errors = mutableListOf<String>()
+        try {
+            approved = NativeLicensedMusicCatalog.search(
+                session, searchTerm, hints.first, hints.second, selectedCountryHint
+            )
+        } catch (error: Exception) {
+            errors += "New Star catalog: ${error.message ?: "unavailable"}"
+        }
+        try {
+            val result = OpenverseAudioDiscovery.search(session, searchTerm, 1)
+            candidates = result.first
+            pages = result.second
+        } catch (error: Exception) {
+            errors += "Free search: ${error.message ?: "unavailable"}"
+        }
+        if (query.trim() == searchTerm && selectedMusicLanguage == languageSelection) {
+            tracks = approved
+            freeCandidates = candidates
+            freePage = 1
+            freePageCount = pages
+            message = buildList {
+                add("${approved.size} New Star approved songs मिले।")
+                add("${candidates.size} global free-license candidates मिले।")
+                addAll(errors)
+            }.joinToString(" ")
+            browseMode = "search"
+        }
+        loading = false
+    }
+
     DisposableEffect(player) {
         onDispose { player.release() }
     }
@@ -336,6 +381,10 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 singleLine = true,
                 label = { Text("Song / Artist / गाने का नाम") },
                 placeholder = { Text("नेपाली, हिंदी, English, বাংলা…") }
+            )
+            Text(
+                "टाइप करते ही खोज अपने-आप अपडेट होगी। भाषा चुनने पर परिणाम उसी भाषा को प्राथमिकता देंगे, लेकिन बाकी दुनिया के गाने भी खुले रहेंगे।",
+                style = MaterialTheme.typography.bodySmall
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
