@@ -2132,48 +2132,82 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     val activePublicVideo = visibleVideos.firstOrNull { it.optString("id") == activePublicVideoId }
     if (activePublicVideo != null) {
         val row = activePublicVideo
-        Dialog(onDismissRequest = { activePublicVideoId = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxWidth().heightIn(max = 760.dp).verticalScroll(rememberScrollState())
-                    .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Text("Video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { activePublicVideoId = null }) { Text("Close") }
+        Dialog(
+            onDismissRequest = { activePublicVideoId = null },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Surface(
+                Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+                color = androidx.compose.ui.graphics.Color.Black
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    NativeVideoCard(
+                        video = NativeVideo(
+                            id = row.optString("id"),
+                            url = row.optString("url"),
+                            caption = row.optString("caption"),
+                            username = row.optString("username"),
+                            category = row.optString("category"),
+                            likes = row.optInt("likes_count"),
+                            views = row.optInt("views_count"),
+                            type = row.optString("video_type").ifBlank { "short" },
+                            userId = creatorId
+                        ),
+                        session = session,
+                        isActive = true,
+                        immersive = true,
+                        onOpenCreator = { activePublicVideoId = null }
+                    )
+                    Surface(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart)
+                            .padding(start = 8.dp, top = 8.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        TextButton(onClick = { activePublicVideoId = null }) {
+                            Text("‹ Close", color = androidx.compose.ui.graphics.Color.White)
+                        }
                     }
-                    NativeVideoCard(NativeVideo(
-                        id = row.optString("id"), url = row.optString("url"),
-                        caption = row.optString("caption"), username = row.optString("username"),
-                        category = row.optString("category"), likes = row.optInt("likes_count"),
-                        views = row.optInt("views_count"),
-                        type = row.optString("video_type").ifBlank { "short" }, userId = creatorId
-                    ), session)
                     if (creatorId == session.userId) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                                profileVideoManagement.clearFeedback()
-                                editingProfileVideo = row
-                                editProfileVideoCaption = row.optString("caption")
-                                editProfileVideoTags = row.optJSONArray("tags")?.let { tags ->
-                                    (0 until tags.length()).joinToString(" ") { tags.optString(it) }
-                                }.orEmpty()
-                                editProfileVideoVisibility = row.optString("visibility").takeIf {
-                                    it in setOf("public", "unlisted", "private")
-                                } ?: "public"
-                                activePublicVideoId = null
-                            }) { Text("Edit") }
-                            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                                audioMixProfileVideo = row
-                                activePublicVideoId = null
-                            }) { Text("Voice / Music") }
-                            OutlinedButton(modifier = Modifier.weight(1f), enabled = !profileVideoManagementState.busy,
-                                onClick = {
+                        Surface(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
+                                .padding(start = 72.dp, end = 4.dp, top = 8.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
+                        ) {
+                            Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                TextButton(onClick = {
                                     profileVideoManagement.clearFeedback()
-                                    deletingProfileVideo = row
+                                    editingProfileVideo = row
+                                    editProfileVideoCaption = row.optString("caption")
+                                    editProfileVideoTags = row.optJSONArray("tags")?.let { tags ->
+                                        (0 until tags.length()).joinToString(" ") { tags.optString(it) }
+                                    }.orEmpty()
+                                    editProfileVideoVisibility = row.optString("visibility").takeIf {
+                                        it in setOf("public", "unlisted", "private")
+                                    } ?: "public"
                                     activePublicVideoId = null
-                                }) { Text("Delete") }
+                                }) { Text("Edit", color = androidx.compose.ui.graphics.Color.White) }
+                                TextButton(onClick = {
+                                    audioMixProfileVideo = row
+                                    activePublicVideoId = null
+                                }) { Text("Audio", color = androidx.compose.ui.graphics.Color.White) }
+                                TextButton(
+                                    enabled = !profileVideoManagementState.busy,
+                                    onClick = {
+                                        profileVideoManagement.clearFeedback()
+                                        deletingProfileVideo = row
+                                        activePublicVideoId = null
+                                    }
+                                ) { Text("Delete", color = androidx.compose.ui.graphics.Color.White) }
+                            }
                         }
                     }
                 }
