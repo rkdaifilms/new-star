@@ -106,11 +106,12 @@ Deno.test("native video selection resets old copyright approval and carries the 
   for (const required of [
     "rightsConfirmed = false",
     "copyrightReviewed = false",
-    "copyrightScanSessionId = null",
-    "NativeCopyrightScan.scan(",
-    "copyrightScanId = copyrightScanSessionId"
+    "copyrightScanSessionId = null"
   ]) {
     if (!selectBody.includes(required)) throw new Error("Native copyright scan lifecycle guard missing: " + required);
+  }
+  for (const required of ["NativeCopyrightScan.scan(", "copyrightScanId = copyrightScanSessionId"]) {
+    if (!native.includes(required)) throw new Error("Native scan-to-upload wiring missing: " + required);
   }
   const scanner = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   if (!scanner.includes("Date.now() + 24 * 60 * 60 * 1000")) {
