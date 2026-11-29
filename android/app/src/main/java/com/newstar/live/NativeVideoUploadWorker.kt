@@ -187,6 +187,20 @@ class NativeVideoUploadWorker(
                         licensedMusicTrackId = licensedMusicTrackId
                     )
                 }
+                suspend fun requireClearScanSession(): String {
+                    val outcome = copyrightScan.await()
+                    if (!outcome.publishAllowed || outcome.holdUpload || outcome.scanStatus != "no_match") {
+                        val reason = if (outcome.scanStatus == "match_found") {
+                            "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
+                        } else {
+                            "Copyright जाँच पूरी नहीं हुई। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा।"
+                        }
+                        throw IllegalStateException(reason)
+                    }
+                    return outcome.scanSessionId ?: throw IllegalStateException(
+                        "Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।"
+                    )
+                }
                 NativeVideoUploader.upload(
                 applicationContext,
                 uri,
@@ -201,21 +215,10 @@ class NativeVideoUploadWorker(
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 licensedMusicTrackId,
-                inputData.getString(NativeVideoUploadWork.KEY_COPYRIGHT_SCAN_ID),
-                beforeFinalize = {
-                    val outcome = copyrightScan.await()
-                    if (!outcome.publishAllowed || outcome.holdUpload || outcome.scanStatus != "no_match") {
-                        val reason = if (outcome.scanStatus == "match_found") {
-                            "Copyright match मिला। वीडियो Private Hold में रहेगा; review जरूरी है।"
-                        } else {
-                            "Copyright जाँच पूरी नहीं हुई। वीडियो Public नहीं किया गया।"
-                        }
-                        throw IllegalStateException(reason)
-                    }
-                    outcome.scanSessionId ?: throw IllegalStateException(
-                        "Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।"
-                    )
+                checkScan = {
+                    if (copyrightScan.isCompleted) requireClearScanSession()
                 },
+                beforeFinalize = { requireClearScanSession() },
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
