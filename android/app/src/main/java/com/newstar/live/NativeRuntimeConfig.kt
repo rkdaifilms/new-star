@@ -26,6 +26,18 @@ object NativeRuntimeConfig {
         return runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
     }
 
+
+    /**
+     * Reads a short, plain-text label from the remotely published UI config.
+     * Only known UI slots are consumed by the native app; this never loads code.
+     */
+    fun uiText(config: JSONObject, key: String, fallback: String, maxLength: Int = 32): String {
+        val ui = config.optJSONObject("ui") ?: return fallback
+        val value = ui.optString(key, "").trim()
+        if (value.isBlank() || value.equals("null", ignoreCase = true)) return fallback
+        return value.replace(Regex("[\\u0000-\\u001F]"), "").take(maxLength).ifBlank { fallback }
+    }
+
     suspend fun refresh(context: Context): JSONObject = withContext(Dispatchers.IO) {
         val connection = (URL("$SUPABASE_URL/rest/v1/app_runtime_config?id=eq.true&select=config,version&limit=1")
             .openConnection() as HttpURLConnection)
