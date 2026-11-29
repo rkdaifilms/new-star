@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -430,6 +431,17 @@ fun NativeInboxScreen(
 ) {
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
     var tab by remember { mutableStateOf("Messages") }
+    val tabHistory = remember { mutableStateListOf<String>() }
+    BackHandler(enabled = vm.activePeer != null || tabHistory.isNotEmpty() || tab != "Messages") {
+        if (vm.activePeer != null) {
+            vm.closeConversation()
+            draft = ""
+        } else if (tabHistory.isNotEmpty()) {
+            tab = tabHistory.removeAt(tabHistory.lastIndex)
+        } else if (tab != "Messages") {
+            tab = "Messages"
+        }
+    }
     var draft by remember { mutableStateOf("") }
     var mediaLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -479,7 +491,7 @@ fun NativeInboxScreen(
         if (vm.activePeer == null) {
             ScrollableTabRow(selectedTabIndex = listOf("Messages", "Followers", "Following", "Requests").indexOf(tab)) {
                 listOf("Messages", "Followers", "Following", "Requests").forEach { name ->
-                    Tab(selected = tab == name, onClick = { tab = name }, text = {
+                    Tab(selected = tab == name, onClick = { if (name != tab) { tabHistory.add(tab); tab = name } }, text = {
                         val count = when (name) {
                             "Followers" -> vm.followers.size
                             "Following" -> vm.following.size
