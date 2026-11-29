@@ -48,7 +48,7 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Launch app on Android emulator and check for startup crash
-        if: github.event_name == 'workflow_dispatch'
+        if: success()
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
