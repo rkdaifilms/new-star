@@ -528,7 +528,7 @@ Deno.test("copyright fingerprint matches and provider errors both hold publicati
     'recordScan("inconclusive", false, true, false)',
     'recordScan("scan_error", false, true, false)',
     'recordScan("unavailable", false, true, false)',
-    "publishAllowed: false"
+    "publish_allowed: false"
   ]) {
     if (!source.includes(required)) throw new Error("Copyright scan publish hold missing: " + required);
   }
