@@ -417,10 +417,10 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 return total
             }
             val relationCounts = kotlinx.coroutines.coroutineScope {
-                val followers = kotlinx.coroutines.async {
+                val followers = async {
                     countAllRows("/rest/v1/followers?select=follower_id&following_id=eq.$id&order=follower_id")
                 }
-                val following = kotlinx.coroutines.async {
+                val following = async {
                     countAllRows("/rest/v1/followers?select=following_id&follower_id=eq.$id&order=following_id")
                 }
                 followers.await() to following.await()
