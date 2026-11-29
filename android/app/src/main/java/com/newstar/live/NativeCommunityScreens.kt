@@ -204,6 +204,26 @@ internal fun NativeLiveHostControls(session: NativeSession) {
     androidx.activity.compose.BackHandler(enabled = roomId != null) {
         confirmBackFromLive = true
     }
+
+    var publisher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeLivePublisher?>(null) }
+    var micEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    var cameraEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    var pkStatus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("idle") }
+    var pkMatchId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var pkOpponentName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var pkOwnScore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pkOpponentScore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pkBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var pkNotice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var sfuConfigured by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
+    var sfuMessage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("SFU configuration अभी check नहीं हुई है।") }
+    var sfuBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var sfuSubscriber by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeSfuSubscriber?>(null) }
+    var subscriberBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var subscriberNotice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val currentPublisher by androidx.compose.runtime.rememberUpdatedState(publisher)
+    val currentSubscriber by androidx.compose.runtime.rememberUpdatedState(sfuSubscriber)
+    val currentRoomId by androidx.compose.runtime.rememberUpdatedState(roomId)
     if (confirmBackFromLive) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmBackFromLive = false },
@@ -248,25 +268,6 @@ internal fun NativeLiveHostControls(session: NativeSession) {
             }
         )
     }
-    var publisher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeLivePublisher?>(null) }
-    var micEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-    var cameraEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
-    var pkStatus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("idle") }
-    var pkMatchId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    var pkOpponentName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    var pkOwnScore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var pkOpponentScore by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    var pkBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var pkNotice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    var sfuConfigured by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
-    var sfuMessage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("SFU configuration अभी check नहीं हुई है।") }
-    var sfuBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var sfuSubscriber by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeSfuSubscriber?>(null) }
-    var subscriberBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var subscriberNotice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    val currentPublisher by androidx.compose.runtime.rememberUpdatedState(publisher)
-    val currentSubscriber by androidx.compose.runtime.rememberUpdatedState(sfuSubscriber)
-    val currentRoomId by androidx.compose.runtime.rememberUpdatedState(roomId)
     val liveChatViewModel: NativeLiveChatViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val liveChatState by liveChatViewModel.state.collectAsState()
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
