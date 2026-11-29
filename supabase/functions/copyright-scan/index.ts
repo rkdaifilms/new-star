@@ -68,6 +68,9 @@ Deno.serve(async (req: Request) => {
 
   let payload: Record<string, unknown>;
   try { payload = await req.json(); } catch { return reply({ ok: false, error: "Invalid JSON" }, 400, headers); }
+  if (payload.rights_attested !== true) {
+    return reply({ ok: false, error: "Creator rights declaration is required before copyright scanning" }, 403, headers);
+  }
   const encoded = typeof payload.sample_base64 === "string" ? payload.sample_base64 : "";
   if (!encoded || encoded.length > 7_000_000) return reply({ ok: false, error: "Audio sample is missing or too large" }, 400, headers);
 
@@ -138,15 +141,17 @@ Deno.serve(async (req: Request) => {
       const recognized = matches.length > 0;
       return reply({ ok: true, configured: true, scan_status: recognized ? "match_found" : "no_match",
         recognized, matched: recognized, matches,
-        hold_upload: recognized, publish_allowed: false, requires_rights_review: true,
+        hold_upload: recognized, publish_allowed: !recognized, requires_rights_review: recognized,
+        rights_attestation_required: true,
         note: recognized
           ? "A reference recording was identified. Publishing is held for rights review; a fingerprint match alone is not a legal claim."
-          : "No reference match was returned. This is not proof that the audio is copyright-free; rights review is still required." }, 200, headers);
+          : "No reference match was returned. This is not copyright clearance; publishing may proceed only with the creator's rights declaration." }, 200, headers);
     }
     if (statusCode === 1001 || statusCode === 1000) {
       return reply({ ok: true, configured: true, scan_status: "no_match", recognized: false,
-        matched: false, hold_upload: true, publish_allowed: false, requires_rights_review: true,
-        note: "No reference audio match was returned. This does not prove the audio is copyright-free." }, 200, headers);
+        matched: false, hold_upload: false, publish_allowed: true, requires_rights_review: false,
+        rights_attestation_required: true,
+        note: "No reference audio match was returned. This does not prove the audio is copyright-free; creator rights declaration remains required." }, 200, headers);
     }
     return reply({ ok: false, configured: true, scan_status: "inconclusive", recognized: null,
       hold_upload: true, publish_allowed: false, requires_rights_review: true,
