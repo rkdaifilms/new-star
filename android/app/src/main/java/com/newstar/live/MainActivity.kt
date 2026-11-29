@@ -2489,7 +2489,7 @@ private fun NativeHome(
                             Box(
                                 modifier = Modifier.fillMaxSize()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(vertical = 16.dp),
+                                    .padding(bottom = 24.dp),
                                 contentAlignment = androidx.compose.ui.Alignment.TopCenter
                             ) {
                                 NativeVideoCard(
@@ -2727,7 +2727,7 @@ private fun NativeVideoCard(
                     if (playbackState == androidx.media3.common.Player.STATE_READY) playerError = null
                 }
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                    if (videoSize.width > 0 && videoSize.height > 0) {
+                    if (!video.type.equals("long", true) && videoSize.width > 0 && videoSize.height > 0) {
                         val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) /
                             videoSize.height.toFloat()
                         if (ratio.isFinite() && ratio in 0.35f..3.0f) {
@@ -2767,8 +2767,8 @@ private fun NativeVideoCard(
     }
     if (!creatorBlocked) {
     Card(
-        modifier = if (immersive) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-        shape = RoundedCornerShape(if (immersive) 0.dp else 16.dp),
+        modifier = if (immersive) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (immersive) androidx.compose.ui.graphics.Color.Black
                 else MaterialTheme.colorScheme.surfaceVariant
@@ -2780,7 +2780,7 @@ private fun NativeVideoCard(
                 modifier = if (immersive) {
                     Modifier.fillMaxWidth().weight(1f)
                 } else {
-                    Modifier.fillMaxWidth().aspectRatio(videoAspectRatio)
+                    Modifier.fillMaxWidth().aspectRatio(if (video.type.equals("long", true)) 16f / 9f else videoAspectRatio)
                 }
             ) {
                 if (exoPlayer != null) {
@@ -2966,7 +2966,15 @@ private fun NativeVideoCard(
                     }
                 }
             }
-            if (!immersive) Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            if (!immersive) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                if (video.caption.isNotBlank()) {
+                    Text(
+                        video.caption,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 3
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(
                         "@${video.username.ifBlank { "creator" }}",
@@ -3025,17 +3033,19 @@ private fun NativeVideoCard(
                     }
                 }
                 if (followError != null) Text(followError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                if (video.caption.isNotBlank()) { Spacer(Modifier.height(4.dp)); Text(video.caption) }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    if (!immersive) {
-                        Text("${video.category} · $likeCount likes · ${video.views} views",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${video.category.ifBlank { "Video" }} · ${video.views} views · $likeCount likes",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (likeError != null) Text(likeError.orEmpty(), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     TextButton(
                         enabled = session != null && !likeBusy,
                         onClick = {
@@ -3067,14 +3077,7 @@ private fun NativeVideoCard(
                                 } finally { likeBusy = false }
                             }
                         }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥ Liked" else "♡ Like") }
-                }
-                if (likeError != null) Text(likeError.orEmpty(), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
+                    ) { Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount") }
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
