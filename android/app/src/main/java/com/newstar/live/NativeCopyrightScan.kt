@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import android.content.Context
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -85,7 +86,7 @@ internal object NativeCopyrightScan {
             muxer.start()
             muxerStarted = true
             val buffer = java.nio.ByteBuffer.allocate(1024 * 1024)
-            val info = MediaMuxer.BufferInfo()
+            val info = MediaCodec.BufferInfo()
             var samples = 0
             var copiedBytes = 0L
             while (samples < 600 && copiedBytes < 4L * 1024 * 1024) {
