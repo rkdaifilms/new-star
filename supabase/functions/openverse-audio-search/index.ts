@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
   })();
 
   const archivePromise = (async () => {
-    const escaped = query.replace(/(["\\\\])/g, "\\\\$1");
+    const escaped = query.replace(/(["\\])/g, "\\$1");
     const licenseQueries = [
       { id: "cc0", query: "mediatype:audio AND licenseurl:http*creativecommons.org/publicdomain/zero/1.0* AND title:\"" + escaped + "\"" },
       { id: "by", query: "mediatype:audio AND licenseurl:http*creativecommons.org/licenses/by/* AND title:\"" + escaped + "\"" },
@@ -142,14 +142,14 @@ Deno.serve(async (req: Request) => {
         if (!licenseUrl) return null;
         const licensePath = new URL(licenseUrl).pathname.toLowerCase();
         const isCc0 = licensePath.includes("/publicdomain/zero/1.0");
-        const byMatch = licensePath.match(/\\/licenses\\/by\\/(4\\.0|3\\.0|2\\.5)\\/?$/);
+        const byMatch = licensePath.match(/\/licenses\/by\/(4\.0|3\.0|2\.5)\/?$/);
         if (!isCc0 && !byMatch) return null;
         const files = Array.isArray(metadataPayload.files) ? metadataPayload.files : [];
         const audioFile = files
           .filter((entry: Record<string, unknown>) => {
             const name = clean(entry.name, 300).toLowerCase();
             const format = clean(entry.format, 80).toLowerCase();
-            return /\\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(name) &&
+            return /\.(mp3|wav|flac|ogg|m4a|aac)$/i.test(name) &&
               !name.includes("__ia_thumb") &&
               (entry.source === "original" || format.includes("mp3") || format.includes("flac"));
           })
