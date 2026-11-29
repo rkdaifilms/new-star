@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
   const durationEncoded = metadata.get("maxDurationSeconds") || metadata.get("maxdurationseconds");
   const durationSeconds = durationEncoded ? Number(decodeMetadataValue(durationEncoded)) : NaN;
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
-    return json({ error: "Video duration must be between 1 second and 3 hours." }, 400, cors);
+    return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, cors);
   }
 
   // Cloudflare TUS metadata uses the lowercase maxdurationseconds key.
