@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import subprocess
@@ -159,14 +160,16 @@ class CopyrightWorker:
             duration = float(result.stdout.strip())
         except ValueError as exc:
             raise WorkerError("FFprobe could not read audio duration") from exc
-        if duration <= 6.5:
-            raise WorkerError("Audio is too short for two independent copyright samples")
+        if not math.isfinite(duration) or duration <= 6.5:
+            raise WorkerError("Audio duration is invalid or too short for two independent samples")
         if duration > 10_800:
             raise WorkerError("Audio duration exceeds the three-hour upload limit")
         return duration
 
     @staticmethod
     def sample_plan(duration: float) -> tuple[int, float, float]:
+        if not math.isfinite(duration) or duration <= 6.5:
+            raise WorkerError("Could not select two separate audio segments")
         # ACRCloud accepts clips up to 12 seconds; use shorter independent
         # clips for Shorts so the two samples never overlap.
         sample_seconds = 12 if duration > 24.5 else 6 if duration > 12.5 else 3
