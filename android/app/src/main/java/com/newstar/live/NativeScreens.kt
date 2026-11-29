@@ -607,7 +607,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
                 }
-            }
             if (editing) {
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
