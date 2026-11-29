@@ -23,6 +23,7 @@ const reply = (data: unknown, status: number, headers: Record<string,string>) =>
   new Response(JSON.stringify(data), { status, headers });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedLicenses = new Set(["CC0", "PDM", "BY", "BY-SA"]);
+const licenseIds: Record<string, string> = { CC0: "cc0", PDM: "pdm", BY: "by", "BY-SA": "by-sa" };
 const clean = (value: unknown, max: number) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 function httpsUrl(value: unknown): string | null {
@@ -85,7 +86,7 @@ Deno.serve(async (req: Request) => {
     const confirmed = body.rights_holder_confirmed === true;
     if (!uuid.test(providerTrackId) || !title || title.length > 240 || artist.length > 240 ||
         rightsHolder.length < 2 || !confirmed || !allowedLicenses.has(license) ||
-        licenseReference.length < 2 || !licenseId || !providerPage || !audioUrl || !licenseUrl ||
+        licenseReference.length < 2 || licenseId !== licenseIds[license] || !providerPage || !audioUrl || !licenseUrl ||
         !["unknown", "not_registered", "verified_clear", "registered", "claim_reported"].includes(contentIdStatus) ||
         (contentIdEvidenceUrl === null && contentIdStatus !== "unknown") ||
         !/^[a-zA-Z0-9-]{2,35}$/.test(languageTag) ||
@@ -269,11 +270,12 @@ Deno.serve(async (req: Request) => {
       : [];
     const expiresAt = body.license_expires_at ? new Date(String(body.license_expires_at)) : null;
     if (!catalogAllowed || !syncAllowed || !commercialAllowed || !modificationAllowed ||
-        !licenseId || !licenseVersion || territories.length === 0 ||
+        !["cc0", "pdm", "by", "by-sa"].includes(licenseId) || !licenseVersion || territories.length === 0 ||
+        !httpsUrl(body.license_url) || !httpsUrl(body.source_url) ||
         !["not_registered", "verified_clear"].includes(contentIdStatus) ||
         (contentIdStatus === "verified_clear" && !contentIdEvidenceUrl) ||
         (["by", "by-sa"].includes(licenseId) && attributionText.length < 10) ||
-        (body.license_expires_at && (!expiresAt || !Number.isFinite(expiresAt.getTime())))) {
+        (body.license_expires_at && (!expiresAt || !Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()))) {
       return reply({ ok: false, error: "Approval requires evidence for commercial use, editing, catalog distribution, video synchronization, explicit territories, attribution when required, and a checked Content ID status." }, 400, headers);
     }
     const expiry = expiresAt?.toISOString() || null;
@@ -328,7 +330,10 @@ Deno.serve(async (req: Request) => {
       await admin.from("licensed_music_tracks").update({
         license_status: "pending", is_active: false, catalog_distribution_allowed: false, video_synchronization_allowed: false,
       }).eq("id", review.track_id);
-      return reply({ ok: false, error: "Audit logging failed; track was returned to disabled pending status." }, 500, headers);
+      await admin.schema("private").from("music_catalog_rights_reviews").update({
+        review_status: "pending", reviewed_by: null, reviewed_at: null, updated_at: new Date().toISOString(),
+      }).eq("id", reviewId);
+      return reply({ ok: false, error: "Audit logging failed; track and review were returned to disabled pending status." }, 500, headers);
     }
     return reply({ ok: true, decision: "approved", playable_in_video: true }, 200, headers);
   }

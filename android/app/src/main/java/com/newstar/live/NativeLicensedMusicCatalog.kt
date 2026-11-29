@@ -40,7 +40,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-private data class LicensedMusicTrack(
+internal data class LicensedMusicTrack(
     val id: String,
     val title: String,
     val artist: String,
