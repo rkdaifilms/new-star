@@ -203,6 +203,7 @@ class CopyrightWorker:
             "job_id": job["job_id"],
             "video_id": job["video_id"],
             "stream_video_id": job["stream_video_id"],
+            "attempt": job["attempt"],
             "samples": [base64.b64encode(sample).decode("ascii") for sample in samples],
         })
 
@@ -213,6 +214,7 @@ class CopyrightWorker:
                 "job_id": job["job_id"],
                 "video_id": job["video_id"],
                 "stream_video_id": job["stream_video_id"],
+                "attempt": job["attempt"],
                 "provider_event_id": "worker-failed-" + hashlib.sha256(
                     (str(job["job_id"]) + str(time.time_ns())).encode()
                 ).hexdigest()[:32],
@@ -231,13 +233,15 @@ class CopyrightWorker:
         required = ("job_id", "video_id", "stream_video_id")
         if any(not isinstance(job.get(key), str) or not job[key] for key in required):
             raise WorkerError("Claimed job is missing media identity fields")
+        if not isinstance(job.get("attempt"), int) or isinstance(job.get("attempt"), bool) or job["attempt"] < 1:
+            raise WorkerError("Claimed job is missing a valid claim attempt")
 
         heartbeat_stop = threading.Event()
         heartbeat_failed = threading.Event()
         def keep_claim_alive() -> None:
             while not heartbeat_stop.wait(240):
                 try:
-                    self.bridge({"action": "heartbeat", "job_id": job["job_id"]})
+                    self.bridge({"action": "heartbeat", "job_id": job["job_id"], "attempt": job["attempt"]})
                 except Exception:
                     heartbeat_failed.set()
                     LOG.exception("Copyright job heartbeat failed for %s", job["job_id"])
