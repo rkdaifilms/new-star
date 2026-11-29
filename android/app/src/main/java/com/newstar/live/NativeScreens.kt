@@ -183,6 +183,7 @@ fun NativeAuthScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     val context = LocalContext.current
@@ -426,8 +427,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize) {
-                            detectDragGestures { change, dragAmount ->
+                        .pointerInput(coverPreviewSize, editing) {
+                            if (editing) detectDragGestures { change, dragAmount ->
                                 change.consume()
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
                                     coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
@@ -447,6 +448,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         contentScale = ContentScale.Crop
                     )
                 }
+                if (editing) {
                 Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Zoom")
@@ -486,6 +488,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                             } finally { coverSaveBusy = false }
                         }
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
+                }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
