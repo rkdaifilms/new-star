@@ -402,14 +402,27 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body?.action === "status") {
+    const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY"));
+    const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
+    const openrouterConfigured = Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"));
     return json({
       ok: true,
       status: true,
+      engine: {
+        name: "New Star AI Gateway",
+        apiLayer: "active",
+        independentNewStarFoundationModel: false,
+        modelServingOwnedByNewStar: false,
+        note: "New Star owns this authenticated API and routing layer; text generation is currently provided by configured external models."
+      },
       providers: {
-        openai: Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY")),
-        gemini: Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY")),
-        openrouter: Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"))
-      }
+        openai: { configured: openaiConfigured, enabledForChat: openaiConfigured },
+        gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured },
+        openrouter: { configured: openrouterConfigured, enabledForChat: false }
+      },
+      chatRotation: ["gemini", "openai"].filter((name) =>
+        name === "gemini" ? geminiConfigured : openaiConfigured
+      )
     }, 200, headers);
   }
 
