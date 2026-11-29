@@ -336,6 +336,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     LaunchedEffect(session.userId, refresh) {
         loading = true; error = ""
         try {
+            NativeSupabase.ensureCreatorProfile(session)
             val id = Uri.encode(session.userId)
             val rows = NativeSupabase.get("/rest/v1/profiles?select=user_id,username,full_name,avatar_url,bio,is_private,creator_location_visibility,creator_location_name,creator_location_latitude,creator_location_longitude,creator_mapbox_place_id&user_id=eq.$id", session)
             profile = rows.optJSONObject(0)
