@@ -117,7 +117,10 @@ class GamingStreamService : Service() {
                 val playbackCapture = GamingScreenAudioCapture(
                     projectionProvider = { capturer?.getMediaProjection() },
                     microphoneEnabled = { includeMic },
-                    onUnavailable = { message -> emit("audio_warning", message) }
+                    onUnavailable = { message -> emit("audio_warning", message) },
+                    onReady = {
+                        emit("audio_ready", "Android internal audio capture शुरू हो गया। Game की audio policy के अनुसार आवाज़ उपलब्ध हो सकती है या block हो सकती है।")
+                    }
                 )
                 screenAudioCapture = playbackCapture
                 audioBuilder.setAudioBufferCallback(playbackCapture)

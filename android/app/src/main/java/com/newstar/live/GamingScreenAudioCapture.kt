@@ -21,10 +21,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class GamingScreenAudioCapture(
     private val projectionProvider: () -> MediaProjection?,
     private val microphoneEnabled: () -> Boolean,
-    private val onUnavailable: (String) -> Unit
+    private val onUnavailable: (String) -> Unit,
+    private val onReady: () -> Unit
 ) : JavaAudioDeviceModule.AudioBufferCallback {
     private val lock = Any()
     private val failureReported = AtomicBoolean(false)
+    private val readyReported = AtomicBoolean(false)
 
     @Volatile
     private var released = false
@@ -128,6 +130,7 @@ internal class GamingScreenAudioCapture(
             playbackBuffer = ByteBuffer.allocateDirect(maxOf(requestedBytes, minimumBufferSize))
                 .order(ByteOrder.nativeOrder())
             audioRecord = created
+            if (readyReported.compareAndSet(false, true)) onReady()
             created
         } catch (error: Exception) {
             reportUnavailable("इस Android device पर game audio capture उपलब्ध नहीं है: ${error.message ?: "AudioRecord setup failed"}")
