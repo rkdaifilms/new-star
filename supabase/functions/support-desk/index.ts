@@ -88,6 +88,32 @@ Deno.serve(async (req: Request) => {
     return response({ok:true,ticket,notification_created:!noticeError},201,headers);
   }
 
+  if (action==="issue_user_warning") {
+    const {data:role,error:roleError}=await admin.schema("private").from("admin_users").select("role").eq("user_id",user.id).maybeSingle();
+    if (roleError || role?.role!=="owner") return response({ok:false,error:"Verified Developer Owner access required"},403,headers);
+    const targetUserId=String(body.target_user_id||""), reportId=String(body.report_id||"");
+    const message=String(body.message||"").trim();
+    if (!uuid.test(targetUserId) || !uuid.test(reportId) || targetUserId===user.id || message.length<10 || message.length>1200) {
+      return response({ok:false,error:"Warning request is invalid"},400,headers);
+    }
+    const {data:report,error:reportError}=await admin.from("content_reports").select("id,target_type,target_id,status")
+      .eq("id",reportId).maybeSingle();
+    if (reportError) return response({ok:false,error:"Could not verify the report"},503,headers);
+    if (!report || report.target_type!=="user" || report.target_id!==targetUserId || report.status!=="actioned") {
+      return response({ok:false,error:"A warning requires an actioned user report matching this account"},409,headers);
+    }
+    const {error:noticeError}=await admin.from("notifications").insert({
+      user_id:targetUserId,actor_id:user.id,type:"moderation_warning",
+      message:"New Star Community Safety notice: "+message,is_read:false
+    });
+    if (noticeError) return response({ok:false,error:"Warning notification could not be delivered"},500,headers);
+    const {error:auditError}=await admin.schema("private").from("admin_audit_logs").insert({
+      actor_id:user.id,action:"moderation_warning_sent",target_type:"user",target_id:targetUserId,
+      details:{report_id:reportId,notification_type:"moderation_warning"}
+    });
+    return response({ok:true,notification_sent:true,audit_logged:!auditError},200,headers);
+  }
+
   if (action==="list_my_tickets") {
     const {data,error}=await admin.from("support_tickets").select("id,category,subject,description,status,priority,resolution,created_at,updated_at,resolved_at")
       .eq("user_id",user.id).order("created_at",{ascending:false}).limit(50);
