@@ -155,6 +155,18 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
         )
     }
     val deviceLocale = remember { Locale.getDefault() }
+    val appPreferences = remember {
+        context.getSharedPreferences("newstar_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    val appLanguageTag = remember {
+        NativeInboxSpeechLanguage.tag(appPreferences.getString("language", null))
+    }
+    val selectedCountryHint = remember {
+        appPreferences.getString("countryCode", null)
+            ?.trim()?.uppercase(Locale.ROOT)
+            ?.takeIf { it in Locale.getISOCountries() }
+            ?: deviceLocale.country.takeIf { it in Locale.getISOCountries() }
+    }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
 
     DisposableEffect(player) {
@@ -215,7 +227,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 tracks = NativeLicensedMusicCatalog.browse(
                                     session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
                                     if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
-                                    deviceLocale.country, "trending"
+                                    selectedCountryHint, "trending"
                                 )
                                 message = if (tracks.isEmpty()) "Trending catalog अभी खाली है।" else "Trending licensed songs"
                             } catch (error: Exception) {
@@ -237,7 +249,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 tracks = NativeLicensedMusicCatalog.browse(
                                     session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
                                     if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
-                                    deviceLocale.country, "new"
+                                    selectedCountryHint, "new"
                                 )
                                 message = if (tracks.isEmpty()) "New Releases catalog अभी खाली है।" else "New licensed releases"
                             } catch (error: Exception) {
@@ -261,10 +273,10 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 session = session,
                                 rawQuery = query,
                                 selectedLanguageTag = selectedMusicLanguage
-                                    .takeIf { it != "auto" && it != "all" },
+                                    .takeIf { it != "auto" && it != "all" } ?: appLanguageTag,
                                 deviceLanguageTag = if (selectedMusicLanguage == "all") null
                                     else deviceLocale.toLanguageTag(),
-                                countryCode = deviceLocale.country
+                                countryCode = selectedCountryHint
                             )
                             message = if (tracks.isEmpty()) {
                                 "इस खोज के लिए अभी कोई licensed song उपलब्ध नहीं है। Catalog में केवल अधिकार-जाँचे हुए गाने दिखेंगे।"
