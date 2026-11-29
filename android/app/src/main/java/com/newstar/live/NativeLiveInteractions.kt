@@ -205,7 +205,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
                         ) { Text("♥ Like +1") }
                     }
                 }
-                Text("हर मान्य Like = 1 point · LIVE gift = gift के coin value के बराबर points (gift तभी जब server पर gifting enabled हो)।",
+                Text("हर मान्य Like = 1 free engagement point. Coin gifts battle score या winner को प्रभावित नहीं करते।",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (canCreate && battleStatus == "active") {
