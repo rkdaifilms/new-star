@@ -26,6 +26,7 @@ import androidx.media3.ui.PlayerView
 internal fun NativeProfileVideoPreview(
     playbackUrl: String,
     videoType: String,
+    fullScreen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -41,7 +42,9 @@ internal fun NativeProfileVideoPreview(
         onDispose { player.release() }
     }
 
-    val videoModifier = if (videoType.equals("short", ignoreCase = true)) {
+    val videoModifier = if (fullScreen) {
+        Modifier.fillMaxSize()
+    } else if (videoType.equals("short", ignoreCase = true)) {
         Modifier.fillMaxWidth().aspectRatio(9f / 16f).heightIn(max = 560.dp)
     } else {
         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
