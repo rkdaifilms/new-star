@@ -8,47 +8,47 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
-    fun durationRoundingNeverAllowsFractionsPastShortOrThreeHourLimits() {
+    fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
         assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
         assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
-        assertEquals(10_800L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_000L))
-        assertEquals(10_801L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_001L))
+        assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
+        assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
     }
 
     @Test
-    fun galleryDurationValidationAllowsThreeHoursAndRejectsAnythingLonger() {
-        NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
+    fun galleryDurationValidationAllowsTenMinutesAndRejectsAnythingLonger() {
+        NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
         try {
-            NativeVideoUploadPolicy.requireSupportedDuration(10_801L, "gallery")
-            throw AssertionError("Expected gallery duration over three hours to be rejected")
+            NativeVideoUploadPolicy.requireSupportedDuration(601L, "gallery")
+            throw AssertionError("Expected gallery duration over ten minutes to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Expected: the server and uploader both cap videos at three hours.
+            // Expected: the server and uploader both cap videos at ten minutes.
         }
     }
 
     @Test
-    fun cameraDurationValidationKeepsItsTenMinuteCaptureLimit() {
+    fun cameraAndGalleryBothShareTheTenMinuteMaximum() {
         NativeVideoUploadPolicy.requireSupportedDuration(600L, "camera")
         try {
             NativeVideoUploadPolicy.requireSupportedDuration(601L, "camera")
             throw AssertionError("Expected camera recording over ten minutes to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Expected: long uploads remain available from Gallery.
+            // Expected: long videos are also capped at ten minutes.
         }
     }
 
     @Test
-    fun shortsEndAtSixtySecondsAndVideosEndAtThreeHours() {
+    fun shortsEndAtSixtySecondsAndLongVideosEndAtTenMinutes() {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60))
         assertEquals("long", NativeVideoUploadPolicy.videoType(61))
         assertEquals("long", NativeVideoUploadPolicy.videoType(600))
-        assertEquals("long", NativeVideoUploadPolicy.videoType(10_800))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(600))
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun videosOverThreeHoursAreRejected() {
-        NativeVideoUploadPolicy.videoType(10_801)
+    fun videosOverTenMinutesAreRejected() {
+        NativeVideoUploadPolicy.videoType(601)
     }
 
     @Test(expected = IllegalArgumentException::class)
