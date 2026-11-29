@@ -2827,7 +2827,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     "Music: ${track.title} — ${track.artist}. " + track.attributionText
                 }.orEmpty()
                 val publishDescription = listOf(description.trim(), tags, credit)
-                    .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                    .filter { it.isNotBlank() }.joinToString("\n\n")
                 NativeVideoUploadWork.enqueue(
                     context, uri, session.userId, title, publishDescription, category,
                     visibility, audienceType, mediaKind, affiliateLink,
@@ -3485,59 +3485,7 @@ fun NativeUploadScreen(session: NativeSession) {
                         enabled = !uploading,
                         label = { Text("मेरे पास सभी audio/video के उपयोग के अधिकार हैं") }
                     )
-                    Button(
-                        onClick = {
-                            if (!copyrightScanning) scope.launch {
-                                copyrightScanning = true
-                                copyrightReviewed = false
-                                copyrightScanSessionId = null
-                                try {
-                                    require(rightsConfirmed) {
-                                        "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।"
-                                    }
-                                    val videoUri = selected ?: error("पहले वीडियो चुनें।")
-                                    context.contentResolver.openFileDescriptor(videoUri, "r")?.use { }
-                                        ?: error("चुनी हुई वीडियो file उपलब्ध नहीं है।")
-                                    musicUri?.let { audioUri ->
-                                        context.contentResolver.openFileDescriptor(audioUri, "r")?.use { }
-                                            ?: error("चुनी हुई music file उपलब्ध नहीं है।")
-                                    }
-                                    val activeSession = NativeSupabase.validSession(context)
-                                        ?.takeIf { it.userId == session.userId }
-                                        ?: error("Copyright scan के लिए Login session सत्यापित नहीं हो सका।")
-                                    val outcome = NativeCopyrightScan.scan(
-                                        context, videoUri, activeSession, rightsConfirmed,
-                                        selectedLicensedMusic?.id
-                                    )
-                                    copyrightScanSessionId = outcome.scanSessionId
-                                    copyrightReviewStatus = buildString {
-                                        append(outcome.note)
-                                        outcome.matches.takeIf { it.isNotEmpty() }?.let {
-                                            append("\nReference matches: ")
-                                            append(it.joinToString("; "))
-                                        }
-                                    }
-                                    copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload &&
-                                        !outcome.scanSessionId.isNullOrBlank()
-                                    if (!copyrightReviewed) {
-                                        status = if (outcome.scanStatus == "match_found") {
-                                            "Audio reference match मिला। Publish रोक दिया गया है; Rights Review और audio replacement जरूरी है।"
-                                        } else {
-                                            "Copyright scan clear नहीं हुआ। Upload रोक दिया गया है; बाद में दोबारा जाँचें।"
-                                        }
-                                    }
-                                } catch (error: Exception) {
-                                    copyrightReviewed = false
-                                    copyrightReviewStatus = error.message ?: "Copyright scan पूरी नहीं हुई।"
-                                    status = "Copyright scan असफल हुई। सुरक्षित रहने के लिए Publish रोक दिया गया है।"
-                                } finally {
-                                    copyrightScanning = false
-                                }
-                            }
-                        },
-                        enabled = !uploading && !copyrightScanning,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (copyrightScanning) "Scanning audio…" else "Run Copyright Fingerprint Scan") }
+                    Text("Publish दबाते ही automatic check होगा।", style = MaterialTheme.typography.bodySmall)
                     Text(
                         copyrightReviewStatus,
                         color = if (copyrightReviewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
