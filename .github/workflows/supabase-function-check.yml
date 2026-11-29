@@ -37,3 +37,5 @@ jobs:
         run: deno check --no-lock supabase/functions/music-copyright-claims/index.ts
       - name: Type-check music catalog administration
         run: deno check --no-lock supabase/functions/music-catalog-admin/index.ts
+      - name: Type-check signed copyright provider webhook
+        run: deno check --no-lock supabase/functions/music-copyright-webhook/index.ts
