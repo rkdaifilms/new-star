@@ -57,6 +57,119 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, jobs: data || [] });
   }
 
+  if (body.action === "identify") {
+    const acrHost = Deno.env.get("ACRCLOUD_HOST") || "";
+    const acrKey = Deno.env.get("ACRCLOUD_ACCESS_KEY") || "";
+    const acrSecret = Deno.env.get("ACRCLOUD_ACCESS_SECRET") || "";
+    if (!/^[a-z0-9.-]+$/i.test(acrHost) || !acrHost.includes("acrcloud.com") || !acrKey || !acrSecret) {
+      return json({ ok: false, error: "ACRCloud provider is not configured" }, 503);
+    }
+
+    const jobId = typeof body.job_id === "string" ? body.job_id : "";
+    const videoId = typeof body.video_id === "string" ? body.video_id : "";
+    const streamId = typeof body.stream_video_id === "string" ? body.stream_video_id : "";
+    const samples = Array.isArray(body.samples) ? body.samples : [];
+    if (!/^[0-9a-f-]{36}$/i.test(jobId) || !/^[0-9a-f-]{36}$/i.test(videoId) ||
+        !/^[a-zA-Z0-9_-]{8,128}$/.test(streamId) || samples.length !== 2 ||
+        samples.some((sample) => typeof sample !== "string" || sample.length < 100 || sample.length > 1_400_000)) {
+      return json({ ok: false, error: "Two bounded base64 audio samples are required" }, 400);
+    }
+
+    const { data: job, error: jobError } = await admin.schema("private")
+      .from("copyright_media_scan_jobs")
+      .select("id,video_id,stream_video_id,status")
+      .eq("id", jobId).maybeSingle();
+    if (jobError || !job || job.video_id !== videoId || job.stream_video_id !== streamId || job.status !== "scanning") {
+      return json({ ok: false, error: "Claimed copyright scan job not found or media identity mismatch" }, 409);
+    }
+
+    const audioSamples: Uint8Array[] = [];
+    for (const encoded of samples as string[]) {
+      try {
+        const binary = atob(encoded);
+        if (binary.length < 16_000 || binary.length > 1_000_000) {
+          return json({ ok: false, error: "Audio sample size is outside the allowed range" }, 413);
+        }
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        audioSamples.push(bytes);
+      } catch {
+        return json({ ok: false, error: "Audio sample encoding is invalid" }, 400);
+      }
+    }
+
+    async function identifyAudio(sample: Uint8Array): Promise<{ kind: "match" | "no_match" | "unknown"; match?: Record<string, unknown>; providerCode?: number }> {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const dataType = "audio";
+      const signatureVersion = "1";
+      const stringToSign = ["POST", "/v1/identify", acrKey, dataType, signatureVersion, timestamp].join("\\n");
+      const signingKey = await crypto.subtle.importKey("raw", encoder.encode(acrSecret),
+        { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+      const signatureBytes = new Uint8Array(await crypto.subtle.sign("HMAC", signingKey, encoder.encode(stringToSign)));
+      const signature = Array.from(signatureBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const form = new FormData();
+      form.set("access_key", acrKey);
+      form.set("data_type", dataType);
+      form.set("signature_version", signatureVersion);
+      form.set("signature", signature);
+      form.set("sample_bytes", String(sample.byteLength));
+      form.set("timestamp", timestamp);
+      form.set("sample", new Blob([sample], { type: "application/octet-stream" }), "sample.bin");
+      const response = await fetch("https://" + acrHost + "/v1/identify", {
+        method: "POST", body: form, signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok) return { kind: "unknown", providerCode: response.status };
+      const payload = await response.json();
+      const code = Number(payload?.status?.code);
+      if (code === 1001) return { kind: "no_match", providerCode: code };
+      if (code !== 0) return { kind: "unknown", providerCode: code };
+      const music = Array.isArray(payload?.metadata?.music) ? payload.metadata.music : [];
+      if (!music.length) return { kind: "unknown", providerCode: code };
+      const first = music[0] || {};
+      const artists = Array.isArray(first.artists) ? first.artists.map((artist: Record<string, unknown>) =>
+        typeof artist?.name === "string" ? artist.name : "").filter(Boolean).join(", ") : "";
+      return { kind: "match", providerCode: code, match: {
+        title: typeof first.title === "string" ? first.title.slice(0, 180) : "",
+        artist: artists.slice(0, 180),
+        isrc: typeof first.external_ids?.isrc === "string" ? first.external_ids.isrc.slice(0, 20) : "",
+        score: null,
+      }};
+    }
+
+    let noMatchCount = 0;
+    const matches: Record<string, unknown>[] = [];
+    for (const sample of audioSamples) {
+      try {
+        const identified = await identifyAudio(sample);
+        if (identified.kind === "match" && identified.match) matches.push(identified.match);
+        else if (identified.kind === "no_match") noMatchCount++;
+        else return json({ ok: false, status: "inconclusive", provider_code: identified.providerCode,
+          error: "ACRCloud could not return a conclusive identification result; keep the video private" }, 200);
+      } catch {
+        return json({ ok: false, status: "inconclusive",
+          error: "ACRCloud identification request failed; keep the video private" }, 200);
+      }
+    }
+
+    const status = matches.length ? "match_found" : noMatchCount === 2 ? "passed" : "inconclusive";
+    const eventId = "acrcloud-" + crypto.randomUUID();
+    const completed = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
+      p_job_id: jobId, p_video_id: videoId, p_stream_video_id: streamId,
+      p_provider_event_id: eventId, p_status: status,
+      p_result: { provider: "acrcloud", status, samples_checked: 2, matches },
+    });
+    if (completed.error) return json({ ok: false, retry: true, error: "Could not save ACRCloud identification result" }, 503);
+    return json({
+      ...(completed.data && typeof completed.data === "object" ? completed.data : { ok: true, status }),
+      provider: "acrcloud", samples_checked: 2,
+      note: status === "passed"
+        ? "ACRCloud returned no reference match for both samples. This is not legal copyright clearance."
+        : status === "match_found"
+          ? "A reference recording was identified. The video remains private for rights review; this is not by itself a legal claim."
+          : "The result was inconclusive. The video remains private.",
+    });
+  }
+
   if (body.action !== "complete") return json({ ok: false, error: "Unknown worker action" }, 400);
   const jobId = typeof body.job_id === "string" ? body.job_id : "";
   const videoId = typeof body.video_id === "string" ? body.video_id : "";
