@@ -2513,6 +2513,11 @@ fun NativeUploadScreen(session: NativeSession) {
         voiceRecordingFile?.delete()
         voiceRecordingFile = null
         musicCategory = "song"
+        rightsConfirmed = false
+        copyrightReviewed = false
+        copyrightScanning = false
+        copyrightScanSessionId = null
+        copyrightReviewStatus = "नया वीडियो चुना गया है। इसके audio की अलग से Copyright Check जरूरी है।"
         selected = uri
         selectedFileSizeBytes = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
