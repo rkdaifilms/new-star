@@ -71,6 +71,36 @@ Deno.serve(async (req: Request) => {
   if (payload.rights_attested !== true) {
     return reply({ ok: false, error: "Creator rights declaration is required before copyright scanning" }, 403, headers);
   }
+
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: rateAllowed, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
+    p_user_id: user.id,
+    p_limit: 20,
+  });
+  if (rateError || rateAllowed !== true) {
+    return reply({ ok: false, error: rateError ? "Copyright scan rate limit is unavailable" : "Copyright scan limit reached" }, rateError ? 503 : 429, headers);
+  }
+  const recordScan = async (
+    scanStatus: string, publishAllowed: boolean, holdUpload: boolean,
+    matched: boolean, matches: Record<string, unknown>[] = []
+  ) => {
+    const { data, error } = await admin.from("music_copyright_scan_sessions").insert({
+      user_id: user.id, provider: "acrcloud", scan_status: scanStatus,
+      publish_allowed: publishAllowed, hold_upload: holdUpload,
+      matched, matches,
+    }).select("id").single();
+    if (error || !data?.id) throw new Error("Copyright scan session could not be recorded");
+    return String(data.id);
+  };
+
+  if (payload.no_audio_track === true) {
+    const scanSessionId = await recordScan("no_audio_track", true, false, false);
+    return reply({ ok: true, configured: true, scan_status: "no_audio_track",
+      scan_session_id: scanSessionId, recognized: false, hold_upload: false,
+      publish_allowed: true, requires_rights_review: false, rights_attestation_required: true,
+      note: "No audio track was detected. The creator rights declaration is recorded; this is not a general copyright clearance." }, 200, headers);
+  }
+
   const encoded = typeof payload.sample_base64 === "string" ? payload.sample_base64 : "";
   if (!encoded || encoded.length > 7_000_000) return reply({ ok: false, error: "Audio sample is missing or too large" }, 400, headers);
 
@@ -86,22 +116,19 @@ Deno.serve(async (req: Request) => {
   const accessKey = Deno.env.get("ACR_CLOUD_ACCESS_KEY");
   const accessSecret = Deno.env.get("ACR_CLOUD_ACCESS_SECRET");
   if (!host || !accessKey || !accessSecret) {
-    return reply({ ok: true, configured: false, scan_status: "unavailable", recognized: null,
-      hold_upload: true, publish_allowed: false, requires_rights_review: true,
+    const scanSessionId = await recordScan("unavailable", false, true, false);
+    return reply({ ok: true, configured: false, scan_status: "unavailable", scan_session_id: scanSessionId,
+      recognized: null, hold_upload: true, publish_allowed: false, requires_rights_review: true,
       note: "Copyright scanning is unavailable. Keep this upload unpublished until a rights check can run." }, 200, headers);
   }
 
-  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: rateAllowed, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
-    p_user_id: user.id,
-    p_limit: 20,
-  });
-  if (rateError || rateAllowed !== true) {
-    return reply({ ok: false, error: rateError ? "Copyright scan rate limit is unavailable" : "Copyright scan limit reached" }, rateError ? 503 : 429, headers);
-  }
-
   const cleanHost = host.replace(/^https?:\/\//i, "").replace(/\/$/, "");
-  if (!/^[a-z0-9.-]+$/i.test(cleanHost)) return reply({ ok: false, error: "Invalid fingerprint provider host configuration" }, 503, headers);
+  if (!/^[a-z0-9.-]+$/i.test(cleanHost)) {
+    const scanSessionId = await recordScan("provider_error", false, true, false);
+    return reply({ ok: true, scan_status: "provider_error", scan_session_id: scanSessionId,
+      hold_upload: true, publish_allowed: false, requires_rights_review: true,
+      note: "Fingerprint provider configuration is invalid. Publishing remains blocked." }, 200, headers);
+  }
 
   try {
     const timestamp = Math.floor(Date.now() / 1000).toString();
@@ -125,8 +152,12 @@ Deno.serve(async (req: Request) => {
       method: "POST", body: form, signal: AbortSignal.timeout(20000),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) return reply({ ok: false, scan_status: "provider_error", hold_upload: true,
-      publish_allowed: false, error: "Fingerprint provider request failed" }, 502, headers);
+    if (!response.ok) {
+      const scanSessionId = await recordScan("provider_error", false, true, false);
+      return reply({ ok: true, scan_status: "provider_error", scan_session_id: scanSessionId,
+        hold_upload: true, publish_allowed: false, requires_rights_review: true,
+        note: "Fingerprint provider request failed. Publishing remains blocked." }, 200, headers);
+    }
 
     const statusCode = Number(result?.status?.code);
     if (statusCode === 0) {
@@ -139,25 +170,37 @@ Deno.serve(async (req: Request) => {
         score: Number(item?.score || 0),
       }));
       const recognized = matches.length > 0;
-      return reply({ ok: true, configured: true, scan_status: recognized ? "match_found" : "no_match",
+      const scanStatus = recognized ? "match_found" : "no_match";
+      const publishAllowed = !recognized;
+      const scanSessionId = await recordScan(scanStatus, publishAllowed, recognized, recognized, matches);
+      return reply({ ok: true, configured: true, scan_status: scanStatus, scan_session_id: scanSessionId,
         recognized, matched: recognized, matches,
-        hold_upload: recognized, publish_allowed: !recognized, requires_rights_review: recognized,
+        hold_upload: recognized, publish_allowed: publishAllowed, requires_rights_review: recognized,
         rights_attestation_required: true,
         note: recognized
           ? "A reference recording was identified. Publishing is held for rights review; a fingerprint match alone is not a legal claim."
           : "No reference match was returned. This is not copyright clearance; publishing may proceed only with the creator's rights declaration." }, 200, headers);
     }
     if (statusCode === 1001 || statusCode === 1000) {
-      return reply({ ok: true, configured: true, scan_status: "no_match", recognized: false,
-        matched: false, hold_upload: false, publish_allowed: true, requires_rights_review: false,
+      const scanSessionId = await recordScan("no_match", true, false, false);
+      return reply({ ok: true, configured: true, scan_status: "no_match", scan_session_id: scanSessionId,
+        recognized: false, matched: false, hold_upload: false, publish_allowed: true, requires_rights_review: false,
         rights_attestation_required: true,
         note: "No reference audio match was returned. This does not prove the audio is copyright-free; creator rights declaration remains required." }, 200, headers);
     }
-    return reply({ ok: false, configured: true, scan_status: "inconclusive", recognized: null,
-      hold_upload: true, publish_allowed: false, requires_rights_review: true,
-      error: "Fingerprint provider returned an inconclusive result" }, 503, headers);
+    const scanSessionId = await recordScan("inconclusive", false, true, false);
+    return reply({ ok: true, configured: true, scan_status: "inconclusive", scan_session_id: scanSessionId,
+      recognized: null, hold_upload: true, publish_allowed: false, requires_rights_review: true,
+      note: "Fingerprint provider returned an inconclusive result. Publishing remains blocked." }, 200, headers);
   } catch {
-    return reply({ ok: false, scan_status: "scan_error", hold_upload: true,
-      publish_allowed: false, requires_rights_review: true, error: "Copyright scan could not complete" }, 503, headers);
+    try {
+      const scanSessionId = await recordScan("scan_error", false, true, false);
+      return reply({ ok: true, scan_status: "scan_error", scan_session_id: scanSessionId,
+        hold_upload: true, publish_allowed: false, requires_rights_review: true,
+        note: "Copyright scan could not complete. Publishing remains blocked." }, 200, headers);
+    } catch {
+      return reply({ ok: false, scan_status: "scan_error", hold_upload: true,
+        publish_allowed: false, requires_rights_review: true, error: "Copyright scan could not complete or be audited" }, 503, headers);
+    }
   }
 });
