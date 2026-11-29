@@ -3337,7 +3337,7 @@ internal object NativeVideoUploader {
         var streamId = savedDraft?.optString("stream_id").orEmpty()
         var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
 
-        fun createTusSession(): Pair<URL, String> {
+        suspend fun createTusSession(): Pair<URL, String> {
             val activeSession = NativeSupabase.validSession(context)
                 ?.takeIf { it.userId == session.userId }
                 ?: throw IllegalStateException("Upload session बनाने के लिए Login दोबारा सत्यापित नहीं हो सका।")
