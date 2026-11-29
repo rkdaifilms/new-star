@@ -2537,8 +2537,8 @@ fun NativeUploadScreen(session: NativeSession) {
                 sourceDurationSeconds = NativeVideoUploadPolicy.durationSecondsCeiling(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L).toInt()
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
-                if (source == "camera") require(sourceDurationSeconds <= 600) { "In-app camera recording की सीमा 10 मिनट है। Gallery से 3 घंटे तक का वीडियो upload कर सकते हैं।" }
+                require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
+                NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
             } finally {
                 retriever.release()
             }
