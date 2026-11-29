@@ -73,6 +73,11 @@ Deno.serve(async (req: Request) => {
     const license = clean(body.license, 20).toUpperCase();
     const licenseVersion = clean(body.license_version, 20);
     const licenseReference = clean(body.license_reference, 180);
+    const licenseId = clean(body.license_id, 40).toLowerCase();
+    const attributionText = clean(body.attribution_text, 1200);
+    const contentIdStatus = clean(body.content_id_status, 30) || "unknown";
+    const contentIdEvidenceUrl = httpsUrl(body.content_id_evidence_url);
+    const languageTag = clean(body.language_tag, 35) || "und";
     const providerPage = httpsUrl(body.provider_track_page);
     const audioUrl = httpsUrl(body.audio_url);
     const licenseUrl = httpsUrl(body.license_url);
@@ -80,7 +85,10 @@ Deno.serve(async (req: Request) => {
     const confirmed = body.rights_holder_confirmed === true;
     if (!uuid.test(providerTrackId) || !title || title.length > 240 || artist.length > 240 ||
         rightsHolder.length < 2 || !confirmed || !allowedLicenses.has(license) ||
-        licenseReference.length < 2 || !providerPage || !audioUrl || !licenseUrl ||
+        licenseReference.length < 2 || !licenseId || !providerPage || !audioUrl || !licenseUrl ||
+        !["unknown", "not_registered", "verified_clear", "registered", "claim_reported"].includes(contentIdStatus) ||
+        (contentIdEvidenceUrl === null && contentIdStatus !== "unknown") ||
+        !/^[a-zA-Z0-9-]{2,35}$/.test(languageTag) ||
         !Number.isFinite(durationMs) || durationMs < 1000 || durationMs > 900000) {
       return reply({ ok: false, error: "Track details or rights declaration are incomplete. Confirm the actual rights holder and submit a valid commercial-reuse license." }, 400, headers);
     }
@@ -97,10 +105,17 @@ Deno.serve(async (req: Request) => {
       provider_track_id: providerTrackId,
       title,
       artist,
-      language_tag: "und",
+      language_tag: languageTag,
       genres: ["openverse", "pending-review"],
       duration_seconds: durationSeconds,
       preview_url: audioUrl,
+      license_id: licenseId,
+      license_version: licenseVersion,
+      license_url: licenseUrl,
+      source_url: providerPage,
+      attribution_text: attributionText,
+      content_id_status: contentIdStatus,
+      content_id_evidence_url: contentIdEvidenceUrl,
       license_status: "pending",
       catalog_distribution_allowed: false,
       video_synchronization_allowed: false,
@@ -116,7 +131,14 @@ Deno.serve(async (req: Request) => {
       track_id: track.id,
       provider_track_page: providerPage,
       rights_holder: rightsHolder,
-      license_reference: licenseReference + (licenseVersion ? " (version " + licenseVersion + ")" : ""),
+      license_reference: licenseReference,
+      license_id: licenseId,
+      license_version: licenseVersion,
+      attribution_text: attributionText,
+      commercial_use_allowed: false,
+      modification_allowed: false,
+      content_id_status: contentIdStatus,
+      content_id_evidence_url: contentIdEvidenceUrl,
       evidence_url: licenseUrl,
       territory_codes: [],
       catalog_distribution_allowed: false,
@@ -138,6 +160,19 @@ Deno.serve(async (req: Request) => {
       message: "A free music track is waiting for license and video-sync rights review.",
       is_read: false,
     }));
+    const { error: auditError } = await admin.schema("private").from("music_catalog_rights_review_events").insert({
+      review_id: review.id,
+      track_id: track.id,
+      actor_id: user.id,
+      event_type: "submitted",
+      reason: "Submitted for manual license and platform-rights verification",
+      details: { provider: "openverse", license, license_id: licenseId, content_id_status: contentIdStatus },
+    });
+    if (auditError) {
+      await admin.schema("private").from("music_catalog_rights_reviews").delete().eq("id", review.id);
+      await admin.from("licensed_music_tracks").delete().eq("id", track.id);
+      return reply({ ok: false, error: "Could not write the rights audit record; submission was rolled back." }, 500, headers);
+    }
     if (notices.length) {
       const { error: noticeError } = await admin.from("notifications").insert(notices);
       if (noticeError) console.error("Music review notification failed", noticeError.message);
@@ -145,11 +180,42 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, track, review, status: "pending", playable_in_video: false }, 201, headers);
   }
 
-  if (action === "list_pending_reviews" || action === "decide_review") {
+  if (action === "list_pending_reviews" || action === "decide_review" || action === "suspend_track") {
     if (!await ownerCheck()) return reply({ ok: false, error: "Verified Developer Owner access required" }, 403, headers);
+    if (action === "suspend_track") {
+      const trackId = clean(body.track_id, 64);
+      const reason = clean(body.reason, 1000);
+      if (!uuid.test(trackId) || reason.length < 5) {
+        return reply({ ok: false, error: "Track ID and a clear suspension reason are required." }, 400, headers);
+      }
+      const { data: track, error: trackLoadError } = await admin.from("licensed_music_tracks")
+        .select("id,license_status").eq("id", trackId).maybeSingle();
+      if (trackLoadError || !track) return reply({ ok: false, error: "Track not found." }, 404, headers);
+      const { error: disableError } = await admin.from("licensed_music_tracks").update({
+        is_active: false,
+        license_status: "revoked",
+        catalog_distribution_allowed: false,
+        video_synchronization_allowed: false,
+        content_id_status: "claim_reported",
+      }).eq("id", trackId);
+      if (disableError) return reply({ ok: false, error: "Could not disable the track." }, 500, headers);
+      const { error: auditError } = await admin.schema("private").from("music_catalog_rights_review_events").insert({
+        track_id: trackId,
+        actor_id: user.id,
+        event_type: "suspended",
+        reason,
+        details: { previous_license_status: track.license_status },
+      });
+      if (auditError) {
+        console.error("Music suspension audit failed", auditError.message);
+        return reply({ ok: false, error: "Track disabled, but audit logging failed; owner review is required." }, 500, headers);
+      }
+      return reply({ ok: true, suspended: true, playable_in_video: false }, 200, headers);
+    }
+
     if (action === "list_pending_reviews") {
       const { data: reviews, error } = await admin.schema("private").from("music_catalog_rights_reviews")
-        .select("id,track_id,provider_track_page,rights_holder,license_reference,evidence_url,territory_codes,catalog_distribution_allowed,video_synchronization_allowed,license_expires_at,review_status,submitted_by,created_at")
+        .select("id,track_id,provider_track_page,rights_holder,license_reference,license_id,license_version,attribution_text,commercial_use_allowed,modification_allowed,content_id_status,content_id_evidence_url,evidence_url,territory_codes,catalog_distribution_allowed,video_synchronization_allowed,license_expires_at,review_status,submitted_by,created_at")
         .eq("review_status", "pending").order("created_at", { ascending: false }).limit(100);
       if (error) return reply({ ok: false, error: "Could not load pending music reviews" }, 500, headers);
       const ids = (reviews || []).map((row: { track_id: string }) => row.track_id);
@@ -182,23 +248,46 @@ Deno.serve(async (req: Request) => {
         license_status: "revoked", is_active: false, catalog_distribution_allowed: false, video_synchronization_allowed: false,
       }).eq("id", review.track_id);
       if (trackError) return reply({ ok: false, error: "Review rejected, but catalog track status needs reconciliation" }, 500, headers);
+      const { error: auditError } = await admin.schema("private").from("music_catalog_rights_review_events").insert({
+        review_id: reviewId, track_id: review.track_id, actor_id: user.id, event_type: "rejected", reason,
+      });
+      if (auditError) return reply({ ok: false, error: "Review rejected and track disabled, but audit logging failed." }, 500, headers);
       return reply({ ok: true, decision: "rejected", playable_in_video: false }, 200, headers);
     }
 
     const catalogAllowed = body.catalog_distribution_allowed === true;
     const syncAllowed = body.video_synchronization_allowed === true;
+    const commercialAllowed = body.commercial_use_allowed === true;
+    const modificationAllowed = body.modification_allowed === true;
+    const licenseId = clean(body.license_id, 40).toLowerCase();
+    const licenseVersion = clean(body.license_version, 20);
+    const attributionText = clean(body.attribution_text, 1200);
+    const contentIdStatus = clean(body.content_id_status, 30);
+    const contentIdEvidenceUrl = httpsUrl(body.content_id_evidence_url);
     const territories = Array.isArray(body.territory_codes)
-      ? body.territory_codes.map((value) => clean(value, 2).toUpperCase()).filter((value) => /^[A-Z]{2}$/.test(value)).slice(0, 250)
+      ? [...new Set(body.territory_codes.map((value) => clean(value, 2).toUpperCase()).filter((value) => /^[A-Z]{2}$/.test(value)))].slice(0, 250)
       : [];
     const expiresAt = body.license_expires_at ? new Date(String(body.license_expires_at)) : null;
-    if (!catalogAllowed || !syncAllowed || (body.license_expires_at && (!expiresAt || !Number.isFinite(expiresAt.getTime())))) {
-      return reply({ ok: false, error: "Approval requires verified catalog-distribution and video-synchronization permission, plus a valid expiry date if applicable." }, 400, headers);
+    if (!catalogAllowed || !syncAllowed || !commercialAllowed || !modificationAllowed ||
+        !licenseId || !licenseVersion || territories.length === 0 ||
+        !["not_registered", "verified_clear"].includes(contentIdStatus) ||
+        (contentIdStatus === "verified_clear" && !contentIdEvidenceUrl) ||
+        (["by", "by-sa"].includes(licenseId) && attributionText.length < 10) ||
+        (body.license_expires_at && (!expiresAt || !Number.isFinite(expiresAt.getTime())))) {
+      return reply({ ok: false, error: "Approval requires evidence for commercial use, editing, catalog distribution, video synchronization, explicit territories, attribution when required, and a checked Content ID status." }, 400, headers);
     }
     const expiry = expiresAt?.toISOString() || null;
     const { error: trackError } = await admin.from("licensed_music_tracks").update({
       license_status: "approved",
       catalog_distribution_allowed: true,
       video_synchronization_allowed: true,
+      license_id: licenseId,
+      license_version: licenseVersion,
+      license_url: httpsUrl(body.license_url),
+      source_url: httpsUrl(body.source_url),
+      attribution_text: attributionText,
+      content_id_status: contentIdStatus,
+      content_id_evidence_url: contentIdEvidenceUrl,
       territory_codes: territories,
       license_expires_at: expiry,
       is_active: true,
@@ -206,6 +295,13 @@ Deno.serve(async (req: Request) => {
     if (trackError) return reply({ ok: false, error: "Could not activate the approved music track" }, 500, headers);
     const { error: reviewError } = await admin.schema("private").from("music_catalog_rights_reviews").update({
       review_status: "approved",
+      license_id: licenseId,
+      license_version: licenseVersion,
+      attribution_text: attributionText,
+      commercial_use_allowed: true,
+      modification_allowed: true,
+      content_id_status: contentIdStatus,
+      content_id_evidence_url: contentIdEvidenceUrl,
       catalog_distribution_allowed: true,
       video_synchronization_allowed: true,
       territory_codes: territories,
@@ -219,6 +315,20 @@ Deno.serve(async (req: Request) => {
         license_status: "pending", is_active: false, catalog_distribution_allowed: false, video_synchronization_allowed: false,
       }).eq("id", review.track_id);
       return reply({ ok: false, error: "Review update failed; the track has been kept disabled" }, 500, headers);
+    }
+    const { error: auditError } = await admin.schema("private").from("music_catalog_rights_review_events").insert({
+      review_id: reviewId,
+      track_id: review.track_id,
+      actor_id: user.id,
+      event_type: "approved",
+      reason: "Owner approved documented license scope",
+      details: { license_id: licenseId, license_version: licenseVersion, territories, content_id_status: contentIdStatus },
+    });
+    if (auditError) {
+      await admin.from("licensed_music_tracks").update({
+        license_status: "pending", is_active: false, catalog_distribution_allowed: false, video_synchronization_allowed: false,
+      }).eq("id", review.track_id);
+      return reply({ ok: false, error: "Audit logging failed; track was returned to disabled pending status." }, 500, headers);
     }
     return reply({ ok: true, decision: "approved", playable_in_video: true }, 200, headers);
   }
