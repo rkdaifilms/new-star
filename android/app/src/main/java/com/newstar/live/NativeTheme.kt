@@ -1,6 +1,8 @@
 package com.newstar.live
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color as AndroidColor
 import android.view.View
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +60,12 @@ private val nativePalettes = mapOf(
 )
 
 private fun nativeColor(value: String): Color = Color(AndroidColor.parseColor(value))
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun safeNativeTextScale(value: String?): Float {
     val parsed = value?.toFloatOrNull()
@@ -119,7 +127,7 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val view = LocalView.current
     SideEffect {
-        val window = (view.context as? Activity)?.window
+        val window = view.context.findActivity()?.window
         if (window != null) {
             val systemBackground = nativeColor(palette.background).toArgb()
             window.statusBarColor = systemBackground
