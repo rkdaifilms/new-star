@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "claim") {
     const requested = Number(body.limit ?? 5);
     const limit = Number.isInteger(requested) ? Math.min(10, Math.max(1, requested)) : 5;
-    const { data, error } = await admin.rpc("claim_copyright_media_scan_jobs", { p_limit: limit });
+    const { data, error } = await admin.schema("private").rpc("claim_copyright_media_scan_jobs", { p_limit: limit });
     if (error) return json({ ok: false, error: "Could not claim copyright scan jobs" }, 503);
     return json({ ok: true, jobs: data || [] });
   }
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     };
   });
 
-  const result = await admin.rpc("complete_copyright_media_scan_job", {
+  const result = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
     p_job_id: jobId,
     p_video_id: videoId,
     p_stream_video_id: streamId,
