@@ -44,7 +44,7 @@ object NativeVideoUploadWork {
         licensedMusicTrackId: String? = null,
         copyrightScanId: String? = null
     ): UUID {
-        val data = Data.Builder()
+        val dataBuilder = Data.Builder()
             .putString(KEY_URI, uri.toString())
             .putString(KEY_USER_ID, userId)
             .putString(KEY_TITLE, NativeVideoUploadPolicy.bounded(title, NativeVideoUploadPolicy.MAX_TITLE_LENGTH))
@@ -57,8 +57,8 @@ object NativeVideoUploadWork {
             .putString(KEY_LOCATION, location?.let { NativeVideoUploadPolicy.bounded(it, NativeVideoUploadPolicy.MAX_LOCATION_LENGTH) })
             .putString(KEY_LOCATION_VISIBILITY, locationVisibility)
             .putString(KEY_LICENSED_MUSIC_TRACK_ID, licensedMusicTrackId)
-            .putString(KEY_COPYRIGHT_SCAN_ID, copyrightScanId)
-            .build()
+        putCopyrightScanId(dataBuilder, copyrightScanId)
+        val data = dataBuilder.build()
         val request = OneTimeWorkRequestBuilder<NativeVideoUploadWorker>()
             .setInputData(data)
             .setConstraints(
@@ -140,6 +140,10 @@ object NativeVideoUploadWork {
     internal const val KEY_LOCATION_VISIBILITY = "location_visibility"
     internal const val KEY_LICENSED_MUSIC_TRACK_ID = "licensed_music_track_id"
     internal const val KEY_COPYRIGHT_SCAN_ID = "copyright_scan_id"
+
+    internal fun putCopyrightScanId(builder: Data.Builder, scanId: String?) {
+        builder.putString(KEY_COPYRIGHT_SCAN_ID, scanId)
+    }
     private const val NOTIFICATION_ID = 7318
 }
 
