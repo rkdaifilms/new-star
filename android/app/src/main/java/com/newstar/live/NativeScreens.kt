@@ -951,6 +951,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             onDismissRequest = { if (!avatarCropBusy) pendingAvatarBitmap = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
+            // Release the decoded source bitmap when the crop dialog leaves composition.
+            DisposableEffect(sourceBitmap) {
+                onDispose { if (!sourceBitmap.isRecycled) sourceBitmap.recycle() }
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
                 shape = RoundedCornerShape(24.dp),
@@ -1011,11 +1015,15 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                                             val top = ((maxTop * (avatarCropY + 1f) / 2f).toInt())
                                                 .coerceIn(0, maxTop)
                                             val cropped = Bitmap.createBitmap(sourceBitmap, left, top, side, side)
-                                            java.io.ByteArrayOutputStream().use { output ->
-                                                check(cropped.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
-                                                    "फोटो crop नहीं हो सकी।"
+                                            try {
+                                                java.io.ByteArrayOutputStream().use { output ->
+                                                    check(cropped.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                                                        "फोटो crop नहीं हो सकी।"
+                                                    }
+                                                    output.toByteArray()
                                                 }
-                                                output.toByteArray()
+                                            } finally {
+                                                if (!cropped.isRecycled) cropped.recycle()
                                             }
                                         }
                                         require(croppedBytes.size in 1..(8 * 1024 * 1024)) {
