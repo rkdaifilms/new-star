@@ -19,7 +19,7 @@ Sign and send:
 {"action":"claim","limit":5}
 ```
 
-The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five. The signed `heartbeat` action extends the active job lease during long downloads and FFmpeg processing.
+The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five. The signed `heartbeat` action calls `private.heartbeat_copyright_media_scan_job(uuid)`, which refreshes `updated_at` only while the job is still `scanning`. The SQL function is restricted to `service_role`; terminal jobs cannot be reopened.
 
 ## Required worker processing
 
@@ -27,7 +27,7 @@ A trusted server worker still needs to perform these steps:
 
 1. Use a least-privilege Cloudflare Stream token to request the audio-only download resource for the claimed `stream_video_id`. Cloudflare audio download generation must be enabled for the account/video; a ready-to-stream playback URL is not an authorized download.
 2. Download only that claimed video's audio resource, validate every HTTPS redirect, enforce the 1 GB download cap, and delete temporary media after processing.
-3. Use FFprobe to validate duration (maximum three hours), then FFmpeg to extract two separate bounded 12-second audio samples (early and middle) so an intro-only sample cannot clear an entire video.
+3. Use FFprobe to validate duration (maximum three hours), then FFmpeg to extract two non-overlapping audio samples: 3 seconds for short clips, 6 seconds for medium clips, and 12 seconds for longer videos. Keep the samples separated so an intro-only sample cannot clear an entire video.
 4. Submit valid audio samples to the configured ACRCloud identify endpoint using its official credentials.
 5. Report `passed` only for a successful provider response that explicitly means no reference match. Report `match_found` for an identified reference, `inconclusive` for uncertain results, and `failed` for retryable infrastructure failures. A no-match is not legal clearance.
 
@@ -75,7 +75,7 @@ The repository includes a standalone Python worker under `workers/copyright-medi
 
 - Uses the signed bridge to claim only queued jobs.
 - Requests Cloudflare's audio-only download resource for the exact claimed Stream ID, polls the same audio-only endpoint until ready, and validates every HTTPS redirect target.
-- Downloads with a 1 GB hard cap, extracts two separate 12-second mono 16 kHz samples using FFmpeg, and submits them to the signed ACRCloud identify action.
+- Downloads with a 1 GB hard cap, extracts two separate mono 16 kHz samples using FFmpeg (3, 6, or 12 seconds each based on media duration), and submits them to the signed ACRCloud identify action.
 - Uses a temporary directory per job so source audio and samples are removed after each run.
 - Runs in a non-root, read-only Docker container with bounded CPU, memory, and temporary storage.
 - Infrastructure errors are recorded as failed worker diagnostics, not fabricated copyright matches. The database caps automatic attempts at five.
