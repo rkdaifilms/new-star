@@ -26,6 +26,19 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertIn('"action": "heartbeat", "job_id": job["job_id"], "attempt": job["attempt"]', source)
         self.assertIn('"action": "identify"', source)
 
+    def test_exhausted_stale_scan_jobs_are_finalized_not_retried_forever(self):
+        migration = (
+            Path(__file__).resolve().parents[2]
+            / "supabase" / "migrations"
+            / "20261130017000_finalize_exhausted_copyright_scan_jobs.sql"
+        ).read_text(encoding="utf-8").lower()
+        self.assertIn("j.attempts >= 5", migration)
+        self.assertIn("j.status in ('pending', 'scanning', 'inconclusive')", migration)
+        self.assertIn("set status = 'failed'", migration)
+        self.assertIn("'automatic scan retry limit exhausted'", migration)
+        self.assertIn("j.attempts < 5", migration)
+        self.assertIn("to service_role", migration)
+
     def test_claim_attempt_migration_fences_stale_workers(self):
         migration = (
             Path(__file__).resolve().parents[2]
