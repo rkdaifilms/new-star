@@ -2772,9 +2772,13 @@ private fun NativeVideoCard(
         )
     ) {
         Column {
+            // Leave a small top inset in immersive feed mode so the video is not
+            // pressed against the status area; keep the player and action panel
+            // within the same viewport on compact phones.
+            if (immersive) Spacer(Modifier.weight(0.12f))
             Box(
                 modifier = if (immersive) {
-                    Modifier.fillMaxWidth().weight(1f)
+                    Modifier.fillMaxWidth().weight(0.88f)
                 } else {
                     Modifier.fillMaxWidth().aspectRatio(videoAspectRatio)
                 }
@@ -2793,11 +2797,9 @@ private fun NativeVideoCard(
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = !immersive
-                            view.resizeMode = if (video.type.equals("long", true)) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            } else {
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            }
+                            // Always fit the complete encoded frame. ZOOM crops
+                            // portrait shorts and was hiding the top/bottom content.
+                            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
                     )
                 } else {
