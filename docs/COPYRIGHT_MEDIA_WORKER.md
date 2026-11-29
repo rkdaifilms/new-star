@@ -31,6 +31,22 @@ A trusted server worker still needs to perform these steps:
 4. Submit valid audio samples to the configured ACRCloud identify endpoint using its official credentials.
 5. Report `passed` only for a successful provider response that explicitly means no reference match. Report `match_found` for an identified reference, `inconclusive` for uncertain results, and `failed` for retryable infrastructure failures. A no-match is not legal clearance.
 
+## Identify audio with ACRCloud
+
+The signed `identify` action accepts exactly two base64-encoded audio samples from a trusted media extraction worker:
+
+```json
+{
+  "action": "identify",
+  "job_id": "<claimed job UUID>",
+  "video_id": "<video UUID>",
+  "stream_video_id": "<Cloudflare Stream ID>",
+  "samples": ["<base64 sample one>", "<base64 sample two>"]
+}
+```
+
+Each decoded sample must be between 16 KB and 1 MB. The request body is capped at 3 MB. The function signs each official ACRCloud `POST /v1/identify` request using the server-side access key and HMAC-SHA1 signature scheme. It never returns provider secrets. ACRCloud's explicit no-result response must be returned for both samples before the job can become `passed`. A recognized track becomes `match_found`; provider errors or uncertain responses become `inconclusive` and remain private.
+
 ## Complete a job
 
 Send a signed request such as:
