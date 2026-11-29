@@ -3353,7 +3353,7 @@ internal object NativeVideoUploader {
                 setRequestProperty("Upload-Metadata", metadata)
                 setRequestProperty("Cache-Control", "no-store")
             }
-            try {
+            return try {
                 val code = create.responseCode
                 if (code !in 200..299) {
                     val detail = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
