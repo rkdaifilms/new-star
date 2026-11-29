@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
   let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "battle-like", "battle-finish", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
   if (!supportedActions.includes(String(action))) return json({ error: "This LIVE interaction is not enabled on the server yet." }, 501, headers);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -572,6 +572,40 @@ Deno.serve(async (req: Request) => {
       p_user_id: creatorId, p_battle_id: battleId
     });
     if (error || !data) return json({ error: error?.message || "Could not load battle status." }, 403, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-like") {
+    const battleId = String(body.battle_id || "");
+    const targetUserId = String(body.target_user_id || "");
+    const requestId = String(body.request_id || "");
+    if (!battleId || !targetUserId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Battle like details are invalid." }, 400, headers);
+    }
+    const { data, error } = await admin.rpc("live_battle_like", {
+      p_user_id: creatorId, p_battle_id: battleId,
+      p_target_user_id: targetUserId, p_request_id: requestId
+    });
+    if (error || !data) {
+      const message = error?.message || "Could not add battle like.";
+      const safe = [
+        "Battle is not active.", "This creator is not an active battle participant.",
+        "You cannot add battle points to yourself.",
+        "Please wait before liking this creator again."
+      ].find(value => message.includes(value));
+      return json({ error: safe || "Battle like could not be recorded." }, 409, headers);
+    }
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-finish") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_finish", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not finish battle." }, 403, headers);
     return json({ ok: true, ...data }, 200, headers);
   }
 
