@@ -747,6 +747,7 @@ private fun NativeApp(
                     onOpenMonetization = { page = "Monetization" },
                     onOpenCampaigns = { page = "Campaigns" },
                     onOpenPrivacyPolicy = { page = "Privacy" },
+                    onOpenCreatorAi = { aiInitialPrompt = ""; page = "Creator AI" },
                     onLogout = {
                         val current = session
                         if (current != null) scope.launch {
