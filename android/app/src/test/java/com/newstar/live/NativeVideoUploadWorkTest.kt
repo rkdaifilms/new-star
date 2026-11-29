@@ -64,7 +64,8 @@ class NativeVideoUploadWorkTest {
 
         NativeVideoUploadWork.enqueue(
             context, uri, userId, "First", "Description", "General",
-            "public", "all", "video", "", null, "public"
+            "public", "all", "video", "", null, "public",
+            copyrightScanId = "scan-session-123"
         )
         NativeVideoUploadWork.enqueue(
             context, uri, userId, "Second", "Description", "General",
@@ -80,6 +81,7 @@ class NativeVideoUploadWorkTest {
         assertNotNull(info)
         assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
         assertTrue(info.tags.contains(NativeVideoUploadWork.uniqueName(userId)))
+        assertEquals("scan-session-123", info.inputData.getString(NativeVideoUploadWork.KEY_COPYRIGHT_SCAN_ID))
     }
 
     @Test
