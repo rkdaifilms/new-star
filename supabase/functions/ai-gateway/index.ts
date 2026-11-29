@@ -411,9 +411,9 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Too many requests. Please wait one minute and try again." }, 429, headers);
   }
 
+  // OpenRouter is intentionally excluded from live chat rotation; Gemini and OpenAI are the verified providers.
   const providers = [
     { name: "gemini", key: firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"), run: callGemini },
-    { name: "openrouter", key: firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"), run: callOpenRouter },
     { name: "openai", key: firstSecret("OPENAI_API_KEY", "OPENAI_KEY"), run: callOpenAI }
   ].filter((p): p is { name: string; key: string; run: (key: string, messages: ChatMessage[], systemPrompt: string) => Promise<string> } => Boolean(p.key));
 
