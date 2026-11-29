@@ -43,10 +43,7 @@ internal class GamingScreenAudioCapture(
         if (released) return captureTimeNs
         // Mute microphone samples even if playback capture is unsupported or fails.
         // This prevents muted microphone audio leaking through an active game-audio track.
-        if (!microphoneEnabled()) {
-            val safeBytes = bytesRead.coerceIn(0, buffer.capacity())
-            for (index in 0 until safeBytes) buffer.put(index, 0)
-        }
+        if (!microphoneEnabled()) GamingAudioPcmMixer.muteMicrophone(buffer, bytesRead)
         if (audioFormat != AudioFormat.ENCODING_PCM_16BIT || channelCount !in 1..2 ||
             sampleRate <= 0 || bytesRead < 2 || bytesRead > buffer.capacity()
         ) {
@@ -74,21 +71,13 @@ internal class GamingScreenAudioCapture(
                 return captureTimeNs
             }
 
-            val playbackSamples = capturedBytes / 2
-            val totalSamples = bytesRead / 2
-            val output = buffer.duplicate().order(ByteOrder.nativeOrder())
-            val playback = sourceBuffer.duplicate().order(ByteOrder.nativeOrder())
-            val micEnabled = microphoneEnabled()
-
-            for (sampleIndex in 0 until totalSamples) {
-                val offset = sampleIndex * 2
-                val micSample = if (micEnabled) output.getShort(offset).toInt() else 0
-                val gameSample = if (sampleIndex < playbackSamples) playback.getShort(offset).toInt() else 0
-                output.putShort(
-                    offset,
-                    (micSample + gameSample).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                )
-            }
+            GamingAudioPcmMixer.mix(
+                microphoneAndOutput = buffer,
+                playback = sourceBuffer,
+                bytesRead = bytesRead,
+                playbackBytesRead = capturedBytes,
+                microphoneEnabled = microphoneEnabled()
+            )
         }
         return captureTimeNs
     }
