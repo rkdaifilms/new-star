@@ -86,7 +86,7 @@ class CopyrightWorker:
     def cloudflare(self, method: str, stream_id: str, audio_only: bool = False) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", stream_id):
             raise WorkerError("Invalid Cloudflare Stream media identifier")
-        suffix = "/downloads/audio" if audio_only else "/downloads/audio"
+        suffix = "/downloads/audio" if audio_only else "/downloads"
         url = f"{API_ROOT}/accounts/{self.account_id}/stream/{stream_id}{suffix}"
         response = self.session.request(method, url,
             headers={"Authorization": f"Bearer {self.stream_token}"},
