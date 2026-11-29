@@ -16,6 +16,7 @@ on:
       - "supabase/migrations/**"
       - "tests/copyright-scan-guard_test.ts"
       - "tests/copyright-media-worker_test.ts"
+      - "workers/copyright-media-worker/**"
       - ".github/workflows/supabase-function-check.yml"
   workflow_dispatch:
 
