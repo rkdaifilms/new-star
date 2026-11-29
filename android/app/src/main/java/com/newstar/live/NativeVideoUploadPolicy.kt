@@ -16,6 +16,11 @@ object NativeVideoUploadPolicy {
     const val MAX_VIDEO_DURATION_SECONDS = 10 * 60
     const val MAX_SHORT_DURATION_SECONDS = 60
 
+    fun durationSecondsCeiling(durationMillis: Long): Long {
+        require(durationMillis >= 0L) { "Video duration cannot be negative." }
+        return durationMillis / 1000L + if (durationMillis % 1000L == 0L) 0L else 1L
+    }
+
     fun videoType(durationSeconds: Long): String {
         require(durationSeconds in 1..MAX_VIDEO_DURATION_SECONDS.toLong()) {
             "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
