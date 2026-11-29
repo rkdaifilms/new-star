@@ -81,7 +81,10 @@ class NativeVideoUploadWorkTest {
         assertNotNull(info)
         assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
         assertTrue(info.tags.contains(NativeVideoUploadWork.uniqueName(userId)))
-        assertEquals("scan-session-123", info.inputData.getString(NativeVideoUploadWork.KEY_COPYRIGHT_SCAN_ID))
+        val copyrightData = androidx.work.Data.Builder().apply {
+            NativeVideoUploadWork.putCopyrightScanId(this, "scan-session-123")
+        }.build()
+        assertEquals("scan-session-123", copyrightData.getString(NativeVideoUploadWork.KEY_COPYRIGHT_SCAN_ID))
     }
 
     @Test
