@@ -4,11 +4,13 @@ create table if not exists public.music_favorites (
   provider_track_id text not null check (length(provider_track_id) between 1 and 200),
   title text not null check (length(title) between 1 and 240),
   creator text not null default '' check (length(creator) <= 180),
+  preview_url text,
   source_url text,
   license_url text,
   license_id text not null default '' check (length(license_id) <= 40),
   created_at timestamptz not null default now(),
   primary key (user_id, provider, provider_track_id),
+  constraint music_favorites_preview_https check (preview_url is null or preview_url ~ '^https://'),
   constraint music_favorites_source_https check (source_url is null or source_url ~ '^https://'),
   constraint music_favorites_license_https check (license_url is null or license_url ~ '^https://')
 );
