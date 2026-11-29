@@ -3424,8 +3424,7 @@ internal object NativeVideoUploader {
             try {
                 readTusOffset(client, resolvedUploadUrl, size)
             } catch (resumeError: Exception) {
-                val expiredSession = resumeError.message?.contains("resume check failed (404)") == true ||
-                    resumeError.message?.contains("resume check failed (410)") == true
+                val expiredSession = NativeVideoUploadPolicy.isExpiredTusSession(resumeError)
                 if (!expiredSession) throw resumeError
 
                 withContext(Dispatchers.Main) {
