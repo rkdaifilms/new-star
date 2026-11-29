@@ -19,7 +19,7 @@ Sign and send:
 {"action":"claim","limit":5}
 ```
 
-The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five. Jobs that reach the retry limit are finalized as `failed` on the next claim cycle instead of remaining stuck in `scanning`; their videos remain private. Every claimed job includes an incrementing `attempt` value. The worker must send that value with heartbeat, identify, and complete actions. SQL checks the attempt against the current claim, so an expired worker cannot refresh or complete a job after another worker has reclaimed it. The heartbeat RPC refreshes `updated_at` only while the same attempt is still `scanning`; the SQL functions are restricted to `service_role`.
+The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `attempt`. Claiming is atomic using `FOR UPDATE SKIP LOCKED`; stale jobs can be reclaimed after 20 minutes. Attempts are capped at five. Jobs that reach the retry limit are finalized as `failed` on the next claim cycle; an active fifth attempt is allowed to finish, while a fifth attempt stuck in `scanning` is finalized only after its 20-minute lease expires. Their videos remain private. Every claimed job includes an incrementing `attempt` value. The worker must send that value with heartbeat, identify, and complete actions. SQL checks the attempt against the current claim, so an expired worker cannot refresh or complete a job after another worker has reclaimed it. The heartbeat RPC refreshes `updated_at` only while the same attempt is still `scanning`; the SQL functions are restricted to `service_role`.
 
 ## Required worker processing
 
