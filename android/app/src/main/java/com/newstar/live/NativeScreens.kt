@@ -2446,6 +2446,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var musicCategory by remember { mutableStateOf("song") }
     var rightsConfirmed by remember { mutableStateOf(false) }
     var copyrightReviewed by remember { mutableStateOf(false) }
+    var copyrightScanning by remember { mutableStateOf(false) }
     var copyrightReviewStatus by remember { mutableStateOf("Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।") }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
@@ -3504,28 +3505,60 @@ fun NativeUploadScreen(session: NativeSession) {
                     )
                     Button(
                         onClick = {
-                            try {
-                                require(rightsConfirmed) {
-                                    "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।"
-                                }
-                                val videoUri = selected ?: error("पहले वीडियो चुनें।")
-                                context.contentResolver.openFileDescriptor(videoUri, "r")?.use { }
-                                    ?: error("चुनी हुई वीडियो file उपलब्ध नहीं है।")
-                                musicUri?.let { audioUri ->
-                                    context.contentResolver.openFileDescriptor(audioUri, "r")?.use { }
-                                        ?: error("चुनी हुई music file उपलब्ध नहीं है।")
-                                }
-                                copyrightReviewed = true
-                                copyrightReviewStatus =
-                                    "File access और आपकी rights declaration जाँची गई। Automated copyright/Content ID fingerprint scan New Star में अभी उपलब्ध नहीं है; इसे copyright clearance न समझें।"
-                            } catch (error: Exception) {
+                            if (!copyrightScanning) scope.launch {
+                                copyrightScanning = true
                                 copyrightReviewed = false
-                                copyrightReviewStatus = error.message ?: "Copyright review पूरी नहीं हुई।"
+                                try {
+                                    require(rightsConfirmed) {
+                                        "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।"
+                                    }
+                                    val videoUri = selected ?: error("पहले वीडियो चुनें।")
+                                    context.contentResolver.openFileDescriptor(videoUri, "r")?.use { }
+                                        ?: error("चुनी हुई वीडियो file उपलब्ध नहीं है।")
+                                    musicUri?.let { audioUri ->
+                                        context.contentResolver.openFileDescriptor(audioUri, "r")?.use { }
+                                            ?: error("चुनी हुई music file उपलब्ध नहीं है।")
+                                    }
+                                    val outcome = if (selectedLicensedMusic != null) {
+                                        NativeCopyrightScan.Outcome(
+                                            scanStatus = "approved_catalog_track",
+                                            publishAllowed = true,
+                                            holdUpload = false,
+                                            note = "Approved New Star catalog track चुना गया है। Publish के समय Database उसकी मौजूदा license और synchronization permissions दोबारा जाँचेगा।"
+                                        )
+                                    } else {
+                                        val activeSession = NativeSupabase.validSession(context)
+                                            ?.takeIf { it.userId == session.userId }
+                                            ?: error("Copyright scan के लिए Login session सत्यापित नहीं हो सका।")
+                                        NativeCopyrightScan.scan(context, videoUri, activeSession, rightsConfirmed)
+                                    }
+                                    copyrightReviewStatus = buildString {
+                                        append(outcome.note)
+                                        outcome.matches.takeIf { it.isNotEmpty() }?.let {
+                                            append("\\nReference matches: ")
+                                            append(it.joinToString("; "))
+                                        }
+                                    }
+                                    copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload
+                                    if (!copyrightReviewed) {
+                                        status = if (outcome.scanStatus == "match_found") {
+                                            "Audio reference match मिला। Publish रोक दिया गया है; Rights Review और audio replacement जरूरी है।"
+                                        } else {
+                                            "Copyright scan clear नहीं हुआ। Upload रोक दिया गया है; बाद में दोबारा जाँचें।"
+                                        }
+                                    }
+                                } catch (error: Exception) {
+                                    copyrightReviewed = false
+                                    copyrightReviewStatus = error.message ?: "Copyright scan पूरी नहीं हुई।"
+                                    status = "Copyright scan असफल हुई। सुरक्षित रहने के लिए Publish रोक दिया गया है।"
+                                } finally {
+                                    copyrightScanning = false
+                                }
                             }
                         },
-                        enabled = !uploading,
+                        enabled = !uploading && !copyrightScanning,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Run Copyright Check") }
+                    ) { Text(if (copyrightScanning) "Scanning audio…" else "Run Copyright Fingerprint Scan") }
                     Text(
                         copyrightReviewStatus,
                         color = if (copyrightReviewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
