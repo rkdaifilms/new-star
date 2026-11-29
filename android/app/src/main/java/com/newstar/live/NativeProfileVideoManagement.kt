@@ -9,6 +9,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 internal object NativeProfileVideoPolicy {
     fun normalizeTags(raw: String): List<String> {
@@ -32,8 +35,7 @@ internal object NativeProfileVideoPolicy {
             videoUrl.startsWith("storage://videos/") ->
                 videoUrl.removePrefix("storage://videos/")
             else -> {
-                val uri = runCatching { Uri.parse(videoUrl) }.getOrNull() ?: return null
-                val path = uri.path.orEmpty()
+                val path = runCatching { URI(videoUrl).rawPath }.getOrNull() ?: return null
                 val markers = listOf(
                     "/storage/v1/object/public/videos/",
                     "/storage/v1/object/sign/videos/",
@@ -43,7 +45,9 @@ internal object NativeProfileVideoPolicy {
                 path.substringAfter(marker)
             }
         }
-        val decoded = runCatching { Uri.decode(rawPath) }.getOrDefault(rawPath)
+        val decoded = runCatching {
+            URLDecoder.decode(rawPath.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+        }.getOrDefault(rawPath)
         val segments = decoded.split("/")
         if (segments.size < 2 || segments.first() != userId ||
             segments.any { it.isBlank() || it == "." || it == ".." }) return null
