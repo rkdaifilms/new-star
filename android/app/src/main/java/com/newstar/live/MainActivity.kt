@@ -3274,6 +3274,7 @@ internal fun NativeVideoCard(
                                         session
                                     )
                                     commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                commentCount = maxOf(commentCount, commentRows.size)
                                 } catch (e: Exception) { commentError = e.message ?: "Comments लोड नहीं हुए।" }
                                 finally { commentLoading = false }
                             }
