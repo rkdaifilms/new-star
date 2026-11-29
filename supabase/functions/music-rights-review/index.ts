@@ -256,6 +256,17 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true, decision: "rejected", playable_in_video: false }, 200, headers);
     }
 
+    const { data: claimTrack, error: claimTrackError } = await admin.from("licensed_music_tracks")
+      .select("copyright_quarantined").eq("id", review.track_id).maybeSingle();
+    if (claimTrackError || !claimTrack) return reply({ ok: false, error: "Could not verify copyright status for this track." }, 503, headers);
+    const { count: claimCount, error: claimError } = await admin.schema("private")
+      .from("music_copyright_claims").select("id", { count: "exact", head: true })
+      .eq("track_id", review.track_id);
+    if (claimError) return reply({ ok: false, error: "Could not verify previous copyright claims." }, 503, headers);
+    if (claimTrack.copyright_quarantined === true || (claimCount || 0) > 0) {
+      return reply({ ok: false, error: "This track has a copyright claim history and cannot be reactivated. Submit a separately licensed replacement track." }, 409, headers);
+    }
+
     const catalogAllowed = body.catalog_distribution_allowed === true;
     const syncAllowed = body.video_synchronization_allowed === true;
     const commercialAllowed = body.commercial_use_allowed === true;
