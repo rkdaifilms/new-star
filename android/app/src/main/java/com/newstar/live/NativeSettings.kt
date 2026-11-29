@@ -302,18 +302,18 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         SettingToggle("Reduce motion", reduceMotion) { reduceMotion = it; localSave() }
         SettingToggle("High contrast", highContrast) { highContrast = it; localSave() }
         HorizontalDivider()
-        Text("06 · Developer Tools", style = MaterialTheme.typography.titleLarge)
+        Text("06 · Content Safety & Reports", style = MaterialTheme.typography.titleLarge)
         OutlinedButton(
             onClick = onOpenDeveloperReports,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Open Content Safety Review") }
-        Text("06 · Creator, Affiliate & Monetization", style = MaterialTheme.typography.titleLarge)
+        Text("07 · Creator, Affiliate & Monetization", style = MaterialTheme.typography.titleLarge)
         Text("Creator eligibility, referral/affiliate invite link, sponsorship access, campaign drafts और earnings overview server से verify होते हैं। कोई commission या payout इस स्क्रीन से सक्रिय नहीं होता।")
         OutlinedButton(onClick = onOpenMonetization, modifier = Modifier.fillMaxWidth()) { Text("Open Monetization & Affiliate Hub") }
         OutlinedButton(onClick = onOpenCampaigns, modifier = Modifier.fillMaxWidth()) { Text("Open Sponsorships & Campaigns") }
-        Text("07 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
+        Text("08 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
         Text("Website AdSense approval और Android AdMob integration अलग प्रक्रियाएँ हैं; अभी native Settings से कोई approval या earning verified नहीं है.")
-        Text("08 · Help & About", style = MaterialTheme.typography.titleLarge)
+        Text("09 · Help & About", style = MaterialTheme.typography.titleLarge)
         Text("New Star Creator Hub · Native Android")
         OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) {
             Text("Open New Star Help Center AI")
