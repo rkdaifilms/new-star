@@ -72,7 +72,7 @@ internal object NativeCopyrightScan {
             }
             if (sourceTrack < 0 || sourceFormat == null) return null
             extractor.selectTrack(sourceTrack)
-            extractor.seekTo(5_000_000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            extractor.seekTo(0L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             val startUs = extractor.sampleTime.takeIf { it >= 0L } ?: return null
             muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val targetTrack = muxer.addTrack(sourceFormat)
