@@ -97,3 +97,23 @@ Deno.test("copyright scanner validates catalog music rights and fails closed for
     if (!source.includes(required)) throw new Error("Catalog rights or no-audio fail-closed guard missing: " + required);
   }
 });
+
+Deno.test("native video selection resets old copyright approval and carries the fresh scan into background upload", async () => {
+  const native = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url));
+  const selectIndex = native.indexOf("fun acceptSelectedVideo");
+  if (selectIndex < 0) throw new Error("Native video selection handler missing");
+  const selectBody = native.slice(selectIndex, selectIndex + 6000);
+  for (const required of [
+    "rightsConfirmed = false",
+    "copyrightReviewed = false",
+    "copyrightScanSessionId = null",
+    "NativeCopyrightScan.scan(",
+    "copyrightScanId = copyrightScanSessionId"
+  ]) {
+    if (!selectBody.includes(required)) throw new Error("Native copyright scan lifecycle guard missing: " + required);
+  }
+  const scanner = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  if (!scanner.includes("Date.now() + 24 * 60 * 60 * 1000")) {
+    throw new Error("Copyright scan session must remain valid for resumable large uploads");
+  }
+});
