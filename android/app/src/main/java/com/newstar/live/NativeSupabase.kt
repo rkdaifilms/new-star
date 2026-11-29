@@ -436,6 +436,35 @@ object NativeSupabase {
         JSONObject(response)
     }
 
+    /**
+     * Resolves private/public playback URLs in batches that respect the video-url
+     * Edge Function's hard maximum of 50 IDs per request.
+     *
+     * Missing URLs are omitted: the video may still be processing or may not be
+     * visible to this viewer. Callers should render an unavailable state rather
+     * than constructing a URL themselves.
+     */
+    suspend fun resolveVideoUrls(videoIds: List<String>, session: NativeSession): Map<String, String> =
+        withContext(Dispatchers.IO) {
+            val uniqueIds = videoIds.filter { it.isNotBlank() }.distinct()
+            val resolved = LinkedHashMap<String, String>()
+            uniqueIds.chunked(50).forEach { batch ->
+                val response = invokeFunction(
+                    "video-url",
+                    JSONObject().put("video_ids", JSONArray().apply { batch.forEach(::put) }),
+                    session
+                )
+                require(response.optBoolean("ok")) {
+                    response.optString("error").ifBlank { "Secure video playback resolve नहीं हुआ।" }
+                }
+                val urls = response.optJSONObject("urls") ?: JSONObject()
+                batch.forEach { id ->
+                    urls.optString(id).takeIf { it.startsWith("https://") }?.let { resolved[id] = it }
+                }
+            }
+            resolved
+        }
+
     suspend fun get(path: String, session: NativeSession? = null): JSONArray =
         withContext(Dispatchers.IO) { JSONArray(request("GET", path, token = session?.accessToken)) }
 
