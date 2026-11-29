@@ -53,10 +53,12 @@ Deno.test("copyright scan sessions are private, one-time, and required for unlic
     "before insert on public.videos",
     "if new.licensed_music_track_id is not null then",
     "auth.uid()::text is distinct from new.user_id",
-    "v_scan.scan_status <> 'no_match'",
+    "(new.licensed_music_track_id is null and v_scan.scan_status <> 'no_match')",
     "v_scan.expires_at <= now()",
     "v_scan.consumed_at is not null",
-    "set consumed_at = now(), video_id = new.id"
+    "set consumed_at = now(), video_id = new.id",
+    "ON CONFLICT DO NOTHING insert must not consume the one-time scan again",
+    "Cloudflare video ID is already owned by another account"
   ]) {
     if (!migration.includes(required)) throw new Error("Audited copyright scan database guard missing: " + required);
   }
