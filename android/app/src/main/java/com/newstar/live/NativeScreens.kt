@@ -3872,6 +3872,20 @@ internal object NativeVideoUploader {
         licensedMusicTrackId: String?,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
+        suspend fun licensedTrackAvailable(activeSession: NativeSession, trackId: String?): Boolean {
+            if (trackId.isNullOrBlank()) return true
+            if (!Regex("^[0-9a-fA-F-]{36}$").matches(trackId)) return false
+            val rows = NativeSupabase.get(
+                "/rest/v1/licensed_music_tracks?select=id&id=eq.${Uri.encode(trackId)}" +
+                    "&is_active=eq.true&license_status=eq.approved&copyright_quarantined=eq.false" +
+                    "&catalog_distribution_allowed=eq.true&video_synchronization_allowed=eq.true&limit=1",
+                activeSession
+            )
+            return rows.length() == 1
+        }
+        require(licensedTrackAvailable(session, licensedMusicTrackId)) {
+            "यह licensed music अब उपलब्ध नहीं है या copyright review में quarantine है। दूसरा गाना चुनें।"
+        }
         val queriedSize = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
@@ -4146,6 +4160,9 @@ internal object NativeVideoUploader {
         val finalSession = NativeSupabase.validSession(context)
             ?.takeIf { it.userId == session.userId }
             ?: throw IllegalStateException("Upload पूरा हुआ, लेकिन Login session उपलब्ध नहीं है। दोबारा Login करके Resume Upload करें।")
+        val musicStillAvailable = licensedTrackAvailable(finalSession, licensedMusicTrackId)
+        val effectiveVisibility = if (musicStillAvailable) visibility else "private"
+        val effectiveMusicCopyrightStatus = if (musicStillAvailable) "clear" else "needs_replacement"
         val username = runCatching {
             val profileRows = NativeSupabase.get(
                 "/rest/v1/profiles?select=username&user_id=eq.${Uri.encode(session.userId)}&limit=1", finalSession
@@ -4165,7 +4182,7 @@ internal object NativeVideoUploader {
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
             put("video_type", NativeVideoUploadPolicy.videoType(duration))
-            put("visibility", visibility); put("audience_type", audienceType)
+            put("visibility", effectiveVisibility); put("audience_type", audienceType)
             put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
             put("aspect_ratio_setting", "original")
             put("quality_preference", "original"); put("source_quality", "${width}x$height")
@@ -4176,7 +4193,7 @@ internal object NativeVideoUploader {
             put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
             put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
-            put("music_copyright_status", "clear")
+            put("music_copyright_status", effectiveMusicCopyrightStatus)
         }
         val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
             // A process can die after Postgres commits but before video_id is
@@ -4209,7 +4226,11 @@ internal object NativeVideoUploader {
             existingId
         }
         withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Cloudflare processing status जाँचा जा रहा है…") }
-        var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
+        var finalStatus = if (musicStillAvailable) {
+            "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
+        } else {
+            "चुना हुआ licensed music upload के दौरान copyright review में quarantine हुआ। वीडियो सुरक्षा के लिए private रखा गया है; नया audio चुनें।"
+        }
         for (attempt in 0 until 6) {
             try {
                 NativeSupabase.invokeFunction(
@@ -4225,7 +4246,11 @@ internal object NativeVideoUploader {
                 val processing = rowStatus?.optString("processing_status").orEmpty()
                 val provider = rowStatus?.optString("provider_status").orEmpty()
                 if (processing == "published" && provider == "ready") {
-                    finalStatus = "वीडियो सफलतापूर्वक तैयार और प्रकाशित हो गया है।"
+                    finalStatus = if (musicStillAvailable) {
+                        "वीडियो सफलतापूर्वक तैयार और प्रकाशित हो गया है।"
+                    } else {
+                        "वीडियो तैयार है, लेकिन music quarantine होने के कारण private रखा गया है। नया audio चुनकर दोबारा जाँचें।"
+                    }
                     break
                 }
                 if (processing == "failed" || provider == "error") {
