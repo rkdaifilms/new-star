@@ -533,3 +533,38 @@ Deno.test("copyright fingerprint matches and provider errors both hold publicati
     if (!source.includes(required)) throw new Error("Copyright scan publish hold missing: " + required);
   }
 });
+
+
+Deno.test("copyright scan sessions are private, one-time, and required for unlicensed Cloudflare video inserts", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261129143000_enforce_audited_copyright_scan_before_video_insert.sql", import.meta.url));
+  for (const required of [
+    "create table if not exists public.music_copyright_scan_sessions",
+    "alter table public.music_copyright_scan_sessions enable row level security",
+    "revoke all on public.music_copyright_scan_sessions from public, anon, authenticated",
+    "grant all on public.music_copyright_scan_sessions to service_role",
+    "add column if not exists copyright_scan_id uuid",
+    "before insert on public.videos",
+    "auth.uid()::text is distinct from new.user_id",
+    "v_scan.scan_status not in ('no_match','no_audio_track')",
+    "v_scan.expires_at <= now()",
+    "v_scan.consumed_at is not null",
+    "set consumed_at = now(), video_id = new.id"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Audited copyright scan database guard missing: " + required);
+  }
+});
+
+Deno.test("copyright scanner records auditable sessions and never authorizes unavailable or matched audio", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'admin.from("music_copyright_scan_sessions").insert',
+    'recordScan("unavailable", false, true, false)',
+    'recordScan("match_found"',
+    'recordScan("no_match", true, false, false)',
+    'recordScan("inconclusive", false, true, false)',
+    'payload.rights_attested !== true',
+    "scan_session_id: scanSessionId"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan audit behavior missing: " + required);
+  }
+});
