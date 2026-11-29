@@ -297,6 +297,43 @@ object NativeSupabase {
             JSONObject(request("PUT", "/auth/v1/user", data, session.accessToken))
         }
 
+    /**
+     * Ensures every authenticated creator has a row in public.profiles.
+     * Older auth flows created wallets but did not create creator profiles.
+     * This operation is idempotent and only inserts when the own profile is absent.
+     */
+    suspend fun ensureCreatorProfile(session: NativeSession) = withContext(Dispatchers.IO) {
+        val existing = get(
+            "/rest/v1/profiles?select=user_id&user_id=eq.${Uri.encode(session.userId)}&limit=1",
+            session
+        )
+        if (existing.length() > 0) return@withContext
+
+        val user = currentUser(session)
+        val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+        val emailName = session.email.substringBefore("@")
+        val rawUsername = metadata.optString("username").ifBlank { emailName }
+        val safeUsername = rawUsername
+            .filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '.' }
+            .take(30)
+        val username = safeUsername.takeIf { it.length >= 3 }
+            ?: "creator_${session.userId.replace("-", "").take(8)}"
+        val fullName = metadata.optString("full_name").ifBlank { emailName }
+        val avatar = metadata.optString("avatar_url").takeIf { it.startsWith("https://") }
+        val bio = metadata.optString("bio").take(500)
+
+        upsert(
+            "/rest/v1/profiles?on_conflict=user_id",
+            JSONObject()
+                .put("user_id", session.userId)
+                .put("username", username)
+                .put("full_name", fullName.take(120))
+                .put("avatar_url", avatar ?: JSONObject.NULL)
+                .put("bio", bio),
+            session
+        )
+    }
+
     suspend fun signUp(email: String, password: String, referrerId: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
             val payload = JSONObject().put("email", email).put("password", password)
