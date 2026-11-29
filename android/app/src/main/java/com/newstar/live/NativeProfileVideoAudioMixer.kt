@@ -90,9 +90,19 @@ internal class NativeProfileAudioMixerRepository(private val application: Applic
             val storageRef = NativeSupabase.uploadVideoFile(path, rendered, session)
             val encodedId = Uri.encode(videoId)
             val encodedUser = Uri.encode(session.userId)
+            // The private videos bucket is capped at 1 GiB. Reject larger
+            // exports before starting the upload so the original stays untouched.
+            require(rendered.length() <= 1_073_741_824L) {
+                "Audio mix export 1 GiB से बड़ा है। Original video सुरक्षित है; छोटी export quality चुनकर फिर कोशिश करें।"
+            }
             val response = NativeSupabase.patch(
-                "/rest/v1/videos?id=eq.$encodedId&user_id=eq.$encodedUser&select=id,video_url",
-                JSONObject().put("video_url", storageRef),
+                "/rest/v1/videos?id=eq.$encodedId&user_id=eq.$encodedUser&select=id,video_url,video_provider,provider_video_id,provider_status,processing_status",
+                JSONObject()
+                    .put("video_url", storageRef)
+                    .put("video_provider", "supabase_storage")
+                    .put("provider_video_id", JSONObject.NULL)
+                    .put("provider_status", "ready")
+                    .put("processing_status", "published"),
                 session
             )
             val rows = JSONArray(response)
@@ -103,7 +113,19 @@ internal class NativeProfileAudioMixerRepository(private val application: Applic
             if (oldPath != null && oldPath != path) {
                 try { NativeSupabase.removeVideoObject(oldPath, session) } catch (_: Exception) { }
             }
-            JSONObject(video.toString()).put("video_url", storageRef)
+            val updated = JSONObject(video.toString())
+                .put("video_url", storageRef)
+                .put("video_provider", "supabase_storage")
+                .put("provider_video_id", JSONObject.NULL)
+                .put("provider_status", "ready")
+                .put("processing_status", "published")
+            if (videoUrl.startsWith("cloudflare://")) {
+                updated.put(
+                    "media_cleanup_warning",
+                    "नया audio वाला वीडियो सक्रिय है। पुरानी Cloudflare backup copy अभी retained है।"
+                )
+            }
+            updated
         } catch (error: Exception) {
             if (uploadedPath != null) {
                 try { NativeSupabase.removeVideoObject(uploadedPath!!, session) } catch (_: Exception) { }
@@ -222,7 +244,7 @@ internal fun NativeProfileVideoAudioMixerDialog(
         title = { Text("Voice / Music Mix") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Gallery से audio चुनें या अपनी voice रिकॉर्ड करें। नया MP4 पहले upload होगा और database update सफल होने के बाद ही पुराना video हटेगा।")
+                Text("Gallery से audio चुनें या अपनी voice रिकॉर्ड करें। नया MP4 private Storage में upload होगा; database update सफल होने के बाद playback नई audio copy पर switch होगा। Storage की सीमा 1 GiB है। Cloudflare की पुरानी backup copy अभी retained रहती है।")
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !state.busy && !recording,

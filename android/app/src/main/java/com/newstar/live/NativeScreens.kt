@@ -1222,7 +1222,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     if (existing.optString("id") == changedId) changed else existing
                 }
                 audioMixVideo = null
-                videoManagerNotice = "Audio mix सेव हो गया।"
+                videoManagerNotice = changed.optString("media_cleanup_warning")
+                    .takeIf { it.isNotBlank() }
+                    ?: "Audio mix सेव हो गया।"
                 refresh++
             }
         )
