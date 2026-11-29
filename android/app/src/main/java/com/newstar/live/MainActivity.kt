@@ -391,6 +391,8 @@ private fun NativeApp(
     val context = LocalContext.current
     var session by remember { mutableStateOf<NativeSession?>(null) }
     var checkingSession by remember { mutableStateOf(true) }
+    // Prevent a slow saved-session restore from overwriting a newer OAuth login.
+    var oauthSessionApplied by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("Home") }
     var selectedCreatorId by remember { mutableStateOf<String?>(null) }
     var selectedSharedVideoId by remember { mutableStateOf<String?>(null) }
@@ -568,18 +570,20 @@ private fun NativeApp(
 
     LaunchedEffect(Unit) {
         try {
-            session = NativeSupabase.validSession(context)
+            val restored = NativeSupabase.validSession(context)
+            if (!oauthSessionApplied) session = restored
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             android.util.Log.e("NewStarStartup", "Saved session restore failed; continuing signed out", error)
-            session = null
+            if (!oauthSessionApplied) session = null
         } finally {
             checkingSession = false
         }
     }
     LaunchedEffect(googleSession) {
         if (googleSession != null) {
+            oauthSessionApplied = true
             session = googleSession
             if (page != "Shared Video") page = "Home"
         }
