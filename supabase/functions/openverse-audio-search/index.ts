@@ -65,7 +65,7 @@ Deno.serve(async (req: Request) => {
     q: query,
     page: String(page),
     page_size: "20",
-    license: "cc0,by,by-sa,pdm",
+    license: "cc0,by,pdm",
     license_type: "commercial",
     category: "music,sound_effect",
     filter_dead: "true",
