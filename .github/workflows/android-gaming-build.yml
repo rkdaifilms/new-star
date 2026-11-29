@@ -1,12 +1,10 @@
 name: New Star Android debug APK build
 
 on:
+  # Run this legacy gaming verification workflow manually when needed.
+  # The creator APK workflow is the single automatic Android build to avoid
+  # two expensive Gradle jobs racing on every Android source change.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/android-gaming-build.yml"
 
 permissions:
   contents: read
