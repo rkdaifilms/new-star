@@ -296,37 +296,70 @@ Deno.serve(async (req: Request) => {
 
   if (body?.action === "transcribe") {
     const audio = body.audio;
-    const mimeType = typeof body.mimeType === "string" ? body.mimeType : "audio/webm";
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType.split(";")[0] : "audio/webm";
     if (typeof audio !== "string" || audio.length < 100 || audio.length > 11000000 ||
         !/^audio\/(webm|ogg|mp4|mpeg|wav|mp3|m4a)/i.test(mimeType)) {
       return json({ ok: false, error: "Voice recording is missing, too large, or uses an unsupported format." }, 400, headers);
     }
     const geminiKey = firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY");
-    if (!geminiKey) return json({ ok: false, error: "Multilingual voice transcription is not configured. Gemini provider key is missing." }, 503, headers);
+    const openaiKey = firstSecret("OPENAI_API_KEY", "OPENAI_KEY");
+    if (!geminiKey && !openaiKey) return json({ ok: false, error: "Voice transcription is not configured. Add a Gemini or OpenAI server key." }, 503, headers);
     const voiceAdmin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: allowedVoice, error: voiceLimitError } = await voiceAdmin.rpc("consume_ai_gateway_rate_limit", { p_user_id: userData.user.id, p_limit: 20 });
     if (voiceLimitError || allowedVoice !== true) return json({ ok: false, error: voiceLimitError ? "Security rate-limit check unavailable." : "Too many requests. Please wait one minute." }, voiceLimitError ? 503 : 429, headers);
-    const response = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-      method: "POST",
-      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: "Transcribe this recording exactly in the language spoken. Detect the language automatically. Do not translate. Return only valid JSON with keys language (BCP-47 language tag, best effort) and transcript (verbatim text). If speech is unclear, use the closest accurate transcript and do not invent words." },
-          { inline_data: { mime_type: mimeType, data: audio } }
-        ] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
-      })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return json({ ok: false, error: providerHttpError(response.status, data) }, 502, headers);
-    const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
-    try {
-      const parsed = JSON.parse(output);
-      if (typeof parsed.transcript !== "string" || !parsed.transcript.trim()) throw new Error("empty");
-      return json({ ok: true, transcript: parsed.transcript.trim(), language: String(parsed.language || "und") }, 200, headers);
-    } catch {
-      return json({ ok: false, error: "Voice transcription returned an unreadable result. Please try again." }, 502, headers);
+
+    const failures: string[] = [];
+    if (geminiKey) {
+      try {
+        const response = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+          method: "POST",
+          headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [
+              { text: "Transcribe this recording exactly in the language spoken. Detect the language automatically. Do not translate. Return only valid JSON with keys language (BCP-47 language tag, best effort) and transcript (verbatim text). If speech is unclear, use the closest accurate transcript and do not invent words." },
+              { inline_data: { mime_type: mimeType, data: audio } }
+            ] }],
+            generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
+          })
+        }, 60000);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(providerHttpError(response.status, data));
+        const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
+        const parsed = JSON.parse(output);
+        if (typeof parsed.transcript !== "string" || !parsed.transcript.trim()) throw new Error("GEMINI_EMPTY_TRANSCRIPT");
+        return json({ ok: true, transcript: parsed.transcript.trim(), language: String(parsed.language || "und"), provider: "gemini" }, 200, headers);
+      } catch (error) {
+        failures.push("gemini:" + (error instanceof Error ? error.message : "UNKNOWN"));
+        console.error("AI transcription provider failed:", "gemini", error instanceof Error ? error.message : "unknown");
+      }
     }
+
+    if (openaiKey) {
+      try {
+        const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0));
+        const extension = mimeType.includes("webm") ? "webm" : mimeType.includes("ogg") ? "ogg" :
+          (mimeType.includes("mpeg") || mimeType.includes("mp3")) ? "mp3" :
+          mimeType.includes("wav") ? "wav" : mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" : "audio";
+        const form = new FormData();
+        form.append("file", new File([bytes], "new-star-voice." + extension, { type: mimeType }));
+        form.append("model", "gpt-4o-mini-transcribe");
+        form.append("response_format", "json");
+        const response = await fetchWithTimeout("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + openaiKey },
+          body: form
+        }, 60000);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(providerHttpError(response.status, data));
+        const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+        if (!transcript) throw new Error("OPENAI_EMPTY_TRANSCRIPT");
+        return json({ ok: true, transcript, language: String(data?.language || "und"), provider: "openai" }, 200, headers);
+      } catch (error) {
+        failures.push("openai:" + (error instanceof Error ? error.message : "UNKNOWN"));
+        console.error("AI transcription provider failed:", "openai", error instanceof Error ? error.message : "unknown");
+      }
+    }
+    return json({ ok: false, error: "Voice transcription providers are temporarily unavailable. Check microphone permission and retry.", code: "ALL_TRANSCRIPTION_PROVIDERS_FAILED", attempted: failures }, 503, headers);
   }
 
   if (body?.action === "image") {
