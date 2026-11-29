@@ -112,8 +112,21 @@ Deno.test("native video selection resets old copyright approval and carries the 
   ]) {
     if (!selectBody.includes(required)) throw new Error("Native copyright scan lifecycle guard missing: " + required);
   }
-  for (const required of ["NativeCopyrightScan.scan(", "copyrightScanId = copyrightScanSessionId"]) {
-    if (!native.includes(required)) throw new Error("Native scan-to-upload wiring missing: " + required);
+  const worker = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt", import.meta.url));
+  for (const required of [
+    "NativeCopyrightScan.scan(",
+    "async(Dispatchers.IO)",
+    "requireClearScanSession()",
+    "checkScan = {",
+    "beforeFinalize = { requireClearScanSession() }"
+  ]) {
+    if (!worker.includes(required)) throw new Error("Parallel native scan/upload wiring missing: " + required);
+  }
+  for (const required of [
+    "Upload के साथ Copyright Scan भी चल रहा है",
+    "जाँच पूरी होने तक वीडियो Public नहीं होगा"
+  ]) {
+    if (!native.includes(required)) throw new Error("Upload screen parallel scan status missing: " + required);
   }
   const scanner = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   if (!scanner.includes("Date.now() + 24 * 60 * 60 * 1000")) {
