@@ -593,7 +593,7 @@ internal fun NativeLicensedMusicSearch(
                                 enabled = track.audioUrl != null && !loading,
                                 onClick = {
                                     val url = track.audioUrl ?: return@OutlinedButton
-                                    val key = "openverse:${track.id}"
+                                    val key = "${track.providerId}:${track.id}"
                                     if (previewingId == key) {
                                         player.pause()
                                         previewingId = null
@@ -607,7 +607,7 @@ internal fun NativeLicensedMusicSearch(
                                     }
                                 }
                             ) {
-                                Text(if (previewingId == "openverse:${track.id}") "Pause Preview" else "Preview")
+                                Text(if (previewingId == "${track.providerId}:${track.id}") "Pause Preview" else "Preview")
                             }
                             Text(
                                 "Source",
@@ -633,7 +633,7 @@ internal fun NativeLicensedMusicSearch(
                                 )
                             }
                         ) {
-                            val saved = favorites.any { it.key == NativeMusicFavorites.key("openverse", track.id) }
+                            val saved = favorites.any { it.key == NativeMusicFavorites.key(track.providerId, track.id) }
                             Text(if (saved) "Saved ✓" else "Save song")
                         }
                         Text(
