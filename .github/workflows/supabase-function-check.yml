@@ -42,4 +42,4 @@ jobs:
       - name: Type-check copyright fingerprint scanner
         run: deno check --no-lock supabase/functions/copyright-scan/index.ts
       - name: Test copyright scan session and quarantine safeguards
-        run: deno test --no-lock tests/ai-engine-core_test.ts
+        run: deno test --no-lock --allow-read tests/ai-engine-core_test.ts
