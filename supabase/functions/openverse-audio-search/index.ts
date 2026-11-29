@@ -104,7 +104,7 @@ Deno.serve(async (req: Request) => {
   })();
 
   const archivePromise = (async () => {
-    const escaped = query.replace(/[\\\\"]/g, "\\\\$&");
+    const escaped = query.replace(/(["\\\\])/g, "\\\\$1");
     const licenseQueries = [
       { id: "cc0", query: "mediatype:audio AND licenseurl:http*creativecommons.org/publicdomain/zero/1.0* AND title:\"" + escaped + "\"" },
       { id: "by", query: "mediatype:audio AND licenseurl:http*creativecommons.org/licenses/by/* AND title:\"" + escaped + "\"" },
