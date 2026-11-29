@@ -219,6 +219,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         "tiktok" to "", "whatsapp" to "", "phone" to ""
     )) }
     var refresh by remember { mutableIntStateOf(0) }
+    var followerCount by remember(session.userId) { mutableIntStateOf(0) }
+    var followingCount by remember(session.userId) { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
     var activeProfileVideoIndex by remember(session.userId) { mutableIntStateOf(-1) }
     val filteredVideos = remember(videos, videoTab) {
@@ -402,6 +404,28 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
+            suspend fun countAllRows(path: String): Int {
+                var offset = 0
+                var total = 0
+                while (true) {
+                    val page = NativeSupabase.getRange(path, session, offset, offset + 999)
+                    total += page.length()
+                    if (page.length() < 1000 || offset >= 100_000) break
+                    offset += 1000
+                }
+                return total
+            }
+            val relationCounts = kotlinx.coroutines.coroutineScope {
+                val followers = kotlinx.coroutines.async {
+                    countAllRows("/rest/v1/followers?select=follower_id&following_id=eq.$id&order=follower_id")
+                }
+                val following = kotlinx.coroutines.async {
+                    countAllRows("/rest/v1/followers?select=following_id&follower_id=eq.$id&order=following_id")
+                }
+                followers.await() to following.await()
+            }
+            followerCount = relationCounts.first
+            followingCount = relationCounts.second
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             val sourceVideos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
             if (sourceVideos.isEmpty()) {
@@ -504,6 +528,23 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
                     Text("@$username")
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(videos.size.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Videos", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followerCount.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Followers", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followingCount.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
