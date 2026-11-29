@@ -73,6 +73,30 @@ Deno.serve(async (req: Request) => {
   }
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const licensedTrackId = typeof payload.licensed_music_track_id === "string"
+    ? payload.licensed_music_track_id.trim() : "";
+  if (licensedTrackId && !/^[0-9a-fA-F-]{36}$/.test(licensedTrackId)) {
+    return reply({ ok: false, error: "Licensed music track ID is invalid" }, 400, headers);
+  }
+  let licensedTrackTitle = "";
+  if (licensedTrackId) {
+    const { data: licensedTrack, error: licensedTrackError } = await admin
+      .from("licensed_music_tracks")
+      .select("id,title,is_active,license_status,copyright_quarantined,catalog_distribution_allowed,video_synchronization_allowed,license_expires_at")
+      .eq("id", licensedTrackId)
+      .eq("is_active", true)
+      .eq("license_status", "approved")
+      .eq("copyright_quarantined", false)
+      .eq("catalog_distribution_allowed", true)
+      .eq("video_synchronization_allowed", true)
+      .maybeSingle();
+    const licenseExpiry = licensedTrack?.license_expires_at
+      ? Date.parse(String(licensedTrack.license_expires_at)) : null;
+    if (licensedTrackError || !licensedTrack || (licenseExpiry !== null && (!Number.isFinite(licenseExpiry) || licenseExpiry <= Date.now()))) {
+      return reply({ ok: false, error: "Selected catalog music is not currently approved for video synchronization" }, 403, headers);
+    }
+    licensedTrackTitle = String(licensedTrack.title || "");
+  }
   const { data: rateAllowed, error: rateError } = await admin.rpc("consume_ai_gateway_rate_limit", {
     p_user_id: user.id,
     p_limit: 20,
@@ -94,11 +118,18 @@ Deno.serve(async (req: Request) => {
   };
 
   if (payload.no_audio_track === true) {
-    const scanSessionId = await recordScan("no_audio_track", false, true, false);
+    const licensedCatalogAudio = Boolean(licensedTrackId && licensedTrackTitle);
+    const scanSessionId = await recordScan(
+      "no_audio_track", licensedCatalogAudio, !licensedCatalogAudio, false
+    );
     return reply({ ok: true, configured: true, scan_status: "no_audio_track",
-      scan_session_id: scanSessionId, recognized: null, hold_upload: true,
-      publish_allowed: false, requires_rights_review: true, rights_attestation_required: true,
-      note: "No audio sample could be verified. Publishing is held; use a verifiable audio track or an approved catalog track." }, 200, headers);
+      scan_session_id: scanSessionId, recognized: null, hold_upload: !licensedCatalogAudio,
+      publish_allowed: licensedCatalogAudio, requires_rights_review: !licensedCatalogAudio,
+      licensed_catalog_track_verified: licensedCatalogAudio,
+      rights_attestation_required: true,
+      note: licensedCatalogAudio
+        ? "The source video has no audio track. The selected New Star catalog music is currently approved for video synchronization."
+        : "No audio track could be verified. Publishing is held unless an approved New Star catalog track supplies the final audio." }, 200, headers);
   }
 
   const encoded = typeof payload.sample_base64 === "string" ? payload.sample_base64 : "";
