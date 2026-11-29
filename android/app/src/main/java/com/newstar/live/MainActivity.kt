@@ -2835,14 +2835,15 @@ private fun NativeCreatorAvatar(
 }
 
 @Composable
-private fun NativeVideoCard(
+internal fun NativeVideoCard(
     video: NativeVideo,
     session: NativeSession?,
     isActive: Boolean = false,
     immersive: Boolean = false,
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
-    onOpenCreator: ((String) -> Unit)? = null
+    onOpenCreator: ((String) -> Unit)? = null,
+    showPlayerControls: Boolean = !immersive
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
@@ -3154,14 +3155,14 @@ private fun NativeVideoCard(
                         factory = { ctx -> PlayerView(ctx).apply {
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
-                            useController = !immersive
+                            useController = !immersive || showPlayerControls
                             // Shorts fill the portrait viewport; landscape videos retain their
                             // full 16:9 frame without being squeezed into a tiny portrait window.
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
-                            view.useController = !immersive
+                            view.useController = !immersive || showPlayerControls
                             // Always fit the complete encoded frame. ZOOM crops
                             // portrait shorts and was hiding the top/bottom content.
                             view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
