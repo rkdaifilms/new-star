@@ -90,6 +90,7 @@ Deno.serve(async (req: Request) => {
       sourcePage: safeHttps(item.foreign_landing_url),
       audioUrl: safeHttps(item.url),
       license: clean(item.license, 40).toUpperCase(),
+      licenseId: clean(item.license, 40).toLowerCase(),
       licenseVersion: clean(item.license_version, 20),
       licenseUrl: safeHttps(item.license_url),
       attribution: clean(item.attribution, 800),
