@@ -28,6 +28,31 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertFalse(valid_download_url("https://cloudflarestream.com.evil.example/file"))
         self.assertFalse(valid_download_url("https://user:pass@customer-a.cloudflarestream.com/file"))
 
+    def test_cloudflare_audio_download_uses_audio_endpoint_for_create_and_poll(self):
+        class Response:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"success": True, "result": {"audio": {"status": "inprogress"}}}
+
+        class Session:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, url, **kwargs):
+                self.calls.append((method, url))
+                return Response()
+
+        worker = object.__new__(__import__("worker").CopyrightWorker)
+        worker.account_id = "account"
+        worker.stream_token = "token"
+        worker.session = Session()
+        worker.cloudflare("POST", "abcdefgh1234", audio_only=True)
+        worker.cloudflare("GET", "abcdefgh1234", audio_only=True)
+        self.assertTrue(worker.session.calls[0][1].endswith("/downloads/audio"))
+        self.assertTrue(worker.session.calls[1][1].endswith("/downloads/audio"))
+
 
 if __name__ == "__main__":
     unittest.main()
