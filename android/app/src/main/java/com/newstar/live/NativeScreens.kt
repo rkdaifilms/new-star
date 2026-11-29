@@ -2330,6 +2330,7 @@ private fun deleteNativeEditorTemp(context: Context, uri: Uri?) {
 fun NativeUploadScreen(session: NativeSession) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Uri?>(null) }
+    var selectedFileSizeBytes by remember { mutableLongStateOf(0L) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
@@ -2466,6 +2467,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
             if (fileSize <= 0L && uri.scheme == "file") fileSize = uri.path?.let(::File)?.length() ?: 0L
+            selectedFileSizeBytes = fileSize.coerceAtLeast(0L)
             val mimeType = resolver.getType(uri) ?: "Unknown"
             val width = sourceWidth
             val height = sourceHeight
@@ -2508,6 +2510,11 @@ fun NativeUploadScreen(session: NativeSession) {
         voiceRecordingFile = null
         musicCategory = "song"
         selected = uri
+        selectedFileSizeBytes = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).coerceAtLeast(0L) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
         splitParts = emptyList()
         try {
             if (source == "gallery") {
@@ -2586,6 +2593,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 context.contentResolver.openFileDescriptor(draftUri, "r")?.use { }
                     ?: throw IllegalStateException("पिछले upload की video file अब उपलब्ध नहीं है।")
                 selected = draftUri
+                selectedFileSizeBytes = draft.optLong("size").coerceAtLeast(0L)
                 title = draft.optString("title")
                 description = draft.optString("description")
                 category = draft.optString("category", "General")
@@ -2757,8 +2765,56 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Native Video Upload", style = MaterialTheme.typography.headlineSmall)
+    val uploadScrollState = rememberScrollState()
+    val pendingAudioEdits = musicUri != null || voiceoverFile != null
+
+    fun startPublish() {
+        if (selected == null) {
+            status = "पहले Gallery या Camera से वीडियो चुनें।"
+            return
+        }
+        if (uploading || activeUploadWork != null || voiceRecording) return
+        if (pendingAudioEdits) {
+            status = "पहले Apply edits करें ताकि Music/Voice final video में mix हो जाए।"
+            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+            return
+        }
+        if (!copyrightReviewed) {
+            status = "Publish से पहले नीचे Copyright Check पूरा करें।"
+            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+            return
+        }
+        val uri = selected ?: return
+        try {
+            if (uri.scheme == "content") {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            NativeVideoUploadWork.enqueue(
+                context, uri, session.userId, title, description, category,
+                visibility, audienceType, mediaKind, affiliateLink,
+                selectedLocation?.toString(), locationVisibility
+            )
+            uploading = true
+            hasRecoverableUpload = true
+            progress = 0
+            status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
+        } catch (error: Exception) {
+            uploading = false
+            status = error.message ?: "Background upload शुरू नहीं हो सका।"
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(uploadScrollState).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("New Star · Create Post", style = MaterialTheme.typography.headlineSmall)
+        Text("पहले वीडियो चुनें, फिर उसकी जानकारी और दर्शक सेट करें। अंत में Publish Video दबाएँ।",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2771,7 +2827,28 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Text(selected?.lastPathSegment ?: "कोई वीडियो नहीं चुना गया")
         if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
-            Text("Video Info · ${sourceWidth} × ${sourceHeight} · ${sourceDurationSeconds}s")
+            val isShort = sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_SHORT_DURATION_SECONDS
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (isShort) "📱 SHORTS POST" else "▶ LONG VIDEO POST",
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(if (isShort) "60 सेकंड तक · Shorts format · 9:16 recommended"
+                        else "61 सेकंड से 10 मिनट तक · Long Video · 16:9 recommended",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text("Resolution: ${sourceWidth} × ${sourceHeight} · Duration: ${sourceDurationSeconds}s · File size: " +
+                        if (selectedFileSizeBytes > 0L) "%.2f MB".format(selectedFileSizeBytes / 1048576.0) else "पता लगाया जा रहा है",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (selected != null && !uploading) {
+            Button(
+                onClick = { startPublish() },
+                enabled = activeUploadWork == null && !voiceRecording,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (copyrightReviewed && !pendingAudioEdits) "🚀 Publish Video" else "Continue to Publish · Copyright Check")
+            }
         }
         if (selected != null) {
             OutlinedButton(onClick = { if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
@@ -3245,18 +3322,29 @@ fun NativeUploadScreen(session: NativeSession) {
                 FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        Text("Audience", style = MaterialTheme.typography.titleSmall)
+        Text("Who is this post for?", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("General") })
+            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("Everyone · all ages") })
             FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
         }
+        Text("Everyone का मतलब बच्चे, युवा और बड़े सभी देख सकते हैं। Made for Kids केवल बच्चों के लिए बनाए गए वीडियो के लिए चुनें।",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Media Type", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
                 FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate / Promotion HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
+        OutlinedTextField(
+            value = affiliateLink,
+            onValueChange = { affiliateLink = it.take(NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Add a link to your post (optional)") },
+            placeholder = { Text("https://example.com") },
+            supportingText = { Text("Website, source, product or promotion link. HTTPS link only.") },
+            singleLine = true,
+            enabled = !uploading
+        )
         Text("Video Location · दुनिया भर की जगह खोजें", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
@@ -3346,8 +3434,9 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-        Text("$progress%")
-        val pendingAudioEdits = musicUri != null || voiceoverFile != null
+        Text("Upload progress · $progress%", style = MaterialTheme.typography.titleSmall)
+        Text("Video type: " + if (sourceDurationSeconds in 1..60) "Shorts" else if (sourceDurationSeconds in 61..600) "Long Video" else "Select a video",
+            style = MaterialTheme.typography.bodySmall)
         if (pendingAudioEdits) {
             Text(
                 "Music या Voiceover चुना गया है, लेकिन अभी final video में mix नहीं हुआ। पहले editor में Apply edits करें; उसके बाद Copyright Check दोबारा चलाएँ।",
@@ -3355,40 +3444,18 @@ fun NativeUploadScreen(session: NativeSession) {
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording && copyrightReviewed && !pendingAudioEdits, onClick = {
-            val uri = selected ?: return@Button
-            try {
-                if (uri.scheme == "content") {
-                    runCatching {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                    }
-                }
-                NativeVideoUploadWork.enqueue(
-                    context,
-                    uri,
-                    session.userId,
-                    title,
-                    description,
-                    category,
-                    visibility,
-                    audienceType,
-                    mediaKind,
-                    affiliateLink,
-                    selectedLocation?.toString(),
-                    locationVisibility
-                )
-                uploading = true
-                hasRecoverableUpload = true
-                progress = 0
-                status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
-            } catch (error: Exception) {
-                uploading = false
-                status = error.message ?: "Background upload शुरू नहीं हो सका।"
-            }
-        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else if (copyrightReviewed) "Publish Video" else "Check Copyright to Publish") }
+        Button(
+            enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording,
+            onClick = { startPublish() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (uploading) "Uploading in background…"
+                else if (hasRecoverableUpload) "Resume Upload"
+                else if (copyrightReviewed && !pendingAudioEdits) "🚀 Publish Video"
+                else "Continue to Publish · Complete Copyright Check"
+            )
+        }
         if (activeUploadWork != null) {
             TextButton(onClick = { NativeVideoUploadWork.cancel(context, session.userId) }) {
                 Text("Cancel background upload")
