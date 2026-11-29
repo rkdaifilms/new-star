@@ -10,6 +10,17 @@ from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_
 
 
 class WorkerSecurityTests(unittest.TestCase):
+    def test_heartbeat_rpc_migration_exists_and_is_service_role_only(self):
+        migration = (
+            Path(__file__).resolve().parents[2]
+            / "supabase" / "migrations"
+            / "20261130015000_add_copyright_scan_heartbeat_rpc.sql"
+        ).read_text(encoding="utf-8").lower()
+        self.assertIn("function private.heartbeat_copyright_media_scan_job", migration)
+        self.assertIn("and status = 'scanning'", migration)
+        self.assertIn("revoke all", migration)
+        self.assertIn("to service_role", migration)
+
     def test_signature_matches_bridge_contract(self):
         raw = b'{"action":"claim","limit":3}'
         headers = signed_headers(raw, "test-secret", now=1790000000)
