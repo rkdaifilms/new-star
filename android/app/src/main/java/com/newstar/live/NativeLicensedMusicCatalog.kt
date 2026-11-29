@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -196,6 +197,8 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
     var browseMode by remember { mutableStateOf("trending") }
     var message by remember { mutableStateOf("गाने का नाम या कलाकार अपनी भाषा में खोजें।") }
     var previewingId by remember { mutableStateOf<String?>(null) }
+    var favorites by remember { mutableStateOf<List<NativeMusicFavorite>>(emptyList()) }
+    var favoriteBusyKey by remember { mutableStateOf<String?>(null) }
     var selectedMusicLanguage by remember { mutableStateOf("auto") }
     val musicLanguages = remember {
         listOf(
@@ -233,6 +236,42 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
             ?: deviceLocale.country.takeIf { it in Locale.getISOCountries() }
     }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
+
+    LaunchedEffect(session.userId) {
+        runCatching { NativeMusicFavorites.load(session) }
+            .onSuccess { favorites = it }
+            .onFailure { message = "Saved Music लोड नहीं हुआ: ${it.message ?: "network error"}" }
+    }
+
+    fun toggleFavorite(
+        provider: String,
+        trackId: String,
+        title: String,
+        creator: String,
+        sourceUrl: String?,
+        licenseUrl: String?,
+        licenseId: String
+    ) {
+        val key = NativeMusicFavorites.key(provider, trackId)
+        if (favoriteBusyKey != null) return
+        scope.launch {
+            favoriteBusyKey = key
+            try {
+                if (favorites.any { it.key == key }) {
+                    NativeMusicFavorites.remove(session, provider, trackId)
+                } else {
+                    NativeMusicFavorites.save(
+                        session, provider, trackId, title, creator, sourceUrl, licenseUrl, licenseId
+                    )
+                }
+                favorites = NativeMusicFavorites.load(session)
+            } catch (error: Exception) {
+                message = error.message ?: "गाना सेव नहीं हो सका।"
+            } finally {
+                favoriteBusyKey = null
+            }
+        }
+    }
 
     DisposableEffect(player) {
         onDispose { player.release() }
@@ -400,6 +439,35 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 else Text("Search Music")
             }
             if (searched) Text(message, style = MaterialTheme.typography.bodySmall)
+            Text("Saved Music · ${favorites.size}", style = MaterialTheme.typography.titleMedium)
+            if (favorites.isEmpty()) {
+                Text("पसंदीदा गाने यहाँ सेव होंगे और आपके अकाउंट में उपलब्ध रहेंगे।", style = MaterialTheme.typography.bodySmall)
+            } else {
+                favorites.forEach { favorite ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(favorite.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                listOf(favorite.creator, favorite.provider, favorite.licenseId)
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        OutlinedButton(
+                            enabled = favoriteBusyKey == null,
+                            onClick = {
+                                toggleFavorite(
+                                    favorite.provider, favorite.trackId, favorite.title, favorite.creator,
+                                    favorite.sourceUrl, favorite.licenseUrl, favorite.licenseId
+                                )
+                            }
+                        ) { Text("Remove") }
+                    }
+                }
+            }
             if (freeCandidates.isNotEmpty()) {
                 Text("Free-source audio candidates", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -469,6 +537,18 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 },
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                        OutlinedButton(
+                            enabled = favoriteBusyKey == null,
+                            onClick = {
+                                toggleFavorite(
+                                    "openverse", track.id, track.title, track.creator,
+                                    track.sourcePage, track.licenseUrl, track.licenseId
+                                )
+                            }
+                        ) {
+                            val saved = favorites.any { it.key == NativeMusicFavorites.key("openverse", track.id) }
+                            Text(if (saved) "Saved ✓" else "Save song")
                         }
                         Text(
                             "अभी वीडियो में Add Sound उपलब्ध नहीं — अधिकारों की अलग जाँच बाकी है।",
@@ -541,6 +621,18 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             modifier = Modifier.padding(top = 12.dp),
                             style = MaterialTheme.typography.labelSmall
                         )
+                        OutlinedButton(
+                            enabled = favoriteBusyKey == null,
+                            onClick = {
+                                toggleFavorite(
+                                    "new-star", track.id, track.title, track.artist,
+                                    null, null, "approved"
+                                )
+                            }
+                        ) {
+                            val saved = favorites.any { it.key == NativeMusicFavorites.key("new-star", track.id) }
+                            Text(if (saved) "Saved ✓" else "Save song")
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
