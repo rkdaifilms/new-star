@@ -24,7 +24,8 @@ begin
            )
    where j.attempts >= 5
      and (
-       j.status in ('pending', 'failed', 'inconclusive')
+       j.status in ('pending', 'inconclusive')
+       or (j.status = 'failed' and j.result->'terminal' is distinct from 'true'::jsonb)
        or (j.status = 'scanning' and j.updated_at < now() - interval '20 minutes')
      );
 
