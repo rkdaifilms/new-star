@@ -4,6 +4,13 @@ Last reviewed: 2026-11-20
 
 This document records verified implementation state. It is not a claim that live payments, ads, or payouts are enabled.
 
+## Combined monetization threshold alignment (2026-11-29)
+
+- The monetization review gate now requires all three performance thresholds together: 5,000 genuine followers, 1,000 eligible public long-video watch hours, and 300,000 eligible public Shorts views within the same 60-day window.
+- The existing age/identity verification (18+) and verified email or phone requirements remain mandatory.
+- The native Android eligibility copy now matches the server-side rule. The application path is recorded as `combined_thresholds`.
+- This is eligibility accounting only. It does not activate ads, gift transactions, commission settlement, purchases, or payouts. Existing commission rules remain draft/retired until independently reviewed and approved by an eligible adult-managed business account and the corresponding secure server transaction paths are implemented and tested.
+
 ## Coin wallet and purchase flow
 
 - The wallet page reads balances from `public.wallet_ledger`; it does not let the browser edit balances.
