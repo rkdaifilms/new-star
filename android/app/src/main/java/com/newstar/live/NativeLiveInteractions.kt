@@ -54,6 +54,147 @@ internal fun NativeLiveShareButton(roomId: String, roomTitle: String, modifier: 
 }
 
 @Composable
+internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battleType: String) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var maxParticipants by remember(roomId) { mutableIntStateOf(4) }
+    var battleId by remember(roomId) { mutableStateOf("") }
+    var inviteBattleId by remember(roomId) { mutableStateOf("") }
+    var battleStatus by remember(roomId) { mutableStateOf("idle") }
+    var participantCount by remember(roomId) { mutableIntStateOf(0) }
+    var participants by remember(roomId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var busy by remember(roomId) { mutableStateOf(false) }
+    var notice by remember(roomId) { mutableStateOf("") }
+
+    suspend fun refreshBattle() {
+        if (battleId.isBlank()) return
+        val status = NativeLiveRepository.getLiveBattleStatus(battleId, session)
+        battleStatus = status.optString("status", "lobby")
+        val rows = status.optJSONArray("participants") ?: org.json.JSONArray()
+        participants = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        participantCount = participants.size
+    }
+
+    LaunchedEffect(battleId, session.userId, session.accessToken) {
+        if (battleId.isNotBlank()) {
+            while (true) {
+                try { refreshBattle(); notice = "" }
+                catch (failure: Exception) { notice = failure.message ?: "Battle refresh नहीं हुआ।" }
+                delay(4_000)
+            }
+        }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (battleType == "gaming") "Gaming LIVE · 4 Creator Battle" else "LIVE Room · 4 Creator Battle",
+                style = MaterialTheme.typography.titleMedium)
+            Text("2, 3 या 4 creators एक battle में। दूसरे creators को पहले LIVE guest seat में host approval लेना होगा.",
+                style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2, 3, 4).forEach { size ->
+                    androidx.compose.material3.FilterChip(
+                        selected = maxParticipants == size,
+                        onClick = { maxParticipants = size },
+                        label = { Text("\${size} Creators") },
+                        enabled = battleId.isBlank()
+                    )
+                }
+            }
+            Button(
+                enabled = roomId.isNotBlank() && battleId.isBlank() && !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val created = NativeLiveRepository.createLiveBattle(roomId, battleType, maxParticipants, session)
+                            battleId = created.optString("battle_id")
+                            battleStatus = created.optString("status", "lobby")
+                            participantCount = created.optInt("participant_count", 1)
+                            inviteBattleId = battleId
+                            notice = "Battle बन गई। Battle ID share करके admitted guests को invite करें।"
+                        } catch (failure: Exception) {
+                            notice = failure.message ?: "Battle create नहीं हुई।"
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text(if (busy) "Please wait…" else "Create \${maxParticipants}-Creator Battle") }
+
+            androidx.compose.material3.OutlinedTextField(
+                value = inviteBattleId,
+                onValueChange = { inviteBattleId = it.trim().take(80) },
+                label = { Text("Battle ID से Join करें") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = battleId.isBlank() && !busy
+            )
+            OutlinedButton(
+                enabled = inviteBattleId.isNotBlank() && battleId.isBlank() && !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val joined = NativeLiveRepository.joinLiveBattle(inviteBattleId, session)
+                            battleId = joined.optString("battle_id", inviteBattleId)
+                            battleStatus = joined.optString("status", "lobby")
+                            participantCount = joined.optInt("participant_count")
+                            notice = "Battle में आपकी seat confirm हो गई।"
+                        } catch (failure: Exception) {
+                            notice = failure.message ?: "Battle join नहीं हुई।"
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text("Join Battle") }
+
+            if (battleId.isNotBlank()) {
+                Text("Battle ID: \${battleId}", style = MaterialTheme.typography.labelSmall)
+                Text("Status: \${battleStatus} · \${participantCount} / \${maxParticipants} creators")
+                participants.forEach { creator ->
+                    Text("Seat \${creator.optInt("seat_number")}: \${creator.optString("display_name", "Creator")}",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "New Star LIVE Battle")
+                            putExtra(Intent.EXTRA_TEXT, "Join my New Star \${if (battleType == "gaming") "Gaming LIVE" else "LIVE Room"} battle.\\nBattle ID: \${battleId}\\nRoom ID: \${roomId}\\nOpen New Star and enter this Battle ID after joining the guest seat.")
+                        }
+                        context.startActivity(Intent.createChooser(send, "Share New Star Battle"))
+                    }
+                ) { Text("↗ Share Battle Invite") }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                NativeLiveRepository.leaveLiveBattle(battleId, session)
+                                battleId = ""
+                                inviteBattleId = ""
+                                participants = emptyList()
+                                participantCount = 0
+                                battleStatus = "idle"
+                                notice = "Battle छोड़ दी गई या host ने समाप्त कर दी।"
+                            } catch (failure: Exception) {
+                                notice = failure.message ?: "Battle से निकलना पूरा नहीं हुआ।"
+                            } finally { busy = false }
+                        }
+                    }
+                ) { Text("Leave / End Battle") }
+            }
+            if (notice.isNotBlank()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 internal fun NativeLiveGiftPanel(session: NativeSession, roomId: String, roomType: String) {
     val scope = rememberCoroutineScope()
     var enabled by remember(roomId) { mutableStateOf(false) }

@@ -381,6 +381,39 @@ internal object NativeLiveRepository {
     }
 
 
+    suspend fun createLiveBattle(roomId: String, battleType: String, maxParticipants: Int, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank() && battleType in setOf("live", "gaming") && maxParticipants in 2..4)
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-create").put("room_id", roomId)
+                .put("battle_type", battleType).put("max_participants", maxParticipants), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle create नहीं हुई।"))
+        return result
+    }
+
+    suspend fun joinLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-join").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
+        return result
+    }
+
+    suspend fun leaveLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-leave").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle से निकलना पूरा नहीं हुआ।"))
+        return result
+    }
+
+    suspend fun getLiveBattleStatus(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-status").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle status लोड नहीं हुआ।"))
+        return result
+    }
+
     suspend fun getLiveGiftStatus(roomId: String, session: NativeSession): JSONObject {
         require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
         val result = NativeSupabase.invokeFunction(
