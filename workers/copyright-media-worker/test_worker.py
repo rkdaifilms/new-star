@@ -53,6 +53,29 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertTrue(worker.session.calls[0][1].endswith("/downloads/audio"))
         self.assertTrue(worker.session.calls[1][1].endswith("/downloads/audio"))
 
+    def test_default_download_uses_default_endpoint(self):
+        class Response:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {"success": True, "result": {"default": {"status": "ready"}}}
+
+        class Session:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, url, **kwargs):
+                self.calls.append((method, url))
+                return Response()
+
+        worker = object.__new__(__import__("worker").CopyrightWorker)
+        worker.account_id = "account"
+        worker.stream_token = "token"
+        worker.session = Session()
+        worker.cloudflare("POST", "abcdefgh1234", audio_only=False)
+        self.assertTrue(worker.session.calls[0][1].endswith("/downloads"))
+
 
 if __name__ == "__main__":
     unittest.main()
