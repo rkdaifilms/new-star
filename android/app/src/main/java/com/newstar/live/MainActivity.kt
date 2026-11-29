@@ -840,6 +840,7 @@ private fun NativeApp(
                 "Profile" -> NativeProfileScreen(
                     session = session!!,
                     onOpenSettings = { page = "Settings" },
+                    onNavigate = { destination -> page = destination },
                     onLogout = {
                         val current = session
                         if (current != null) scope.launch {
