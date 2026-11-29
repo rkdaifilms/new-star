@@ -31,10 +31,10 @@ internal fun NativeProfileVideoPreview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val player = remember(playbackUrl) {
+    val player = remember(playbackUrl, fullScreen) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(playbackUrl))
-            playWhenReady = false
+            playWhenReady = fullScreen
             prepare()
         }
     }
