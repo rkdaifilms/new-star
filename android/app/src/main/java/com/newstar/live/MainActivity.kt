@@ -2850,6 +2850,7 @@ private fun NativeVideoCard(
     var likeError by remember(video.id) { mutableStateOf<String?>(null) }
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var commentCount by remember(video.id) { mutableIntStateOf(0) }
     var commentLoading by remember(video.id) { mutableStateOf(false) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
@@ -2986,6 +2987,12 @@ private fun NativeVideoCard(
                 likeError = e.message ?: "Like status नहीं मिल सका।"
             }
         }
+    }
+    LaunchedEffect(video.id) {
+        try {
+            val rows = NativeSupabase.get("/rest/v1/video_comments?select=id&video_id=eq." + Uri.encode(video.id) + "&limit=1000", session)
+            commentCount = rows.length()
+        } catch (_: Exception) { }
     }
     LaunchedEffect(video.id) {
         offlineSaved = withContext(Dispatchers.IO) {
@@ -3237,13 +3244,13 @@ private fun NativeVideoCard(
                                 finally { commentLoading = false }
                             }
                         }
-                    ) { Text("💬") }
+                    ) { Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) { Text("●", color = androidx.compose.ui.graphics.Color(0xFF42D7FF), style = MaterialTheme.typography.titleLarge); Text(if (commentCount > 0) commentCount.toString() else "Comment", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
                     TextButton(
                         enabled = session != null && !giftBusy,
                         onClick = {
                             openVideoGift()
                         }
-                    ) { Text("🎁") }
+                    ) { Text("🎁\\nGift", color = androidx.compose.ui.graphics.Color(0xFFFFC857), style = MaterialTheme.typography.labelMedium) }
                     TextButton(
                         onClick = {
                             try {
@@ -3257,7 +3264,18 @@ private fun NativeVideoCard(
                                 Toast.makeText(context, e.message ?: "Share नहीं हो सका।", Toast.LENGTH_LONG).show()
                             }
                         }
-                    ) { Text("↗") }
+                    ) { Text("↗\\nShare", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) }
+                    TextButton(enabled = !downloadBusy && !downloadRequested, onClick = {
+                        if (offlineSaved) {
+                            runCatching { NativeOfflineDownloads.remove(context, video.id); offlineSaved = false }
+                                .onFailure { Toast.makeText(context, it.message ?: "Download हट नहीं सका।", Toast.LENGTH_LONG).show() }
+                        } else {
+                            downloadBusy = true
+                            try { NativeOfflineDownloads.enqueue(context, video.id, video.url); downloadRequested = true; Toast.makeText(context, "Video download शुरू हुआ।", Toast.LENGTH_SHORT).show() }
+                            catch (e: Exception) { Toast.makeText(context, e.message ?: "Download शुरू नहीं हुआ।", Toast.LENGTH_LONG).show() }
+                            finally { downloadBusy = false }
+                        }
+                    }) { Text(if (offlineSaved) "✓\\nSaved" else if (downloadRequested) "…\\nSaving" else "↓\\nDownload", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall) }
                 }
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
