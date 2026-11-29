@@ -3,7 +3,7 @@ name: New Star Creator Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/native-inbox-media-previews']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
