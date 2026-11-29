@@ -47,6 +47,16 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
+      - name: Upload installable APK immediately after build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-star-android-${{ github.sha }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            new-star-android-apk-sha256.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
         if: success()
         timeout-minutes: 35
@@ -135,13 +145,3 @@ jobs:
           path: android-test-results/
           if-no-files-found: ignore
           retention-days: 14
-      - name: Upload installable APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: new-star-android-${{ github.sha }}
-          path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            new-star-android-apk-sha256.txt
-          if-no-files-found: error
-          retention-days: 30
