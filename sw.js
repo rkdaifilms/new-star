@@ -1,4 +1,4 @@
-const CACHE_NAME = "newstar-app-shell-v6";
+const CACHE_NAME = "newstar-app-shell-v7";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -74,13 +74,15 @@ self.addEventListener("fetch", event => {
   if (APP_SHELL.includes(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
+      try {
+        const fresh = await fetch(request, { cache: "no-cache" });
+        if (fresh && fresh.ok) {
+          cache.put(request, fresh.clone()).catch(() => {});
+          return fresh;
+        }
+      } catch (_) {}
       const cached = await cache.match(request);
-      if (cached) {
-        fetch(request).then(response => {
-          if (response && response.ok) cache.put(request, response.clone());
-        }).catch(() => {});
-        return cached;
-      }
+      if (cached) return cached;
       return fetch(request);
     })());
   }
