@@ -53,7 +53,7 @@ def valid_download_url(value: str) -> bool:
         parsed = urlparse(value)
         host = (parsed.hostname or "").lower()
         return parsed.scheme == "https" and (
-            host.endswith(".cloudflarestream.com") or host.endswith(".videodelivery.net")
+            host.endswith(".cloudflarestream.com") or host == "videodelivery.net" or host.endswith(".videodelivery.net")
         ) and not parsed.username and not parsed.password
     except ValueError:
         return False
