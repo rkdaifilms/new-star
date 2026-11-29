@@ -432,6 +432,7 @@ fun NativeInboxScreen(
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
     var tab by remember { mutableStateOf("Messages") }
     val tabHistory = remember { mutableStateListOf<String>() }
+    var draft by remember { mutableStateOf("") }
     BackHandler(enabled = vm.activePeer != null || tabHistory.isNotEmpty() || tab != "Messages") {
         if (vm.activePeer != null) {
             vm.closeConversation()
@@ -442,7 +443,6 @@ fun NativeInboxScreen(
             tab = "Messages"
         }
     }
-    var draft by remember { mutableStateOf("") }
     var mediaLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
