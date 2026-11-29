@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "workers/copyright-media-worker/**"
+      - "supabase/migrations/**"
       - ".github/workflows/copyright-media-worker-check.yml"
   push:
     branches:
