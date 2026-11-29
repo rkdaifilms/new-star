@@ -41,7 +41,7 @@ private val nsThemes = listOf(
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
@@ -307,14 +307,19 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
             onClick = onOpenDeveloperReports,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Open Content Safety Review") }
-        Text("06 · Creator & Monetization", style = MaterialTheme.typography.titleLarge)
-        Text("Creator Monetization Hub और Wallet के native screens अलग से उपलब्ध हैं। Provider/payment setup केवल अधिकृत वयस्क account owner के माध्यम से होना चाहिए.")
+        Text("06 · Creator, Affiliate & Monetization", style = MaterialTheme.typography.titleLarge)
+        Text("Creator eligibility, referral/affiliate invite link, sponsorship access, campaign drafts और earnings overview server से verify होते हैं। कोई commission या payout इस स्क्रीन से सक्रिय नहीं होता।")
+        OutlinedButton(onClick = onOpenMonetization, modifier = Modifier.fillMaxWidth()) { Text("Open Monetization & Affiliate Hub") }
+        OutlinedButton(onClick = onOpenCampaigns, modifier = Modifier.fillMaxWidth()) { Text("Open Sponsorships & Campaigns") }
         Text("07 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
         Text("Website AdSense approval और Android AdMob integration अलग प्रक्रियाएँ हैं; अभी native Settings से कोई approval या earning verified नहीं है.")
         Text("08 · Help & About", style = MaterialTheme.typography.titleLarge)
         Text("New Star Creator Hub · Native Android")
         OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) {
             Text("Open New Star Help Center AI")
+        }
+        OutlinedButton(onClick = onOpenPrivacyPolicy, modifier = Modifier.fillMaxWidth()) {
+            Text("Read Privacy Policy")
         }
         Button(onClick = {
             autoSyncJob?.cancel()
