@@ -29,7 +29,13 @@ internal data class NativeLiveMember(
 
 internal object NativeLiveRepository {
     suspend fun searchCreators(query: String, currentUserId: String, session: NativeSession): List<NativeLiveCreator> {
+        // Treat the search input as plain text, never as PostgREST filter syntax.
+        // This prevents commas, parentheses, quotes, wildcards, and backslashes from
+        // changing the server-side OR expression.
         val term = query.trim()
+            .replace(Regex("[^\\p{L}\\p{N} _.'-]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
         require(term.length >= 2) { "Creator खोजने के लिए कम से कम 2 अक्षर लिखें।" }
         val filter = Uri.encode("(username.ilike.*$term*,full_name.ilike.*$term*)")
         val rows: JSONArray = NativeSupabase.get(
