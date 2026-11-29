@@ -46,7 +46,7 @@ begin
     -- worker has extracted and fingerprinted the final processed media.
     update public.videos
        set visibility = 'private',
-           processing_status = 'copyright_review'
+           processing_status = 'processing'
      where id = new.id;
   end if;
   return new;
