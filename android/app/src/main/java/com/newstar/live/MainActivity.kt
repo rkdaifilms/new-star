@@ -2133,6 +2133,13 @@ private fun NativeHome(
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
 
+    LaunchedEffect(runtimeConfig.toString()) {
+        if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
+            search = ""
+            searchExpanded = false
+        }
+    }
+
     LaunchedEffect(category, feedMode, refresh, session?.userId) {
         loading = true
         loadingMore = false
