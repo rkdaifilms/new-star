@@ -102,7 +102,12 @@ jobs:
           }
           trap cleanup EXIT
           adb start-server
-          adb wait-for-device
+          if ! timeout 5m adb wait-for-device; then
+            echo "Android emulator did not become visible to adb within 5 minutes."
+            adb devices -l > android-test-results/adb-devices.txt || true
+            cat android-test-results/emulator.log || true
+            exit 1
+          fi
           READY=0
           for attempt in $(seq 1 96); do
             STATE="$(adb get-state 2>/dev/null || true)"
