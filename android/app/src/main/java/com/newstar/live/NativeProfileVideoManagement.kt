@@ -74,7 +74,7 @@ class NativeProfileVideoManagementRepository {
             .put("tags", JSONArray(NativeProfileVideoPolicy.normalizeTags(rawTags)))
             .put("visibility", visibility)
         val response = NativeSupabase.patch(
-            "/rest/v1/videos?id=eq.${Uri.encode(videoId)}&user_id=eq.${Uri.encode(session.userId)}",
+            "/rest/v1/videos?id=eq.${Uri.encode(videoId)}&user_id=eq.${Uri.encode(session.userId)}&select=id,caption,tags,visibility",
             body,
             session
         )
