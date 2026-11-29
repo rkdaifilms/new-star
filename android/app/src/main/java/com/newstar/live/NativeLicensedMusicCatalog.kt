@@ -81,14 +81,42 @@ private object NativeLicensedMusicCatalog {
             session
         )
         val rows = JSONArray(response)
-        return buildList {
+        return parseTracks(rows)
+    }
+
+    suspend fun browse(
+        session: NativeSession,
+        selectedLanguageTag: String?,
+        deviceLanguageTag: String?,
+        countryCode: String?,
+        sort: String
+    ): List<LicensedMusicTrack> {
+        val languageHints = NativeMusicSearchPolicy.buildRequest(
+            rawQuery = "browse",
+            selectedLanguageTag = selectedLanguageTag,
+            deviceLanguageTag = deviceLanguageTag,
+            countryCode = countryCode
+        )
+        val response = NativeSupabase.post(
+            "/rest/v1/rpc/browse_licensed_music",
+            JSONObject()
+                .put("p_language_tags", JSONArray(languageHints.preferredLanguageTags))
+                .put("p_country_code", languageHints.countryCode ?: JSONObject.NULL)
+                .put("p_sort", if (sort == "new") "new" else "trending")
+                .put("p_limit", 30),
+            session
+        )
+        return parseTracks(JSONArray(response))
+    }
+
+    private fun parseTracks(rows: JSONArray): List<LicensedMusicTrack> =
+        buildList {
             for (index in 0 until rows.length()) {
                 val row = rows.optJSONObject(index) ?: continue
                 val track = LicensedMusicTrack.fromJson(row)
                 if (track.id.isNotBlank() && track.title.isNotBlank()) add(track)
             }
         }
-    }
 }
 
 /** Search only returns tracks approved for catalog distribution and video synchronization. */
@@ -100,6 +128,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
     var tracks by remember { mutableStateOf<List<LicensedMusicTrack>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
+    var browseMode by remember { mutableStateOf("trending") }
     var message by remember { mutableStateOf("गाने का नाम या कलाकार अपनी भाषा में खोजें।") }
     var previewingId by remember { mutableStateOf<String?>(null) }
     var selectedMusicLanguage by remember { mutableStateOf("auto") }
@@ -171,8 +200,58 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                 label = { Text("Song / Artist / गाने का नाम") },
                 placeholder = { Text("नेपाली, हिंदी, English, বাংলা…") }
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = browseMode == "trending",
+                    onClick = {
+                        browseMode = "trending"
+                        scope.launch {
+                            loading = true
+                            searched = true
+                            try {
+                                tracks = NativeLicensedMusicCatalog.browse(
+                                    session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
+                                    if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
+                                    deviceLocale.country, "trending"
+                                )
+                                message = if (tracks.isEmpty()) "Trending catalog अभी खाली है।" else "Trending licensed songs"
+                            } catch (error: Exception) {
+                                tracks = emptyList()
+                                message = error.message ?: "Trending songs अभी नहीं मिल सके।"
+                            } finally { loading = false }
+                        }
+                    },
+                    label = { Text("Trending") }
+                )
+                FilterChip(
+                    selected = browseMode == "new",
+                    onClick = {
+                        browseMode = "new"
+                        scope.launch {
+                            loading = true
+                            searched = true
+                            try {
+                                tracks = NativeLicensedMusicCatalog.browse(
+                                    session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
+                                    if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
+                                    deviceLocale.country, "new"
+                                )
+                                message = if (tracks.isEmpty()) "New Releases catalog अभी खाली है।" else "New licensed releases"
+                            } catch (error: Exception) {
+                                tracks = emptyList()
+                                message = error.message ?: "New releases अभी नहीं मिल सके।"
+                            } finally { loading = false }
+                        }
+                    },
+                    label = { Text("New Releases") }
+                )
+            }
             Button(
                 onClick = {
+                    browseMode = "search"
                     scope.launch {
                         loading = true
                         searched = true
