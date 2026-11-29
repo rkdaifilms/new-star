@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "tests/copyright-scan-guard_test.ts"
       - ".github/workflows/supabase-function-check.yml"
   workflow_dispatch:
 
