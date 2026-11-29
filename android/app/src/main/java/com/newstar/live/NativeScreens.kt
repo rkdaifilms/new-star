@@ -53,6 +53,8 @@ import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -385,7 +387,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("My Profile", style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = onLogout) { Text("Logout") }
@@ -676,8 +678,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filteredVideos) { item ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                filteredVideos.forEach { item ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(item.optString("caption").ifBlank { "Untitled video" })
@@ -702,7 +704,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }
                     }
                 }
-                if (filteredVideos.isEmpty()) item { Text("इस श्रेणी में अभी कोई वीडियो नहीं है।") }
+                if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
             }
         }
     }
