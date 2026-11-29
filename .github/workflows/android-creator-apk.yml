@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-star-creator-android-${{ github.ref }}
+  group: new-star-creator-android-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -86,6 +86,7 @@ jobs:
             fi
             echo "New Star stayed running for the startup smoke-test window."
       - name: Run JVM unit tests
+        timeout-minutes: 12
         if: always()
         continue-on-error: true
         run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
