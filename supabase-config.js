@@ -90,5 +90,58 @@
         }, 2200);
     };
 
+
+    // Shared, public read-only runtime configuration for immediate web UI changes.
+    window.NewStarRuntimeConfig = window.NewStarRuntimeConfig || {};
+    let runtimeBanner = null;
+    function renderRuntimeConfig(config) {
+        const value = config && typeof config === "object" ? config : {};
+        window.NewStarRuntimeConfig = value;
+        document.documentElement.dataset.newStarMaintenance = value.maintenance_mode ? "true" : "false";
+        document.documentElement.dataset.newStarLiveEnabled = value.feature_flags?.live_streaming === false ? "false" : "true";
+        document.documentElement.dataset.newStarUploadEnabled = value.feature_flags?.allow_video_upload === false ? "false" : "true";
+        const message = String(value.announcement || value.announcement_text || "").trim().slice(0, 240);
+        if (!document.body) return;
+        if (value.announcement_enabled !== true || !message) {
+            runtimeBanner?.remove();
+            runtimeBanner = null;
+            return;
+        }
+        if (!runtimeBanner) {
+            runtimeBanner = document.createElement("aside");
+            runtimeBanner.id = "newStarRuntimeAnnouncement";
+            runtimeBanner.setAttribute("role", "status");
+            runtimeBanner.style.cssText = "position:fixed;z-index:2147483000;top:8px;left:10px;right:10px;max-width:900px;margin:auto;padding:11px 16px;border:1px solid #666;border-radius:12px;background:#20232bef;color:#fff;font:600 13px/1.45 system-ui;box-shadow:0 5px 22px #0008;text-align:center";
+            document.body.appendChild(runtimeBanner);
+        }
+        runtimeBanner.textContent = message;
+    }
+    async function refreshRuntimeConfig() {
+        try {
+            const { data, error } = await client.from("app_runtime_config")
+                .select("config,version").eq("id", true).maybeSingle();
+            if (error) throw error;
+            if (data?.config) {
+                const cachedVersion = Number(sessionStorage.getItem("newstar_runtime_version") || 0);
+                if (Number(data.version || 0) >= cachedVersion) {
+                    sessionStorage.setItem("newstar_runtime_config", JSON.stringify(data.config));
+                    sessionStorage.setItem("newstar_runtime_version", String(data.version || 0));
+                    renderRuntimeConfig(data.config);
+                    window.dispatchEvent(new CustomEvent("newstar:runtime-config", { detail: data.config }));
+                }
+            }
+        } catch (error) {
+            console.warn("New Star runtime config refresh deferred:", error);
+        }
+    }
+    try {
+        const cached = sessionStorage.getItem("newstar_runtime_config");
+        if (cached) renderRuntimeConfig(JSON.parse(cached));
+    } catch (_) {}
+    window.addEventListener("load", function () {
+        refreshRuntimeConfig();
+        window.setInterval(refreshRuntimeConfig, 5 * 60 * 1000);
+    }, { once: true });
+
     console.log("New Star Supabase connected successfully.");
 })();
