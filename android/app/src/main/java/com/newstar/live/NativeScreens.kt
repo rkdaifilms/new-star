@@ -4982,7 +4982,7 @@ fun NativeGamingScreen(
         ) { Text(if (state.pkBusy) "Stopping LIVE…" else "Stop Gaming LIVE") }
         Text(state.statusMessage)
         Text(
-            "Game/system audio अलग से capture और WebRTC में mix नहीं किया गया है; उपलब्धता Android version और device restrictions पर निर्भर करती है।",
+            "Game का internal audio चुना हो तो Android 10+ पर supported apps की playback audio, microphone के साथ LIVE में mix की जाती है। Audio capture शुरू होने का status ऊपर दिखेगा; कुछ games अपनी policy से audio रोक सकते हैं।",
             style = MaterialTheme.typography.bodySmall
         )
     }
