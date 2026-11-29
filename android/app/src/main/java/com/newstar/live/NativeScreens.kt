@@ -2245,6 +2245,10 @@ fun NativeUploadScreen(session: NativeSession) {
     var splitAtSeconds by remember { mutableStateOf("") }
     var splitParts by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var musicUri by remember { mutableStateOf<Uri?>(null) }
+    var musicCategory by remember { mutableStateOf("song") }
+    var rightsConfirmed by remember { mutableStateOf(false) }
+    var copyrightReviewed by remember { mutableStateOf(false) }
+    var copyrightReviewStatus by remember { mutableStateOf("Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।") }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
     var voiceoverFile by remember { mutableStateOf<File?>(null) }
@@ -2355,6 +2359,9 @@ fun NativeUploadScreen(session: NativeSession) {
             overlayTextY = 0f
             videoInfoExpanded = false
             videoInfoDetails = ""
+            rightsConfirmed = false
+            copyrightReviewed = false
+            copyrightReviewStatus = "Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।"
             editing = true
             status = if (source == "camera") "Camera recording मिल गई। Native editor में बदलाव करके Publish करें।" else "वीडियो चुना गया। Trim, rotate या mute सेट करके Apply edits दबाएँ।"
         } catch (e: Exception) {
@@ -2407,9 +2414,33 @@ fun NativeUploadScreen(session: NativeSession) {
     }
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            musicUri = uri
-            audioStatus = "Music चुना गया। Play दबाकर Preview सुनें।"
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) { }
+            try {
+                if (musicCategory == "short_music") {
+                    val audioMetadata = MediaMetadataRetriever()
+                    val duration = try {
+                        audioMetadata.setDataSource(context, uri)
+                        audioMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    } finally { audioMetadata.release() }
+                    require(duration in 1L..60_000L) {
+                        "Shorts Music के लिए 60 सेकंड या उससे छोटा audio चुनें। Songs विकल्प में पूरा गाना चुन सकते हैं।"
+                    }
+                }
+                musicUri = uri
+                rightsConfirmed = false
+                copyrightReviewed = false
+                copyrightReviewStatus = "नया audio चुना गया है। उसके उपयोग के अधिकार की पुष्टि दोबारा करें।"
+                audioStatus = if (musicCategory == "short_music") {
+                    "Shorts Music चुना गया (60 सेकंड तक)। Preview सुनें।"
+                } else {
+                    "Song चुना गया। Preview सुनें।"
+                }
+            } catch (error: Exception) {
+                musicUri = null
+                audioStatus = error.message ?: "यह audio चुना नहीं जा सका।"
+            }
         }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -2706,6 +2737,27 @@ fun NativeUploadScreen(session: NativeSession) {
             }
             Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
             Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
+            Text("Music Library", style = MaterialTheme.typography.titleMedium)
+            Text("अपने डिवाइस से गाना या Shorts के लिए छोटा music clip चुनें। इस समय New Star में licensed online music catalog उपलब्ध नहीं है।", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = musicCategory == "song",
+                    onClick = { musicCategory = "song" },
+                    enabled = !uploading,
+                    label = { Text("Songs") }
+                )
+                FilterChip(
+                    selected = musicCategory == "short_music",
+                    onClick = { musicCategory = "short_music" },
+                    enabled = !uploading,
+                    label = { Text("Shorts Music · 60s") }
+                )
+            }
+            Text(
+                if (musicCategory == "short_music") "Shorts Music चुनने पर 60 सेकंड तक की audio file स्वीकार होगी।"
+                else "गाना चुनने के बाद उसे वीडियो के साथ mix करने से पहले preview सुनें।",
+                style = MaterialTheme.typography.bodySmall
+            )
             Text("Audio & Music Preview", style = MaterialTheme.typography.titleMedium)
             Text("Apply edits पर चुना हुआ Music और Voiceover, video audio के साथ final MP4 में mix होंगे। Music पूरे वीडियो में loop होगा।", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3019,9 +3071,62 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
             FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
         }
+        if (selected != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Copyright Check", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "जाँचें कि वीडियो, उसमें मौजूद आवाज़/फुटेज और चुना हुआ गाना आपका अपना है या आपके पास उसे इस्तेमाल और प्रकाशित करने की अनुमति है।",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    FilterChip(
+                        selected = rightsConfirmed,
+                        onClick = {
+                            rightsConfirmed = !rightsConfirmed
+                            copyrightReviewed = false
+                            copyrightReviewStatus = "अधिकार की पुष्टि बदल गई है। दोबारा Check दबाएँ।"
+                        },
+                        enabled = !uploading,
+                        label = { Text("मेरे पास सभी audio/video के उपयोग के अधिकार हैं") }
+                    )
+                    Button(
+                        onClick = {
+                            try {
+                                require(rightsConfirmed) {
+                                    "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।"
+                                }
+                                val videoUri = selected ?: error("पहले वीडियो चुनें।")
+                                context.contentResolver.openFileDescriptor(videoUri, "r")?.use { }
+                                    ?: error("चुनी हुई वीडियो file उपलब्ध नहीं है।")
+                                musicUri?.let { audioUri ->
+                                    context.contentResolver.openFileDescriptor(audioUri, "r")?.use { }
+                                        ?: error("चुनी हुई music file उपलब्ध नहीं है।")
+                                }
+                                copyrightReviewed = true
+                                copyrightReviewStatus =
+                                    "File access और आपकी rights declaration जाँची गई। Automated copyright/Content ID fingerprint scan New Star में अभी उपलब्ध नहीं है; इसे copyright clearance न समझें।"
+                            } catch (error: Exception) {
+                                copyrightReviewed = false
+                                copyrightReviewStatus = error.message ?: "Copyright review पूरी नहीं हुई।"
+                            }
+                        },
+                        enabled = !uploading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Run Copyright Check") }
+                    Text(
+                        copyrightReviewStatus,
+                        color = if (copyrightReviewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
+        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording && copyrightReviewed, onClick = {
             val uri = selected ?: return@Button
             try {
                 if (uri.scheme == "content") {
@@ -3054,7 +3159,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 uploading = false
                 status = error.message ?: "Background upload शुरू नहीं हो सका।"
             }
-        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else "Publish Video") }
+        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else if (copyrightReviewed) "Publish Video" else "Check Copyright to Publish") }
         if (activeUploadWork != null) {
             TextButton(onClick = { NativeVideoUploadWork.cancel(context, session.userId) }) {
                 Text("Cancel background upload")
