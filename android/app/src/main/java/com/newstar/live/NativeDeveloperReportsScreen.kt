@@ -34,7 +34,9 @@ data class NativeDeveloperReportsState(
     val isOwner: Boolean = false,
     val loading: Boolean = false,
     val reports: List<JSONObject> = emptyList(),
+    val tickets: List<JSONObject> = emptyList(),
     val busyReportId: String? = null,
+    val busyTicketId: String? = null,
     val error: String? = null,
     val message: String? = null
 )
@@ -59,6 +61,25 @@ class NativeDeveloperReportsRepository {
         }
         val rows = response.optJSONArray("reports") ?: JSONArray()
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun loadTickets(session: NativeSession): List<JSONObject> {
+        val response = NativeSupabase.invokeFunction("support-desk", JSONObject().put("action", "list_owner_tickets"), session)
+        if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Support tickets लोड नहीं हुए।" })
+        val rows = response.optJSONArray("tickets") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun reviewTicket(session: NativeSession, ticketId: String, status: String, resolution: String): JSONObject {
+        require(status in setOf("in_progress", "waiting_for_user", "resolved", "closed"))
+        val response = NativeSupabase.invokeFunction(
+            "support-desk",
+            JSONObject().put("action", "review_ticket").put("ticket_id", ticketId)
+                .put("status", status).put("resolution", resolution),
+            session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Ticket update नहीं हुआ।" })
+        return response.optJSONObject("ticket") ?: throw IllegalStateException("Updated ticket missing")
     }
 
     suspend fun review(session: NativeSession, reportId: String, status: String): JSONObject {
@@ -91,11 +112,13 @@ class NativeDeveloperReportsViewModel(
         viewModelScope.launch {
             try {
                 val reports = repository.load(session)
+                val tickets = repository.loadTickets(session)
                 state = NativeDeveloperReportsState(
                     checkingAccess = false,
                     isOwner = true,
                     reports = reports,
-                    message = if (reports.isEmpty()) "अभी कोई content report नहीं है।" else null
+                    tickets = tickets,
+                    message = if (reports.isEmpty() && tickets.isEmpty()) "अभी कोई content report या support ticket नहीं है।" else null
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -105,6 +128,26 @@ class NativeDeveloperReportsViewModel(
                     isOwner = false,
                     error = error.message ?: "Developer reports लोड नहीं हुईं।"
                 )
+            }
+        }
+    }
+
+    fun reviewTicket(session: NativeSession, ticketId: String, status: String, resolution: String = "") {
+        if (state.busyTicketId != null || state.busyReportId != null) return
+        state = state.copy(busyTicketId = ticketId, error = null, message = null)
+        viewModelScope.launch {
+            try {
+                val updated = repository.reviewTicket(session, ticketId, status, resolution)
+                val tickets = state.tickets.map { row ->
+                    if (row.optString("id") == ticketId) JSONObject(row.toString())
+                        .put("status", updated.optString("status"))
+                        .put("resolution", updated.optString("resolution")) else row
+                }
+                state = state.copy(tickets = tickets, busyTicketId = null,
+                    message = "Support ticket की स्थिति अपडेट हुई। यूज़र को notification भेजने का प्रयास किया गया।")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                state = state.copy(busyTicketId = null, error = error.message ?: "Ticket update नहीं हुआ।")
             }
         }
     }
@@ -175,7 +218,7 @@ fun NativeDeveloperReportsScreen(
         if (!state.loading && state.isOwner) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${state.reports.size} recent reports", style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null) {
+                OutlinedButton(onClick = { viewModel.load(session) }, enabled = state.busyReportId == null && state.busyTicketId == null) {
                     Text("Refresh")
                 }
             }
@@ -183,6 +226,31 @@ fun NativeDeveloperReportsScreen(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item {
+                    Text("Support tickets · ${state.tickets.size}", style = MaterialTheme.typography.titleMedium)
+                }
+                items(state.tickets, key = { "ticket-${it.optString("id")}" }) { ticket ->
+                    val id = ticket.optString("id")
+                    val busy = state.busyTicketId == id
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(ticket.optString("subject"), style = MaterialTheme.typography.titleMedium)
+                            Text("${ticket.optString("category")} · ${ticket.optString("priority")} · ${ticket.optString("status")}", style = MaterialTheme.typography.labelLarge)
+                            Text(ticket.optString("description"))
+                            Text("User: ${ticket.optString("user_id")} · ${ticket.optString("created_at")}", style = MaterialTheme.typography.bodySmall)
+                            if (busy) CircularProgressIndicator() else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { viewModel.reviewTicket(session,id,"in_progress") }) { Text("In progress") }
+                                    OutlinedButton(onClick = { viewModel.reviewTicket(session,id,"waiting_for_user") }) { Text("Need info") }
+                                    Button(onClick = { viewModel.reviewTicket(session,id,"resolved","Support team ने आपकी request की समीक्षा कर समाधान अपडेट किया है।") }) { Text("Resolve") }
+                                }
+                                OutlinedButton(onClick = { viewModel.reviewTicket(session,id,"closed") }) { Text("Close ticket") }
+                            }
+                            ticket.optString("resolution").takeIf { it.isNotBlank() && it!="null" }?.let { Text("Resolution: $it") }
+                        }
+                    }
+                }
+                item { Text("Content reports · ${state.reports.size}", style = MaterialTheme.typography.titleMedium) }
                 items(state.reports, key = { it.optString("id") }) { report ->
                     val id = report.optString("id")
                     val busy = state.busyReportId == id
