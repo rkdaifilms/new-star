@@ -25,6 +25,12 @@ object NativeVideoUploadPolicy {
         return value.take(maxLength)
     }
 
+    fun isExpiredTusSession(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.any { cause ->
+            Regex("resume check failed \\(?(404|410)\\)?", RegexOption.IGNORE_CASE)
+                .containsMatchIn(cause.message.orEmpty())
+        }
+
     fun shouldRetry(error: Throwable, runAttemptCount: Int): Boolean {
         if (runAttemptCount < 0 || runAttemptCount >= MAX_RETRY_ATTEMPTS) return false
         return generateSequence(error) { it.cause }.any { cause ->
