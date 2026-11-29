@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,19 @@ class NativeDeveloperReportsRepository {
         }
         val rows = response.optJSONArray("reports") ?: JSONArray()
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun issueWarning(session: NativeSession, targetUserId: String, reportId: String): Boolean {
+        val response = NativeSupabase.invokeFunction(
+            "support-desk",
+            JSONObject().put("action", "issue_user_warning")
+                .put("target_user_id", targetUserId)
+                .put("report_id", reportId)
+                .put("message", "हमारी अधिकृत टीम ने Community Guidelines से संबंधित report की समीक्षा की है। कृपया New Star के नियमों का पालन करें। यदि आपको लगता है कि यह notice गलती से आया है, तो Help Center में appeal करें।"),
+            session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Warning notification नहीं भेजी गई।" })
+        return response.optBoolean("notification_sent")
     }
 
     suspend fun loadTickets(session: NativeSession): List<JSONObject> {
@@ -132,6 +147,19 @@ class NativeDeveloperReportsViewModel(
         }
     }
 
+    fun issueWarning(session: NativeSession, report: JSONObject) {
+        if (state.busyReportId != null || state.busyTicketId != null) return
+        val reportId = report.optString("id")
+        state = state.copy(busyReportId = reportId, error = null, message = null)
+        viewModelScope.launch {
+            try {
+                val sent = repository.issueWarning(session, report.optString("target_id"), reportId)
+                state = state.copy(busyReportId = null, message = if (sent) "Community warning notification भेज दी गई।" else "Warning भेजने की पुष्टि नहीं मिली।")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { state = state.copy(busyReportId = null, error = error.message ?: "Warning नहीं भेजी गई।") }
+        }
+    }
+
     fun reviewTicket(session: NativeSession, ticketId: String, status: String, resolution: String = "") {
         if (state.busyTicketId != null || state.busyReportId != null) return
         state = state.copy(busyTicketId = ticketId, error = null, message = null)
@@ -196,6 +224,7 @@ fun NativeDeveloperReportsScreen(
     viewModel: NativeDeveloperReportsViewModel = viewModel(key = "developer-reports-${session.userId}")
 ) {
     val state = viewModel.state
+    var warningConfirmation by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(session.userId) { viewModel.load(session) }
 
     Column(
@@ -277,6 +306,9 @@ fun NativeDeveloperReportsScreen(
                                     OutlinedButton(onClick = { viewModel.review(session, id, "reviewing") }) { Text("Reviewing") }
                                     Button(onClick = { viewModel.review(session, id, "actioned") }) { Text("Actioned") }
                                     OutlinedButton(onClick = { viewModel.review(session, id, "dismissed") }) { Text("Dismiss") }
+                                    if (report.optString("target_type") == "user" && report.optString("status") == "actioned") {
+                                        OutlinedButton(onClick = { warningConfirmation = report }) { Text("Send warning") }
+                                    }
                                 }
                             }
                         }
@@ -291,5 +323,19 @@ fun NativeDeveloperReportsScreen(
         } else if (!state.loading && !state.isOwner && state.error == null) {
             Text("यह सुविधा केवल verified Developer Owner के लिए उपलब्ध है।")
         }
+    }
+    warningConfirmation?.let { report ->
+        AlertDialog(
+            onDismissRequest = { warningConfirmation = null },
+            title = { Text("Send community warning?") },
+            text = { Text("यह notice केवल actioned user report पर भेजा जाएगा। पहले report की निष्पक्ष समीक्षा की पुष्टि करें।") },
+            confirmButton = {
+                Button(onClick = {
+                    warningConfirmation = null
+                    viewModel.issueWarning(session, report)
+                }) { Text("Confirm and send") }
+            },
+            dismissButton = { TextButton(onClick = { warningConfirmation = null }) { Text("Cancel") } }
+        )
     }
 }
