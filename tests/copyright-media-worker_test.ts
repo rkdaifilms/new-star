@@ -55,3 +55,29 @@ Deno.test("atomic copyright scan completion updates job and video visibility in 
     if (!migration.includes(required)) throw new Error("Atomic copyright completion guard missing: " + required);
   }
 });
+
+Deno.test("ACRCloud identification requires two bounded audio samples and trusted provider secrets", async () => {
+  const worker = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
+  for (const required of [
+    'body.action === "identify"',
+    'ACRCLOUD_HOST',
+    'ACRCLOUD_ACCESS_KEY',
+    'ACRCLOUD_ACCESS_SECRET',
+    'samples.length !== 2',
+    'sample.length > 1_400_000',
+    'binary.length > 1_000_000',
+    '"/v1/identify"',
+    'noMatchCount === 2 ? "passed" : "inconclusive"',
+    'p_status: "inconclusive"',
+    'raw.length > 3_000_000'
+  ]) {
+    if (!worker.includes(required)) throw new Error("ACRCloud identification guard missing: " + required);
+  }
+});
+
+Deno.test("ACRCloud matching never treats a fingerprint as a legal claim", async () => {
+  const worker = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
+  if (!worker.includes("A reference recording was identified. The video remains private for rights review; this is not by itself a legal claim.")) {
+    throw new Error("Copyright match must remain a review signal, not an automatic legal conclusion");
+  }
+});
