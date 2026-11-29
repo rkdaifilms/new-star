@@ -51,6 +51,7 @@ Deno.test("copyright scan sessions are private, one-time, and required for unlic
     "grant all on public.music_copyright_scan_sessions to service_role",
     "add column if not exists copyright_scan_id uuid",
     "before insert on public.videos",
+    "if new.licensed_music_track_id is not null then",
     "auth.uid()::text is distinct from new.user_id",
     "v_scan.scan_status <> 'no_match'",
     "v_scan.expires_at <= now()",
