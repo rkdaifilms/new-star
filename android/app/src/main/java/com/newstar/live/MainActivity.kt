@@ -2634,6 +2634,7 @@ private fun NativeVideoCard(
     var likeError by remember(video.id) { mutableStateOf<String?>(null) }
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var commentLoading by remember(video.id) { mutableStateOf(false) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
@@ -2959,14 +2960,16 @@ private fun NativeVideoCard(
                         onClick = {
                             commentsOpen = true
                             commentError = null
+                            commentLoading = true
                             scope.launch {
                                 try {
                                     val rows = NativeSupabase.get(
-                                        "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+                                        "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.asc&limit=100",
                                         session
                                     )
                                     commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                                 } catch (e: Exception) { commentError = e.message ?: "Comments लोड नहीं हुए।" }
+                                finally { commentLoading = false }
                             }
                         }
                     ) { Text("💬") }
@@ -3183,16 +3186,17 @@ private fun NativeVideoCard(
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
+                        commentLoading = true
                         scope.launch {
                             try {
                                 val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.asc&limit=100",
                                     session
                                 )
                                 commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
-                            }
+                            } finally { commentLoading = false }
                         }
                     }) { Text("Comments") }
                     TextButton(
@@ -3543,7 +3547,7 @@ private fun NativeVideoCard(
     if (commentsOpen) {
         AlertDialog(
             onDismissRequest = { if (!commentBusy) commentsOpen = false },
-            title = { Text("Comments") },
+            title = { Text("Comments (${commentRows.size})") },
             text = {
                 Column(Modifier.fillMaxWidth()) {
                     LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3574,8 +3578,12 @@ private fun NativeVideoCard(
                             Divider()
                         }
                     }
-                    if (commentRows.isEmpty() && commentError == null) {
-                        Text("अभी कोई Comment नहीं है।")
+                    if (commentLoading) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        }
+                    } else if (commentRows.isEmpty() && commentError == null) {
+                        Text("अभी कोई Comment नहीं है। पहला Comment करें।")
                     }
                     if (commentError != null) Text(commentError.orEmpty(), color = MaterialTheme.colorScheme.error)
                     OutlinedTextField(
@@ -3607,14 +3615,15 @@ private fun NativeVideoCard(
                                     current
                                 )
                                 commentDraft = ""
+                                commentLoading = true
                                 val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.asc&limit=100",
                                     current
                                 )
                                 commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comment भेजा नहीं गया।"
-                            } finally { commentBusy = false }
+                            } finally { commentLoading = false; commentBusy = false }
                         }
                     }
                 ) { Text(if (commentBusy) "Sending…" else "Send") }
