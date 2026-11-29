@@ -3818,7 +3818,7 @@ internal object NativeVideoUploader {
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
         licensedMusicTrackId: String?,
-        copyrightScanId: String?,
+        checkScan: suspend () -> Unit,
         beforeFinalize: suspend () -> String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
@@ -4016,6 +4016,9 @@ internal object NativeVideoUploader {
             }
             val chunkSize = 8 * 1024 * 1024
             while (offset < size) {
+                // Stop sending further chunks as soon as the parallel scan
+                // reports a match or an inconclusive result.
+                checkScan()
                 val wanted = minOf(chunkSize.toLong(), size - offset).toInt()
                 val chunk = ByteArray(wanted)
                 var read = 0
