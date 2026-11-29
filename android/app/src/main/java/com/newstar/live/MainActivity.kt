@@ -1849,18 +1849,15 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     "/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
                     session
                 )
-                val ids = JSONArray()
                 val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                sourceRows.forEach { ids.put(it.optString("id")) }
-                if (ids.length() > 0) {
-                    val resolved = NativeSupabase.invokeFunction(
-                        "video-url", JSONObject().put("video_ids", ids), session
+                if (sourceRows.isNotEmpty()) {
+                    val urls = NativeSupabase.resolveVideoUrls(
+                        sourceRows.map { it.optString("id") },
+                        session
                     )
-                    require(resolved.optBoolean("ok")) { "Creator video playback URL resolve नहीं हुआ।" }
-                    val urls = resolved.optJSONObject("urls") ?: JSONObject()
                     videos = sourceRows.mapNotNull { row ->
                         val id = row.optString("id")
-                        val url = urls.optString(id)
+                        val url = urls[id].orEmpty()
                         if (!url.startsWith("https://")) null else JSONObject()
                             .put("id", id).put("url", url)
                             .put("caption", row.optString("caption"))
