@@ -56,6 +56,27 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun postLinksAcceptOnlyValidHttpsUrlsAndNormalizeWhitespace() {
+        assertEquals("https://example.com/video", NativeVideoUploadPolicy.normalizedPostLink("  https://example.com/video  "))
+        assertEquals(null, NativeVideoUploadPolicy.normalizedPostLink("   "))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectHttpUrls() {
+        NativeVideoUploadPolicy.normalizedPostLink("http://example.com/video")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectJavascriptUrls() {
+        NativeVideoUploadPolicy.normalizedPostLink("javascript:alert(1)")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectUrlsWithoutAHost() {
+        NativeVideoUploadPolicy.normalizedPostLink("https:///missing-host")
+    }
+
+    @Test
     fun uniqueWorkNameIsScopedToNormalizedUserId() {
         assertEquals("new-star-video-upload-user-123", NativeVideoUploadPolicy.uniqueWorkName(" user-123 "))
     }
