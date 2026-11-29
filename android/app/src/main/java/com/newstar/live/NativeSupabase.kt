@@ -446,9 +446,8 @@ object NativeSupabase {
      */
     suspend fun resolveVideoUrls(videoIds: List<String>, session: NativeSession): Map<String, String> =
         withContext(Dispatchers.IO) {
-            val uniqueIds = videoIds.filter { it.isNotBlank() }.distinct()
             val resolved = LinkedHashMap<String, String>()
-            uniqueIds.chunked(50).forEach { batch ->
+            NativeVideoUrlBatchPolicy.batches(videoIds).forEach { batch ->
                 val response = invokeFunction(
                     "video-url",
                     JSONObject().put("video_ids", JSONArray().apply { batch.forEach { id -> put(id) } }),
