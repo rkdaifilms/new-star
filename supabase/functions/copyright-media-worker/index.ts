@@ -42,7 +42,7 @@ Deno.serve(async (req: Request) => {
   if (!secret || !url || !service) return json({ ok: false, error: "Copyright media worker is not configured" }, 503);
 
   const raw = await req.text();
-  if (raw.length > 64_000) return json({ ok: false, error: "Payload too large" }, 413);
+  if (raw.length > 3_000_000) return json({ ok: false, error: "Payload too large" }, 413);
   if (!await authorized(req, raw, secret)) return json({ ok: false, error: "Worker signature invalid or expired" }, 401);
 
   let body: Record<string, unknown>;
@@ -136,6 +136,18 @@ Deno.serve(async (req: Request) => {
       }};
     }
 
+    const eventId = "acrcloud-" + crypto.randomUUID();
+    const completeInconclusive = async (reason: string, providerCode?: number) => {
+      const completed = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
+        p_job_id: jobId, p_video_id: videoId, p_stream_video_id: streamId,
+        p_provider_event_id: eventId, p_status: "inconclusive",
+        p_result: { provider: "acrcloud", status: "inconclusive", samples_checked: audioSamples.length,
+          ...(providerCode === undefined ? {} : { provider_code: providerCode }), reason },
+      });
+      if (completed.error) return json({ ok: false, retry: true, error: "Could not save inconclusive ACRCloud result" }, 503);
+      return json({ ...(completed.data && typeof completed.data === "object" ? completed.data : { ok: true }),
+        provider: "acrcloud", status: "inconclusive", video_private: true, note: reason });
+    };
     let noMatchCount = 0;
     const matches: Record<string, unknown>[] = [];
     for (const sample of audioSamples) {
@@ -143,16 +155,16 @@ Deno.serve(async (req: Request) => {
         const identified = await identifyAudio(sample);
         if (identified.kind === "match" && identified.match) matches.push(identified.match);
         else if (identified.kind === "no_match") noMatchCount++;
-        else return json({ ok: false, status: "inconclusive", provider_code: identified.providerCode,
-          error: "ACRCloud could not return a conclusive identification result; keep the video private" }, 200);
+        else return await completeInconclusive(
+          "ACRCloud could not return a conclusive identification result; keep the video private",
+          identified.providerCode,
+        );
       } catch {
-        return json({ ok: false, status: "inconclusive",
-          error: "ACRCloud identification request failed; keep the video private" }, 200);
+        return await completeInconclusive("ACRCloud identification request failed; keep the video private");
       }
     }
 
     const status = matches.length ? "match_found" : noMatchCount === 2 ? "passed" : "inconclusive";
-    const eventId = "acrcloud-" + crypto.randomUUID();
     const completed = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
       p_job_id: jobId, p_video_id: videoId, p_stream_video_id: streamId,
       p_provider_event_id: eventId, p_status: status,
