@@ -40,7 +40,8 @@ object NativeVideoUploadWork {
         mediaKind: String,
         affiliateLink: String,
         location: String?,
-        locationVisibility: String
+        locationVisibility: String,
+        licensedMusicTrackId: String? = null
     ): UUID {
         val data = Data.Builder()
             .putString(KEY_URI, uri.toString())
@@ -54,6 +55,7 @@ object NativeVideoUploadWork {
             .putString(KEY_AFFILIATE, NativeVideoUploadPolicy.bounded(affiliateLink, NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH))
             .putString(KEY_LOCATION, location?.let { NativeVideoUploadPolicy.bounded(it, NativeVideoUploadPolicy.MAX_LOCATION_LENGTH) })
             .putString(KEY_LOCATION_VISIBILITY, locationVisibility)
+            .putString(KEY_LICENSED_MUSIC_TRACK_ID, licensedMusicTrackId)
             .build()
         val request = OneTimeWorkRequestBuilder<NativeVideoUploadWorker>()
             .setInputData(data)
@@ -134,6 +136,7 @@ object NativeVideoUploadWork {
     internal const val KEY_AFFILIATE = "affiliate_link"
     internal const val KEY_LOCATION = "location_json"
     internal const val KEY_LOCATION_VISIBILITY = "location_visibility"
+    internal const val KEY_LICENSED_MUSIC_TRACK_ID = "licensed_music_track_id"
     private const val NOTIFICATION_ID = 7318
 }
 
@@ -178,6 +181,7 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_AFFILIATE).orEmpty(),
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
+                inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID),
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
