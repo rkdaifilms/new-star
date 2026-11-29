@@ -50,6 +50,7 @@ Deno.test("copyright scan sessions are private, one-time, and required for every
     "revoke all on public.music_copyright_scan_sessions from public, anon, authenticated",
     "grant all on public.music_copyright_scan_sessions to service_role",
     "add column if not exists copyright_scan_id uuid",
+    "create trigger videos_enforce_copyright_scan_session",
     "before insert on public.videos",
     "if new.licensed_music_track_id is not null then",
     "auth.uid()::text is distinct from new.user_id",
@@ -57,6 +58,8 @@ Deno.test("copyright scan sessions are private, one-time, and required for every
     "v_scan.expires_at <= now()",
     "v_scan.consumed_at is not null",
     "set consumed_at = now(), video_id = new.id",
+    "ON CONFLICT DO NOTHING insert must not consume the one-time scan again",
+    "Cloudflare video ID is already owned by another account",
     "ON CONFLICT DO NOTHING insert must not consume the one-time scan again",
     "v_track.video_synchronization_allowed is distinct from true",
     "Cloudflare video ID is already owned by another account"
