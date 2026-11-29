@@ -2808,19 +2808,6 @@ fun NativeUploadScreen(session: NativeSession) {
         status = "Checking…"
         scope.launch {
             try {
-                val activeSession = NativeSupabase.validSession(context)
-                    ?.takeIf { it.userId == session.userId } ?: error("Login session सत्यापित नहीं हो सका।")
-                val outcome = NativeCopyrightScan.scan(context, uri, activeSession, rightsConfirmed, selectedLicensedMusic?.id)
-                copyrightScanSessionId = outcome.scanSessionId
-                copyrightReviewStatus = outcome.note
-                copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload && !outcome.scanSessionId.isNullOrBlank()
-                if (!copyrightReviewed) {
-                    status = if (outcome.scanStatus == "match_found") "Copyright match मिला। वीडियो upload रोक दिया गया; review जरूरी है।"
-                        else "Copyright जाँच पूरी नहीं हुई। Upload सुरक्षित रूप से रोक दिया गया।"
-                    advancedOptionsOpen = true
-                    uploading = false
-                    return@launch
-                }
                 val tags = hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }
                     .filter { it.isNotBlank() }.distinct().take(20).joinToString(" ") { "#$it" }
                 val credit = selectedLicensedMusic?.let { track ->
@@ -2832,12 +2819,12 @@ fun NativeUploadScreen(session: NativeSession) {
                     context, uri, session.userId, title, publishDescription, category,
                     visibility, audienceType, mediaKind, affiliateLink,
                     selectedLocation?.toString(), locationVisibility,
-                    licensedMusicTrackId = selectedLicensedMusic?.id,
-                    copyrightScanId = copyrightScanSessionId
+                    licensedMusicTrackId = selectedLicensedMusic?.id
                 )
                 hasRecoverableUpload = true
                 progress = 0
-                status = "Upload शुरू हुआ।"
+                copyrightReviewStatus = "Upload के साथ Copyright Scan भी चल रहा है। जाँच पूरी होने तक वीडियो Public नहीं होगा।"
+                status = "Upload और Copyright Scan शुरू हुए।"
             } catch (error: Exception) {
                 uploading = false
                 status = error.message ?: "Upload शुरू नहीं हो सका।"
@@ -3832,6 +3819,7 @@ internal object NativeVideoUploader {
         location: JSONObject?, locationVisibility: String,
         licensedMusicTrackId: String?,
         copyrightScanId: String?,
+        beforeFinalize: suspend () -> String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         suspend fun licensedTrackAvailable(activeSession: NativeSession, trackId: String?): Boolean {
@@ -4116,6 +4104,14 @@ internal object NativeVideoUploader {
             }
         }
         }
+        // Upload bytes and the initial audio fingerprint run concurrently.
+        // Do not create a database video row until the scan has returned a
+        // valid, one-time no-match session; the server then performs its own
+        // final Cloudflare-media scan before making the video public.
+        val verifiedCopyrightScanId = beforeFinalize()
+        require(verifiedCopyrightScanId.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
+            "Copyright scan session अमान्य है; वीडियो Public नहीं किया गया।"
+        }
         // Long uploads can outlive the original Supabase access token.
         // Refresh from the encrypted session store before creating/finalizing
         // the database row and polling processing status.
@@ -4155,7 +4151,7 @@ internal object NativeVideoUploader {
             put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
             put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
-            put("copyright_scan_id", copyrightScanId ?: JSONObject.NULL)
+            put("copyright_scan_id", verifiedCopyrightScanId)
             put("music_copyright_status", effectiveMusicCopyrightStatus)
         }
         val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
