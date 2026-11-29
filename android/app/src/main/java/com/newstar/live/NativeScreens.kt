@@ -210,6 +210,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     )) }
     var refresh by remember { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
+    var activeProfileVideoId by remember(session.userId) { mutableStateOf<String?>(null) }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
             when (videoTab) {
@@ -236,7 +237,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         if (updated != null) {
             val updatedId = updated.optString("id")
             videos = videos.map { current ->
-                if (current.optString("id") == updatedId) updated else current
+                if (current.optString("id") != updatedId) current
+                else JSONObject(current.toString()).apply {
+                    put("caption", updated.optString("caption"))
+                    put("tags", updated.optJSONArray("tags") ?: JSONArray())
+                    put("visibility", updated.optString("visibility", "public"))
+                }
             }
             videoManagerNotice = videoManagerState.message.orEmpty()
             selectedVideoForManagement = null
@@ -326,7 +332,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     "/rest/v1/creator_profile_extras",
                     JSONObject().put("user_id", session.userId)
                         .put("cover_url", url)
-                        .put("cover_transform", metadata.optJSONObject("cover_transform") ?: JSONObject()),
+                        .put("cover_transform", metadata.optJSONObject("cover_transform") ?: JSONObject())
+                        .put("website", socialLinks["website"].orEmpty())
+                        .put("facebook", socialLinks["facebook"].orEmpty())
+                        .put("instagram", socialLinks["instagram"].orEmpty())
+                        .put("youtube", socialLinks["youtube"].orEmpty())
+                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
                     session
                 )
                 coverUrl = url
@@ -382,7 +393,24 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
-            videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            val sourceVideos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            if (sourceVideos.isEmpty()) {
+                videos = emptyList()
+            } else {
+                val videoIds = JSONArray().apply { sourceVideos.forEach { put(it.optString("id")) } }
+                val playbackResult = NativeSupabase.invokeFunction(
+                    "video-url",
+                    JSONObject().put("video_ids", videoIds),
+                    session
+                )
+                require(playbackResult.optBoolean("ok")) {
+                    "आपके वीडियो के सुरक्षित Playback URL नहीं मिल सके। Refresh करके दोबारा कोशिश करें।"
+                }
+                val playbackUrls = playbackResult.optJSONObject("urls") ?: JSONObject()
+                videos = sourceVideos.map { row ->
+                    JSONObject(row.toString()).put("playback_url", playbackUrls.optString(row.optString("id")))
+                }
+            }
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
@@ -681,7 +709,26 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 filteredVideos.forEach { item ->
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val profileVideoId = item.optString("id")
+                            val playbackUrl = item.optString("playback_url")
+                            if (activeProfileVideoId == profileVideoId && playbackUrl.startsWith("https://")) {
+                                NativeProfileVideoPreview(
+                                    playbackUrl = playbackUrl,
+                                    videoType = item.optString("video_type"),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { activeProfileVideoId = null }
+                                ) { Text("Close player") }
+                            } else {
+                                OutlinedButton(
+                                    enabled = playbackUrl.startsWith("https://"),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { activeProfileVideoId = profileVideoId }
+                                ) { Text(if (playbackUrl.startsWith("https://")) "▶ Play video" else "Playback unavailable · Refresh") }
+                            }
                             Text(item.optString("caption").ifBlank { "Untitled video" })
                             Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
                             Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
