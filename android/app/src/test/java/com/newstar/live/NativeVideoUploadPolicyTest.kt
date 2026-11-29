@@ -42,7 +42,6 @@ class NativeVideoUploadPolicyTest {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60))
         assertEquals("long", NativeVideoUploadPolicy.videoType(61))
-        assertEquals("long", NativeVideoUploadPolicy.videoType(61))
         assertEquals("long", NativeVideoUploadPolicy.videoType(600))
     }
 
