@@ -70,6 +70,7 @@ private data class OpenverseAudioCandidate(
     val audioUrl: String?,
     val sourcePage: String,
     val license: String,
+    val licenseId: String,
     val licenseVersion: String,
     val licenseUrl: String,
     val attribution: String,
@@ -105,6 +106,9 @@ private object OpenverseAudioDiscovery {
                         audioUrl = audioUrl,
                         sourcePage = sourcePage,
                         license = item.optString("license"),
+                        licenseId = item.optString("licenseId").ifBlank {
+                            item.optString("license").lowercase(Locale.ROOT)
+                        },
                         licenseVersion = item.optString("licenseVersion"),
                         licenseUrl = licenseUrl,
                         attribution = item.optString("attribution"),
@@ -411,6 +415,19 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                         Text(
                             listOf(track.creator, track.provider, track.license, track.licenseVersion)
                                 .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val licenseGuidance = remember(track.licenseId) {
+                            NativeOpenverseLicensePolicy.guidance(track.licenseId)
+                        }
+                        Text(
+                            licenseGuidance.shortName,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (licenseGuidance.recognized) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            licenseGuidance.obligations,
                             style = MaterialTheme.typography.bodySmall
                         )
                         track.durationSeconds?.let {
