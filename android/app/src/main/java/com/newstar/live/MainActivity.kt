@@ -3988,7 +3988,7 @@ internal fun NativeVideoCard(
                                 Text(
                                     row.optString("comment"),
                                     modifier = Modifier.pointerInput(row.optString("id")) {
-                                        androidx.compose.foundation.gestures.detectTapGestures(
+                                        detectTapGestures(
                                             onLongPress = { commentActionTarget = row }
                                         )
                                     }
