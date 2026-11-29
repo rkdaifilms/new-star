@@ -6,6 +6,30 @@ import org.junit.Test
 
 class NativeMusicSearchPolicyTest {
     @Test
+    fun allLanguagesDisablesAppAndDeviceLanguageRankingHints() {
+        assertEquals(
+            null to null,
+            NativeMusicSearchPolicy.languageHints("all", "ne-NP", "en-US")
+        )
+    }
+
+    @Test
+    fun autoUsesAppLanguageThenDeviceFallback() {
+        assertEquals(
+            "ne-NP" to "en-US",
+            NativeMusicSearchPolicy.languageHints("auto", "ne-NP", "en-US")
+        )
+    }
+
+    @Test
+    fun explicitLanguageUsesSelectionAndDeviceFallback() {
+        assertEquals(
+            "bho-IN" to "en-US",
+            NativeMusicSearchPolicy.languageHints("bho-IN", "ne-NP", "en-US")
+        )
+    }
+
+    @Test
     fun preservesTheCreatorsExactSearchTextAndScript() {
         val request = NativeMusicSearchPolicy.buildRequest(
             "नेपाली लोक गीत", "ne-NP", "en-US", "np"
