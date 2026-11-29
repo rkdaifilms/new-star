@@ -2442,6 +2442,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var splitAtSeconds by remember { mutableStateOf("") }
     var splitParts by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var musicUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedLicensedMusic by remember { mutableStateOf<LicensedMusicTrack?>(null) }
     var musicCategory by remember { mutableStateOf("song") }
     var rightsConfirmed by remember { mutableStateOf(false) }
     var copyrightReviewed by remember { mutableStateOf(false) }
@@ -2504,6 +2505,7 @@ fun NativeUploadScreen(session: NativeSession) {
         splitParts.forEach { deleteNativeEditorTemp(context, it) }
         // A new video must never inherit the previous video's selected track or voiceover.
         musicUri = null
+        selectedLicensedMusic = null
         voiceoverFile?.delete()
         voiceoverFile = null
         voiceRecordingFile?.delete()
@@ -2640,6 +2642,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     }
                 }
                 musicUri = uri
+                selectedLicensedMusic = null
                 rightsConfirmed = false
                 copyrightReviewed = false
                 copyrightReviewStatus = "नया audio चुना गया है। उसके उपयोग के अधिकार की पुष्टि दोबारा करें।"
@@ -2650,6 +2653,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             } catch (error: Exception) {
                 musicUri = null
+                selectedLicensedMusic = null
                 audioStatus = error.message ?: "यह audio चुना नहीं जा सका।"
             }
         }
@@ -2800,8 +2804,21 @@ fun NativeUploadScreen(session: NativeSession) {
                     )
                 }
             }
+            val licensedMusic = selectedLicensedMusic
+            val publishDescription = if (licensedMusic == null) description else {
+                val credit = buildString {
+                    append("Music: ${licensedMusic.title} — ${licensedMusic.artist}.")
+                    licensedMusic.attributionText.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
+                    licensedMusic.sourceUrl?.let { append("\nSource: ").append(it) }
+                    licensedMusic.licenseUrl?.let { append("\nLicense: ").append(it) }
+                    if (licensedMusic.licenseId in setOf("by", "by-sa")) {
+                        append("\nLicense: CC ").append(licensedMusic.licenseId.uppercase()).append(" ").append(licensedMusic.licenseVersion)
+                    }
+                }
+                listOf(description.trim(), credit).filter { it.isNotBlank() }.joinToString("\n\n")
+            }
             NativeVideoUploadWork.enqueue(
-                context, uri, session.userId, title, description, category,
+                context, uri, session.userId, title, publishDescription, category,
                 visibility, audienceType, mediaKind, affiliateLink,
                 selectedLocation?.toString(), locationVisibility
             )
@@ -3027,9 +3044,84 @@ fun NativeUploadScreen(session: NativeSession) {
             }
             Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
             Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
-            NativeLicensedMusicSearch(session = session, modifier = Modifier.padding(vertical = 8.dp))
+            NativeLicensedMusicSearch(
+                session = session,
+                modifier = Modifier.padding(vertical = 8.dp),
+                onSelectTrack = { track ->
+                    scope.launch {
+                        try {
+                            val source = track.previewUrl ?: error("इस approved track की audio file उपलब्ध नहीं है।")
+                            val audioFile = withContext(Dispatchers.IO) {
+                                val connection = (URL(source).openConnection() as HttpURLConnection).apply {
+                                    connectTimeout = 15_000
+                                    readTimeout = 30_000
+                                    instanceFollowRedirects = true
+                                    requestMethod = "GET"
+                                }
+                                try {
+                                    connection.connect()
+                                    require(connection.url.protocol == "https") { "Music source ने सुरक्षित HTTPS connection नहीं दिया।" }
+                                    require(connection.responseCode in 200..299) { "Music source अभी उपलब्ध नहीं है।" }
+                                    val contentLength = connection.contentLengthLong
+                                    require(contentLength <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
+                                    val destination = File(context.cacheDir, "licensed-music-${track.id}.audio")
+                                    var total = 0L
+                                    connection.inputStream.use { input ->
+                                        destination.outputStream().use { output ->
+                                            val buffer = ByteArray(64 * 1024)
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                total += count
+                                                require(total <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
+                                                output.write(buffer, 0, count)
+                                            }
+                                        }
+                                    }
+                                    require(total > 0L) { "Music source ने खाली audio file दी।" }
+                                    destination
+                                } catch (error: Exception) {
+                                    File(context.cacheDir, "licensed-music-${track.id}.audio").delete()
+                                    throw error
+                                } finally {
+                                    connection.disconnect()
+                                }
+                            }
+                            musicUri = Uri.fromFile(audioFile)
+                            selectedLicensedMusic = track
+                            musicCategory = "song"
+                            rightsConfirmed = false
+                            copyrightReviewed = false
+                            copyrightReviewStatus = "Licensed track चुना गया। Video और बाकी audio rights की जाँच फिर से करें।"
+                            audioStatus = "Approved catalog track चुना गया: ${track.title}"
+                        } catch (error: Exception) {
+                            audioStatus = error.message ?: "Licensed music वीडियो में नहीं जुड़ सका।"
+                        }
+                    }
+                }
+            )
             Text("Music Library", style = MaterialTheme.typography.titleMedium)
-            Text("अपने डिवाइस से गाना या Shorts के लिए छोटा music clip चुनें। इस समय New Star में licensed online music catalog उपलब्ध नहीं है।", style = MaterialTheme.typography.bodySmall)
+            Text("Approved global catalog के गाने ऊपर से सीधे वीडियो में जोड़ें। अपने device की audio file भी चुन सकते हैं, लेकिन उसके rights आपको खुद verify करने होंगे।", style = MaterialTheme.typography.bodySmall)
+            selectedLicensedMusic?.let { track ->
+                Text(
+                    "Selected licensed track: ${track.title} · ${track.licenseId.uppercase()} ${track.licenseVersion}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "Attribution: ${track.attributionText.ifBlank { "No attribution text supplied" }}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    enabled = !uploading,
+                    onClick = {
+                        musicUri = null
+                        selectedLicensedMusic = null
+                        rightsConfirmed = false
+                        copyrightReviewed = false
+                        audioStatus = "Licensed music हटाया गया।"
+                    }
+                ) { Text("Remove catalog music") }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = musicCategory == "song",
