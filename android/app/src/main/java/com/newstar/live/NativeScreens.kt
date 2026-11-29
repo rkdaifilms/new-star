@@ -211,6 +211,11 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
+    var pendingAvatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var avatarZoom by remember { mutableFloatStateOf(1f) }
+    var avatarCropX by remember { mutableFloatStateOf(0f) }
+    var avatarCropY by remember { mutableFloatStateOf(0f) }
+    var avatarCropBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
     var fullName by remember { mutableStateOf("") }
@@ -321,23 +326,21 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             photoBusy = true
             error = ""
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("Avatar फोटो पढ़ नहीं सकी।")
-                require(bytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
-                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
-                val user = NativeSupabase.currentUser(session)
-                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                metadata.put("avatar_url", url)
-                NativeSupabase.updateUserMetadata(metadata, session)
-                NativeSupabase.patch("/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
-                    JSONObject().put("avatar_url", url), session)
-                avatarUrl = url
-                refresh++
-            } catch (e: Exception) { error = e.message ?: "Avatar upload असफल हुआ।" }
+                val decoded = withContext(Dispatchers.IO) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "यह फोटो पढ़ी नहीं जा सकी।" }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: error("Avatar फोटो पढ़ नहीं सकी।")
+                }
+                pendingAvatarBitmap = decoded
+                avatarZoom = 1f
+                avatarCropX = 0f
+                avatarCropY = 0f
+            } catch (e: Exception) { error = e.message ?: "Avatar फोटो नहीं खुली।" }
             finally { photoBusy = false }
         }
     }
@@ -948,6 +951,115 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         }
                         repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
+                }
+            }
+        }
+    }
+
+    pendingAvatarBitmap?.let { sourceBitmap ->
+        Dialog(
+            onDismissRequest = { if (!avatarCropBusy) pendingAvatarBitmap = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Profile Photo Crop", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("फोटो को Zoom करके सही जगह सेट करें।", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Image(
+                        bitmap = sourceBitmap.asImageBitmap(),
+                        contentDescription = "Profile photo crop preview",
+                        modifier = Modifier.size(224.dp).clip(CircleShape)
+                            .graphicsLayer {
+                                scaleX = avatarZoom
+                                scaleY = avatarZoom
+                                translationX = avatarCropX * 55.dp.toPx()
+                                translationY = avatarCropY * 55.dp.toPx()
+                            },
+                        contentScale = ContentScale.Crop
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Zoom")
+                        Text("${"%.1f".format(avatarZoom)}×")
+                    }
+                    Slider(value = avatarZoom, onValueChange = { avatarZoom = it }, valueRange = 1f..3.5f)
+                    Text("Horizontal framing")
+                    Slider(value = avatarCropX, onValueChange = { avatarCropX = it }, valueRange = -1f..1f)
+                    Text("Vertical framing")
+                    Slider(value = avatarCropY, onValueChange = { avatarCropY = it }, valueRange = -1f..1f)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = !avatarCropBusy,
+                            onClick = { avatarZoom = 1f; avatarCropX = 0f; avatarCropY = 0f }
+                        ) { Text("Reset") }
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            enabled = !avatarCropBusy,
+                            onClick = {
+                                scope.launch {
+                                    avatarCropBusy = true
+                                    photoBusy = true
+                                    error = ""
+                                    try {
+                                        val croppedBytes = withContext(Dispatchers.IO) {
+                                            val side = (minOf(sourceBitmap.width, sourceBitmap.height) / avatarZoom)
+                                                .toInt().coerceAtLeast(1)
+                                            val maxLeft = (sourceBitmap.width - side).coerceAtLeast(0)
+                                            val maxTop = (sourceBitmap.height - side).coerceAtLeast(0)
+                                            val left = ((maxLeft * (avatarCropX + 1f) / 2f).toInt())
+                                                .coerceIn(0, maxLeft)
+                                            val top = ((maxTop * (avatarCropY + 1f) / 2f).toInt())
+                                                .coerceIn(0, maxTop)
+                                            val cropped = Bitmap.createBitmap(sourceBitmap, left, top, side, side)
+                                            java.io.ByteArrayOutputStream().use { output ->
+                                                check(cropped.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                                                    "फोटो crop नहीं हो सकी।"
+                                                }
+                                                output.toByteArray()
+                                            }
+                                        }
+                                        require(croppedBytes.size in 1..(8 * 1024 * 1024)) {
+                                            "Crop की गई फोटो 8 MB से बड़ी है।"
+                                        }
+                                        val path = "${session.userId}/avatar_${System.currentTimeMillis()}.jpg"
+                                        val url = NativeSupabase.uploadPublicObject(
+                                            "avatars", path, croppedBytes, "image/jpeg", session
+                                        )
+                                        val user = NativeSupabase.currentUser(session)
+                                        val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                        metadata.put("avatar_url", url)
+                                        NativeSupabase.updateUserMetadata(metadata, session)
+                                        NativeSupabase.patch(
+                                            "/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
+                                            JSONObject().put("avatar_url", url), session
+                                        )
+                                        avatarUrl = url
+                                        pendingAvatarBitmap = null
+                                        refresh++
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Avatar upload असफल हुआ।"
+                                    } finally {
+                                        avatarCropBusy = false
+                                        photoBusy = false
+                                    }
+                                }
+                            }
+                        ) { Text(if (avatarCropBusy) "Saving…" else "Crop & Save") }
+                    }
+                    TextButton(
+                        enabled = !avatarCropBusy,
+                        onClick = { pendingAvatarBitmap = null }
+                    ) { Text("Cancel") }
                 }
             }
         }
