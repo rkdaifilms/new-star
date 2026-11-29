@@ -1,10 +1,12 @@
 import base64
 import hashlib
 import hmac
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from worker import signed_headers, valid_download_url
+from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_url
 
 
 class WorkerSecurityTests(unittest.TestCase):
@@ -52,6 +54,31 @@ class WorkerSecurityTests(unittest.TestCase):
         worker.cloudflare("GET", "abcdefgh1234", audio_only=True)
         self.assertTrue(worker.session.calls[0][1].endswith("/downloads/audio"))
         self.assertTrue(worker.session.calls[1][1].endswith("/downloads/audio"))
+
+    def test_audio_download_rejects_redirect_chain_over_limit(self):
+        class Response:
+            status_code = 302
+            headers = {"Location": "https://customer-a.cloudflarestream.com/next"}
+            def close(self):
+                pass
+
+        class Session:
+            def __init__(self):
+                self.calls = 0
+            def get(self, url, **kwargs):
+                self.calls += 1
+                return Response()
+
+        worker = object.__new__(CopyrightWorker)
+        worker.session = Session()
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "audio.m4a"
+            with self.assertRaisesRegex(WorkerError, "redirect limit"):
+                worker.download_audio(
+                    "https://customer-a.cloudflarestream.com/start", target
+                )
+        self.assertEqual(worker.session.calls, 4)
+        self.assertFalse(target.exists())
 
     def test_default_download_uses_default_endpoint(self):
         class Response:
