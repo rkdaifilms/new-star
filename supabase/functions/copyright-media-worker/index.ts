@@ -51,11 +51,12 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === "heartbeat") {
     const jobId = typeof body.job_id === "string" ? body.job_id : "";
-    if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
+    const attempt = body.attempt;
+    if (!/^[0-9a-f-]{36}$/i.test(jobId) || !Number.isInteger(attempt) || Number(attempt) < 1) {
       return json({ ok: false, error: "Invalid copyright scan job ID" }, 400);
     }
     const { data, error } = await admin.schema("private")
-      .rpc("heartbeat_copyright_media_scan_job", { p_job_id: jobId });
+      .rpc("heartbeat_copyright_media_scan_job", { p_job_id: jobId, p_attempt: attempt });
     if (error) return json({ ok: false, error: "Could not refresh copyright scan job lease" }, 503);
     if (data !== true) return json({ ok: false, error: "Copyright scan job is no longer claimed" }, 409);
     return json({ ok: true, heartbeat: true });
@@ -80,18 +81,19 @@ Deno.serve(async (req: Request) => {
     const jobId = typeof body.job_id === "string" ? body.job_id : "";
     const videoId = typeof body.video_id === "string" ? body.video_id : "";
     const streamId = typeof body.stream_video_id === "string" ? body.stream_video_id : "";
+    const attempt = body.attempt;
     const samples = Array.isArray(body.samples) ? body.samples : [];
     if (!/^[0-9a-f-]{36}$/i.test(jobId) || !/^[0-9a-f-]{36}$/i.test(videoId) ||
-        !/^[a-zA-Z0-9_-]{8,128}$/.test(streamId) || samples.length !== 2 ||
+        !/^[a-zA-Z0-9_-]{8,128}$/.test(streamId) || !Number.isInteger(attempt) || Number(attempt) < 1 || samples.length !== 2 ||
         samples.some((sample) => typeof sample !== "string" || sample.length < 100 || sample.length > 1_400_000)) {
       return json({ ok: false, error: "Two bounded base64 audio samples are required" }, 400);
     }
 
     const { data: job, error: jobError } = await admin.schema("private")
       .from("copyright_media_scan_jobs")
-      .select("id,video_id,stream_video_id,status")
+      .select("id,video_id,stream_video_id,status,attempts")
       .eq("id", jobId).maybeSingle();
-    if (jobError || !job || job.video_id !== videoId || job.stream_video_id !== streamId || job.status !== "scanning") {
+    if (jobError || !job || job.video_id !== videoId || job.stream_video_id !== streamId || job.status !== "scanning" || job.attempts !== attempt) {
       return json({ ok: false, error: "Claimed copyright scan job not found or media identity mismatch" }, 409);
     }
 
@@ -155,7 +157,7 @@ Deno.serve(async (req: Request) => {
     const completeInconclusive = async (reason: string, providerCode?: number) => {
       const completed = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
         p_job_id: jobId, p_video_id: videoId, p_stream_video_id: streamId,
-        p_provider_event_id: eventId, p_status: "inconclusive",
+        p_provider_event_id: eventId, p_status: "inconclusive", p_attempt: attempt,
         p_result: { provider: "acrcloud", status: "inconclusive", samples_checked: audioSamples.length,
           ...(providerCode === undefined ? {} : { provider_code: providerCode }), reason },
       });
@@ -182,7 +184,7 @@ Deno.serve(async (req: Request) => {
     const status = matches.length ? "match_found" : noMatchCount === 2 ? "passed" : "inconclusive";
     const completed = await admin.schema("private").rpc("complete_copyright_media_scan_job", {
       p_job_id: jobId, p_video_id: videoId, p_stream_video_id: streamId,
-      p_provider_event_id: eventId, p_status: status,
+      p_provider_event_id: eventId, p_status: status, p_attempt: attempt,
       p_result: { provider: "acrcloud", status, samples_checked: 2, matches },
     });
     if (completed.error) return json({ ok: false, retry: true, error: "Could not save ACRCloud identification result" }, 503);
@@ -201,10 +203,11 @@ Deno.serve(async (req: Request) => {
   const jobId = typeof body.job_id === "string" ? body.job_id : "";
   const videoId = typeof body.video_id === "string" ? body.video_id : "";
   const streamId = typeof body.stream_video_id === "string" ? body.stream_video_id : "";
+  const attempt = body.attempt;
   const eventId = typeof body.provider_event_id === "string" ? body.provider_event_id.slice(0, 180) : "";
   const status = typeof body.status === "string" ? body.status : "";
   if (!/^[0-9a-f-]{36}$/i.test(jobId) || !/^[0-9a-f-]{36}$/i.test(videoId) ||
-      !/^[a-zA-Z0-9_-]{8,128}$/.test(streamId) || eventId.length < 3 ||
+      !/^[a-zA-Z0-9_-]{8,128}$/.test(streamId) || !Number.isInteger(attempt) || Number(attempt) < 1 || eventId.length < 3 ||
       !["passed", "match_found", "inconclusive", "failed"].includes(status)) {
     return json({ ok: false, error: "Invalid scan completion fields" }, 400);
   }
@@ -232,6 +235,7 @@ Deno.serve(async (req: Request) => {
     p_stream_video_id: streamId,
     p_provider_event_id: eventId,
     p_status: status,
+    p_attempt: attempt,
     p_result: {
       provider: resultProvider,
       status,
