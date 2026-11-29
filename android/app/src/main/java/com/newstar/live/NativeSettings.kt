@@ -46,6 +46,13 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(local.getString("language", "hi") ?: "hi") }
+    var selectedCountry by remember { mutableStateOf(local.getString("countryCode", java.util.Locale.getDefault().country).orEmpty().uppercase().takeIf { it in java.util.Locale.getISOCountries() } ?: "NP") }
+    var countryMenu by remember { mutableStateOf(false) }
+    val countryOptions = remember(language) {
+        java.util.Locale.getISOCountries().map { code ->
+            code to (java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.forLanguageTag(language)).ifBlank { code })
+        }.sortedBy { it.second.lowercase() }
+    }
     var theme by remember { mutableStateOf(local.getString("theme", "dark") ?: "dark") }
     var textScale by remember { mutableStateOf(local.getString("textScale", "1") ?: "1") }
     var reduceMotion by remember { mutableStateOf(local.getBoolean("reducedMotion", false)) }
@@ -69,7 +76,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
 
     fun currentPreferencesDocument(): JSONObject {
         val document = JSONObject()
-            .put("language", language).put("theme", theme)
+            .put("language", language).put("theme", theme).put("countryCode", selectedCountry)
             .put("accessibility", JSONObject().put("textScale", textScale.toDouble())
                 .put("reducedMotion", reduceMotion).put("highContrast", highContrast))
             .put("notifications", JSONObject().put("follows", notifyFollow).put("likes", notifyLike)
@@ -81,6 +88,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     fun applySyncedPreferences(document: JSONObject) {
         NativePreferencesSync.validString(document, "language", NativePreferencesSync.languages)?.let { language = it }
         NativePreferencesSync.validString(document, "theme", NativePreferencesSync.themes)?.let { theme = it }
+        document.optString("countryCode").uppercase().takeIf { it in java.util.Locale.getISOCountries() }?.let { selectedCountry = it }
         document.optJSONObject("accessibility")?.let { values ->
             NativePreferencesSync.validTextScale(values)?.let { textScale = it }
             NativePreferencesSync.validBoolean(values, "reducedMotion")?.let { reduceMotion = it }
@@ -95,6 +103,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         local.edit()
             .putString("language", language)
             .putString("theme", theme)
+            .putString("countryCode", selectedCountry)
             .putString("textScale", textScale)
             .putBoolean("reducedMotion", reduceMotion)
             .putBoolean("highContrast", highContrast)
@@ -113,7 +122,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     }
 
     fun localSave() {
-        local.edit().putString("language", language).putString("theme", theme)
+        local.edit().putString("language", language).putString("theme", theme).putString("countryCode", selectedCountry)
             .putString("textScale", textScale).putBoolean("reducedMotion", reduceMotion)
             .putBoolean("highContrast", highContrast).putBoolean("notifyFollow", notifyFollow)
             .putBoolean("notifyLike", notifyLike).putBoolean("notifyComment", notifyComment)
@@ -274,6 +283,22 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
                 ) }
             }
         }
+        Text("Country / Region")
+        Box {
+            OutlinedButton(onClick = { countryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(countryOptions.firstOrNull { it.first == selectedCountry }?.let { "${it.second} (${it.first})" } ?: selectedCountry)
+            }
+            DropdownMenu(expanded = countryMenu, onDismissRequest = { countryMenu = false }) {
+                countryOptions.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text("${item.second} (${item.first})") },
+                        onClick = { selectedCountry = item.first; countryMenu = false; localSave() }
+                    )
+                }
+            }
+        }
+        Text("यह देश सेटिंग भाषा और स्थानीय कंटेंट खोज को प्राथमिकता दे सकती है; दूसरे देशों के गाने/क्रिएटर खोजने पर रोक नहीं लगाती। भुगतान या payout उपलब्धता इससे सक्रिय नहीं होती।",
+            style = MaterialTheme.typography.bodySmall)
         Text("App Theme")
         Box {
             OutlinedButton(onClick = { themeMenu = true }, modifier = Modifier.fillMaxWidth()) {
