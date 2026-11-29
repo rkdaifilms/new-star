@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -216,6 +217,10 @@ internal fun NativeLicensedMusicSearch(
     var previewingId by remember { mutableStateOf<String?>(null) }
     var favorites by remember { mutableStateOf<List<NativeMusicFavorite>>(emptyList()) }
     var favoriteBusyKey by remember { mutableStateOf<String?>(null) }
+    var reportTrack by remember { mutableStateOf<LicensedMusicTrack?>(null) }
+    var reportReference by remember { mutableStateOf("") }
+    var reportEvidenceUrl by remember { mutableStateOf("") }
+    var reportBusy by remember { mutableStateOf(false) }
     var selectedMusicLanguage by remember { mutableStateOf("auto") }
     val musicLanguages = remember {
         listOf(
@@ -722,6 +727,14 @@ internal fun NativeLicensedMusicSearch(
                             val saved = favorites.any { it.key == NativeMusicFavorites.key("new-star", track.id) }
                             Text(if (saved) "Saved ✓" else "Save song")
                         }
+                        OutlinedButton(
+                            enabled = !loading && !reportBusy,
+                            onClick = {
+                                reportTrack = track
+                                reportReference = ""
+                                reportEvidenceUrl = ""
+                            }
+                        ) { Text("Report copyright") }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -729,6 +742,69 @@ internal fun NativeLicensedMusicSearch(
             Text(
                 "Preview सुनना final video में गाना इस्तेमाल करने की अनुमति नहीं है। Final Add Sound तभी खुलेगा जब provider का video-sync media access और license verify हो जाएगा।",
                 style = MaterialTheme.typography.bodySmall
+            )
+        }
+        reportTrack?.let { track ->
+            AlertDialog(
+                onDismissRequest = { if (!reportBusy) reportTrack = null },
+                title = { Text("Report music copyright claim") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("गाना: ${track.title}")
+                        OutlinedTextField(
+                            value = reportReference,
+                            onValueChange = { reportReference = it.take(180) },
+                            label = { Text("Claim reference / notice ID") },
+                            singleLine = true,
+                            enabled = !reportBusy
+                        )
+                        OutlinedTextField(
+                            value = reportEvidenceUrl,
+                            onValueChange = { reportEvidenceUrl = it.take(2048) },
+                            label = { Text("HTTPS evidence link") },
+                            singleLine = true,
+                            enabled = !reportBusy
+                        )
+                        Text("Evidence link में आधिकारिक claim notice या अधिकार-धारक की सूचना होनी चाहिए। गलत रिपोर्ट पर account action हो सकता है।")
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !reportBusy && reportReference.trim().length >= 3 && reportEvidenceUrl.trim().startsWith("https://"),
+                        onClick = {
+                            scope.launch {
+                                reportBusy = true
+                                try {
+                                    val response = NativeSupabase.invokeFunction(
+                                        "music-copyright-claims",
+                                        JSONObject()
+                                            .put("action", "report_track")
+                                            .put("track_id", track.id)
+                                            .put("claim_reference", reportReference.trim())
+                                            .put("claim_type", "platform_claim")
+                                            .put("evidence_url", reportEvidenceUrl.trim())
+                                            .put("details", "Reported from native music catalog"),
+                                        session
+                                    )
+                                    require(response.optBoolean("ok")) {
+                                        response.optString("error").ifBlank { "Copyright report submit नहीं हुआ।" }
+                                    }
+                                    tracks = tracks.filterNot { it.id == track.id }
+                                    favorites = NativeMusicFavorites.load(session)
+                                    message = "गाना quarantine कर दिया गया है। Owner review के लिए भेज दिया गया।"
+                                    reportTrack = null
+                                } catch (error: Exception) {
+                                    message = error.message ?: "Copyright report submit नहीं हुआ।"
+                                } finally {
+                                    reportBusy = false
+                                }
+                            }
+                        }
+                    ) { Text(if (reportBusy) "Submitting…" else "Submit report") }
+                },
+                dismissButton = {
+                    OutlinedButton(enabled = !reportBusy, onClick = { reportTrack = null }) { Text("Cancel") }
+                }
             )
         }
     }
