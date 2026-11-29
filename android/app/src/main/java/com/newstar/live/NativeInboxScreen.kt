@@ -609,6 +609,16 @@ fun NativeInboxScreen(
                                                 Text("Open full image")
                                             }
                                         }
+                                        NativeInboxAttachmentPolicy.isInlineVideo(mediaPath) -> {
+                                            NativeInboxVideoAttachment(
+                                                videoUrl = signed,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .widthIn(max = 280.dp)
+                                                    .height(210.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                            )
+                                        }
                                         else -> TextButton(onClick = openAttachment) {
                                             Text(NativeInboxAttachmentPolicy.attachmentActionLabel(mediaPath))
                                         }
