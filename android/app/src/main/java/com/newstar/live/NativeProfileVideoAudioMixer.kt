@@ -85,16 +85,16 @@ internal class NativeProfileAudioMixerRepository(private val application: Applic
         var uploadedPath: String? = null
         try {
             require(rendered.isFile && rendered.length() > 10_000L) { "Audio mix export खाली या अधूरा है।" }
-            val path = "${session.userId}/${videoId}-audio-${UUID.randomUUID()}.mp4"
-            uploadedPath = path
-            val storageRef = NativeSupabase.uploadVideoFile(path, rendered, session)
-            val encodedId = Uri.encode(videoId)
-            val encodedUser = Uri.encode(session.userId)
             // The private videos bucket is capped at 1 GiB. Reject larger
             // exports before starting the upload so the original stays untouched.
             require(rendered.length() <= 1_073_741_824L) {
                 "Audio mix export 1 GiB से बड़ा है। Original video सुरक्षित है; छोटी export quality चुनकर फिर कोशिश करें।"
             }
+            val path = "${session.userId}/${videoId}-audio-${UUID.randomUUID()}.mp4"
+            uploadedPath = path
+            val storageRef = NativeSupabase.uploadVideoFile(path, rendered, session)
+            val encodedId = Uri.encode(videoId)
+            val encodedUser = Uri.encode(session.userId)
             val response = NativeSupabase.patch(
                 "/rest/v1/videos?id=eq.$encodedId&user_id=eq.$encodedUser&select=id,video_url,video_provider,provider_video_id,provider_status,processing_status",
                 JSONObject()
