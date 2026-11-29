@@ -510,11 +510,11 @@ Deno.test("copyright fingerprint scan requires a signed-in user and validates bo
 Deno.test("copyright scan never treats no fingerprint match as proof of copyright clearance", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   for (const required of [
-    'scan_status: "no_match"',
-    "publish_allowed: false",
-    "requires_rights_review: true",
-    "This is not proof that the audio is copyright-free",
-    "hold_upload: true"
+    'scanStatus = recognized ? "match_found" : "no_match"',
+    "publishAllowed = !recognized",
+    "This is not copyright clearance",
+    "rights_attestation_required: true",
+    "publish_allowed: false"
   ]) {
     if (!source.includes(required)) throw new Error("Copyright scan fail-closed policy missing: " + required);
   }
@@ -523,12 +523,12 @@ Deno.test("copyright scan never treats no fingerprint match as proof of copyrigh
 Deno.test("copyright fingerprint matches and provider errors both hold publication for rights review", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   for (const required of [
-    'scan_status: recognized ? "match_found" : "no_match"',
+    'scanStatus = recognized ? "match_found" : "no_match"',
     "hold_upload: recognized",
-    'scan_status: "inconclusive"',
-    'scan_status: "scan_error"',
-    'scan_status: "unavailable"',
-    "publish_allowed: false"
+    'recordScan("inconclusive", false, true, false)',
+    'recordScan("scan_error", false, true, false)',
+    'recordScan("unavailable", false, true, false)',
+    "publishAllowed: false"
   ]) {
     if (!source.includes(required)) throw new Error("Copyright scan publish hold missing: " + required);
   }
@@ -545,7 +545,7 @@ Deno.test("copyright scan sessions are private, one-time, and required for unlic
     "add column if not exists copyright_scan_id uuid",
     "before insert on public.videos",
     "auth.uid()::text is distinct from new.user_id",
-    "v_scan.scan_status not in ('no_match','no_audio_track')",
+    "v_scan.scan_status <> 'no_match'",
     "v_scan.expires_at <= now()",
     "v_scan.consumed_at is not null",
     "set consumed_at = now(), video_id = new.id"
@@ -559,7 +559,7 @@ Deno.test("copyright scanner records auditable sessions and never authorizes una
   for (const required of [
     'admin.from("music_copyright_scan_sessions").insert',
     'recordScan("unavailable", false, true, false)',
-    'recordScan("match_found"',
+    'recordScan(scanStatus, publishAllowed, recognized, recognized, matches)',
     'recordScan("no_match", true, false, false)',
     'recordScan("inconclusive", false, true, false)',
     'payload.rights_attested !== true',
