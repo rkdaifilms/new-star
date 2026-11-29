@@ -169,7 +169,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        Text("⚙️ All Settings", style = MaterialTheme.typography.headlineSmall)
         Text("Account: ${session.email}", style = MaterialTheme.typography.bodyMedium)
         HorizontalDivider()
         Text("01 · Notifications", style = MaterialTheme.typography.titleLarge)
