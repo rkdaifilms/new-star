@@ -192,7 +192,7 @@ fun NativeAuthScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLogout: () -> Unit) {
+fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNavigate: (String) -> Unit, onLogout: () -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -208,6 +208,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
@@ -429,7 +430,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
             }
             followerCount = relationCounts.first
             followingCount = relationCounts.second
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             val sourceVideos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
             if (sourceVideos.isEmpty()) {
                 videos = emptyList()
@@ -446,35 +447,48 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                TextButton(onClick = onOpenSettings) { Text("⚙ Settings") }
-                TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
-                TextButton(onClick = onLogout) { Text("Logout") }
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Box {
+                IconButton(onClick = { profileMenuExpanded = true }) {
+                    Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                }
+                DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("⚙ Settings") }, onClick = { profileMenuExpanded = false; onOpenSettings() })
+                    DropdownMenuItem(text = { Text("📷 Create / Upload") }, onClick = { profileMenuExpanded = false; onNavigate("Upload") })
+                    DropdownMenuItem(text = { Text("💰 Wallet") }, onClick = { profileMenuExpanded = false; onNavigate("Wallet") })
+                    DropdownMenuItem(text = { Text("✉ Inbox") }, onClick = { profileMenuExpanded = false; onNavigate("Inbox") })
+                    DropdownMenuItem(text = { Text("💎 Monetization") }, onClick = { profileMenuExpanded = false; onNavigate("Monetization") })
+                    DropdownMenuItem(text = { Text("🔴 LIVE") }, onClick = { profileMenuExpanded = false; onNavigate("Live") })
+                    DropdownMenuItem(text = { Text("🎮 Gaming") }, onClick = { profileMenuExpanded = false; onNavigate("Gaming") })
+                    Divider()
+                    DropdownMenuItem(text = { Text("Log out") }, onClick = { profileMenuExpanded = false; onLogout() })
+                }
             }
         }
-        if (loading) CircularProgressIndicator()
-        else {
-            if (coverUrl.isNotBlank()) {
-                Text("Profile cover · 16:9", style = MaterialTheme.typography.titleSmall)
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
-                        .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize, editing) {
-                            if (editing) detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                    coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                    coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
-                                }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(36.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                    .onSizeChanged { coverPreviewSize = it }
+                    .pointerInput(coverPreviewSize, editing) {
+                        if (editing) detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
+                                coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
                             }
                         }
-                ) {
+                    }
+            ) {
+                if (coverUrl.isNotBlank()) {
                     AsyncImage(
-                        model = coverUrl, contentDescription = "Profile cover preview",
+                        model = coverUrl, contentDescription = "Profile cover",
                         modifier = Modifier.fillMaxSize().graphicsLayer {
                             scaleX = coverScale
                             scaleY = coverScale
@@ -483,8 +497,75 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
                         },
                         contentScale = ContentScale.Crop
                     )
+                } else {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center) {
+                        Text("NEW STAR", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    }
                 }
-                if (editing) {
+                IconButton(
+                    onClick = { coverPicker.launch(arrayOf("image/*")) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), CircleShape)
+                ) { Text("✎", color = androidx.compose.ui.graphics.Color.White) }
+            }
+            Box(Modifier.fillMaxWidth().height(66.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.offset(y = (-48).dp)) {
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl, contentDescription = "Profile photo",
+                            modifier = Modifier.size(112.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Box(Modifier.size(112.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center) {
+                            Text((fullName.ifBlank { username }.ifBlank { "N" }).take(1).uppercase(),
+                                style = MaterialTheme.typography.headlineLarge)
+                        }
+                    }
+                    IconButton(
+                        onClick = { avatarPicker.launch(arrayOf("image/*")) },
+                        modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary) }
+                }
+            }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(fullName.ifBlank { username.ifBlank { session.email } },
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("@${username.ifBlank { "creator" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (bio.isNotBlank()) Text(bio, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                val creatorLocation = profile?.optString("creator_location_name").orEmpty()
+                if (creatorLocation.isNotBlank() && locationVisibility == "public") {
+                    Text("📍 $creatorLocation", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(videos.size.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Videos", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(followerCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Followers", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(followingCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Following", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit Profile") }
+                    OutlinedButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) {
+                        Text("Refresh")
+                    }
+                }
+            }
+            if (editing) {
                 Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
                     style = MaterialTheme.typography.bodySmall)
                 Text("Zoom")
@@ -751,7 +832,48 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
                     }
                 }
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            if (editing) {
+                Text("एक उँगली से cover photo खिसकाएँ। Zoom और Position सेट करें।",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Cover zoom")
+                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
+                Text("Horizontal position")
+                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
+                Text("Vertical position")
+                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset cover") }
+                    Button(enabled = !coverSaveBusy && coverUrl.isNotBlank(), onClick = {
+                        scope.launch {
+                            coverSaveBusy = true
+                            error = ""
+                            try {
+                                val user = NativeSupabase.currentUser(session)
+                                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
+                                    .put("x", coverX.coerceIn(-50f, 50f))
+                                    .put("y", coverY.coerceIn(-50f, 50f))
+                                metadata.put("cover_url", coverUrl).put("cover_transform", transform)
+                                NativeSupabase.updateUserMetadata(metadata, session)
+                                NativeSupabase.upsert(
+                                    "/rest/v1/creator_profile_extras",
+                                    JSONObject().put("user_id", session.userId).put("cover_url", coverUrl)
+                                        .put("cover_transform", transform)
+                                        .put("website", socialLinks["website"].orEmpty())
+                                        .put("facebook", socialLinks["facebook"].orEmpty())
+                                        .put("instagram", socialLinks["instagram"].orEmpty())
+                                        .put("youtube", socialLinks["youtube"].orEmpty())
+                                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
+                                    session
+                                )
+                            } catch (e: Exception) { error = e.message ?: "Cover position सेव नहीं हुई।" }
+                            finally { coverSaveBusy = false }
+                        }
+                    }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
+                }
+            }
+            Text("My Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
@@ -759,41 +881,59 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredVideos.forEach { item ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (filteredVideos.isEmpty()) {
+                Text("इस श्रेणी में अभी कोई वीडियो नहीं है।", modifier = Modifier.padding(vertical = 28.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                filteredVideos.chunked(3).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        rowItems.forEach { item ->
                             val profileVideoId = item.optString("id")
-                            val playbackUrl = item.optString("playback_url")
-                            OutlinedButton(
-                                enabled = playbackUrl.startsWith("https://"),
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { activeProfileVideoIndex = filteredVideos.indexOfFirst { it.optString("id") == profileVideoId } }
-                            ) { Text(if (playbackUrl.startsWith("https://")) "▶ Open full-screen video" else "Playback unavailable · Refresh") }
-                            Text(item.optString("caption").ifBlank { "Untitled video" })
-                            Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
-                            Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
-                            Text(item.optString("processing_status"))
-                            OutlinedButton(
-                                enabled = !videoManagerState.busy,
-                                onClick = {
-                                    selectedVideoForManagement = item
-                                    confirmVideoDelete = false
-                                    editVideoTitle = item.optString("caption")
-                                    val currentTags = item.optJSONArray("tags") ?: JSONArray()
-                                    editVideoTags = (0 until currentTags.length()).joinToString(", ") {
-                                        currentTags.optString(it)
+                            val videoIndex = filteredVideos.indexOfFirst { it.optString("id") == profileVideoId }
+                            val isShort = item.optString("video_type").equals("short", true)
+                            Box(
+                                Modifier.weight(1f).aspectRatio(if (isShort) 9f / 16f else 16f / 9f)
+                                    .clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable(enabled = item.optString("playback_url").startsWith("https://")) {
+                                        activeProfileVideoIndex = videoIndex
                                     }
-                                    editVideoVisibility = item.optString("visibility")
-                                        .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
-                                    videoManager.clearFeedback()
+                            ) {
+                                val thumb = item.optString("thumbnail_url")
+                                if (thumb.startsWith("https://")) {
+                                    AsyncImage(model = thumb, contentDescription = "Video thumbnail",
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("▶", style = MaterialTheme.typography.headlineLarge)
+                                    }
                                 }
-                            ) { Text("⋮ Manage video") }
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
+                                    .padding(horizontal = 5.dp, vertical = 4.dp)) {
+                                    Text("▶ ${item.optInt("views_count")}",
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                                IconButton(
+                                    enabled = !videoManagerState.busy,
+                                    onClick = {
+                                        selectedVideoForManagement = item
+                                        confirmVideoDelete = false
+                                        editVideoTitle = item.optString("caption")
+                                        val currentTags = item.optJSONArray("tags") ?: JSONArray()
+                                        editVideoTags = (0 until currentTags.length()).joinToString(", ") { currentTags.optString(it) }
+                                        editVideoVisibility = item.optString("visibility")
+                                            .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
+                                        videoManager.clearFeedback()
+                                    },
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)
+                                        .size(30.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f), CircleShape)
+                                ) { Text("⋮", color = androidx.compose.ui.graphics.Color.White) }
+                            }
                         }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
             }
         }
     }
