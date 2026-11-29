@@ -44,6 +44,30 @@ Deno.serve(async (req: Request) => {
   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const action=String(body.action||"");
 
+  if (action==="create_content_report") {
+    const targetType=String(body.target_type||""), targetId=String(body.target_id||"").trim();
+    const reason=String(body.reason||""), details=typeof body.details==="string"?body.details.trim():null;
+    const allowedTargets=new Set(["video","comment","user"]);
+    const allowedReasons=new Set(["copyright","harassment","spam","scam","nudity_or_sexual_content","violence","dangerous_content","child_safety","privacy","other"]);
+    if (!allowedTargets.has(targetType) || !targetId || targetId.length>240 || !allowedReasons.has(reason) || (details!==null && details.length>1200)) {
+      return response({ok:false,error:"Report details are invalid. Check the target, reason, and description length."},400,headers);
+    }
+    const {count,error:countError}=await admin.from("content_reports").select("id",{count:"exact",head:true})
+      .eq("reporter_id",user.id).gte("created_at",new Date(Date.now()-24*60*60*1000).toISOString());
+    if (countError) return response({ok:false,error:"Could not verify the report limit"},503,headers);
+    if ((count||0)>=20) return response({ok:false,error:"You have reached the daily report limit. Please try again later."},429,headers);
+    const {data:report,error}=await admin.from("content_reports").insert({
+      reporter_id:user.id,target_type:targetType,target_id:targetId,reason,details
+    }).select("id,target_type,target_id,reason,status,created_at").single();
+    if (error || !report) return response({ok:false,error:"Your report could not be saved. Please retry."},500,headers);
+    const ownerRows=await admin.schema("private").from("admin_users").select("user_id").eq("role","owner");
+    const notices=[{user_id:user.id,actor_id:null,type:"content_report_received",message:"आपकी report दर्ज हो गई है। टीम इसकी निष्पक्ष समीक्षा करेगी। Report ID: "+report.id,is_read:false}];
+    for (const owner of ownerRows.data||[]) notices.push({user_id:owner.user_id,actor_id:user.id,type:"content_report_new",message:"New "+targetType+" report: "+reason,is_read:false});
+    const {error:noticeError}=await admin.from("notifications").insert(notices);
+    if (noticeError) console.error("Content report notification insert failed:",noticeError.message);
+    return response({ok:true,report,notification_created:!noticeError},201,headers);
+  }
+
   if (action==="create_ticket") {
     const category=String(body.category||"other"), subject=String(body.subject||"").trim(), description=String(body.description||"").trim();
     if (!categories.has(category) || subject.length<4 || subject.length>140 || description.length<10 || description.length>4000) {
