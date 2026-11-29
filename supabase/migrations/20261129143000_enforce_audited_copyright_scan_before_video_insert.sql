@@ -31,9 +31,26 @@ as $$
 declare
   v_scan public.music_copyright_scan_sessions%rowtype;
   v_track public.licensed_music_tracks%rowtype;
+  v_existing_user_id text;
 begin
   if auth.uid() is null or auth.uid()::text is distinct from new.user_id then
     raise exception 'Authenticated video owner required for copyright scan';
+  end if;
+
+  -- Cloudflare TUS finalization is retried after process death. A duplicate
+  -- ON CONFLICT DO NOTHING insert must not consume the one-time scan again.
+  if new.video_provider = 'cloudflare' and new.provider_video_id is not null then
+    select user_id into v_existing_user_id
+      from public.videos
+     where video_provider = 'cloudflare'
+       and provider_video_id = new.provider_video_id
+     limit 1;
+    if found then
+      if v_existing_user_id is distinct from new.user_id then
+        raise exception 'Cloudflare video ID is already owned by another account';
+      end if;
+      return new;
+    end if;
   end if;
 
   if new.licensed_music_track_id is not null then
