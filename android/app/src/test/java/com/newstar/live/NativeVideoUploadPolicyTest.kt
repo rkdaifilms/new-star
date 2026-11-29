@@ -35,6 +35,18 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun expiredTusSessionsAreDetectedForNotFoundAndGone() {
+        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (404).")))
+        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (410).")))
+    }
+
+    @Test
+    fun nonExpiredTusFailuresDoNotResetTheUpload() {
+        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (403).")))
+        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IOException("network timeout")))
+    }
+
+    @Test
     fun transientCloudflareAndAuthErrorsAreRetried() {
         assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("Cloudflare offset mismatch"), 1))
         assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("JWT token expired 401"), 2))
