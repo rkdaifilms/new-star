@@ -410,6 +410,17 @@ private fun NativeApp(
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
+    var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(page, runtimeConfig.toString()) {
+        val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
+        if (requiredFeature != null && !NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, requiredFeature)) {
+            blockedFeaturePage = page
+            page = "Feature Disabled"
+        } else if (page != "Feature Disabled") {
+            blockedFeaturePage = null
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -690,10 +701,16 @@ private fun NativeApp(
             session = session,
             onOpenCreator = { selectedCreatorId = it; page = "Creator" },
             onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
-            onNavigate = { page = it }
+            onNavigate = { page = it },
+            runtimeConfig = runtimeConfig
         )
     } else if (session == null) {
         NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
+    } else if (page == "Feature Disabled") {
+        NativeFeatureDisabledScreen(
+            featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
+            onBack = { page = "Home"; blockedFeaturePage = null }
+        )
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
@@ -797,12 +814,28 @@ private fun NativeApp(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
                     onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
-                    onNavigate = { page = it }
+                    onNavigate = { page = it },
+                    runtimeConfig = runtimeConfig
                 )
             }
         }
     }
     NativeRuntimeConfigBanner(runtimeConfig)
+}
+
+@Composable
+private fun NativeFeatureDisabledScreen(featureName: String, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+    ) {
+        Text("यह सुविधा अभी उपलब्ध नहीं है", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(8.dp))
+        Text("$featureName को Developer ने फिलहाल बंद रखा है।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onBack) { Text("Home पर वापस जाएँ") }
+    }
 }
 
 @Composable
@@ -2064,7 +2097,8 @@ private fun NativeHome(
     session: NativeSession?,
     onOpenCreator: (String) -> Unit,
     onAskAi: (String) -> Unit,
-    onNavigate: (String) -> Unit
+    onNavigate: (String) -> Unit,
+    runtimeConfig: JSONObject = JSONObject()
 ) {
     val feedContext = LocalContext.current.applicationContext
     var category by remember { mutableStateOf("All") }
@@ -2200,10 +2234,14 @@ private fun NativeHome(
                 title = { Text("🌟 New Star", fontWeight = FontWeight.Bold) },
                 actions = {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                            Text(if (searchExpanded) "×" else "⌕", style = MaterialTheme.typography.headlineSmall)
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
+                            IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                                Text(if (searchExpanded) "×" else "⌕", style = MaterialTheme.typography.headlineSmall)
+                            }
                         }
-                        TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine") }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
+                            TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine") }
+                        }
                         Box {
                             IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -2226,7 +2264,11 @@ private fun NativeHome(
                                     "Privacy Policy" to "Privacy",
                                     "LIVE" to "Live",
                                     "Gaming LIVE" to "Gaming"
-                                ).forEach { item ->
+                                ).filter { item ->
+                                    NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
+                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
+                                    } ?: true
+                                }.forEach { item ->
                                     DropdownMenuItem(text = { Text(item.first) },
                                         onClick = { menuExpanded = false; onNavigate(item.second) })
                                 }
@@ -2240,23 +2282,31 @@ private fun NativeHome(
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text("Home", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                    label = { Text("Post", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
+                    NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
+                        label = { Text("Post", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
                 NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
                     label = { Text("Inbox", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                    label = { Text("LIVE", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                    label = { Text("Game", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                    NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
+                        label = { Text("LIVE", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
+                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                    NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
+                        label = { Text("Game", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                     label = { Text("Coins", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
-                    label = { Text("Me", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
+                    NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
+                        label = { Text("Me", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
             }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (searchExpanded || search.isNotBlank()) {
+            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && (searchExpanded || search.isNotBlank())) {
                 OutlinedTextField(
                     value = search, onValueChange = { search = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -2269,13 +2319,13 @@ private fun NativeHome(
                     }
                 )
             }
-            if (search.trim().isNotEmpty()) {
+            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai") && search.trim().isNotEmpty()) {
                 TextButton(onClick = { onAskAi(search.trim()) },
                     modifier = Modifier.padding(horizontal = 12.dp)) {
                     Text("New Star AI Engine से पूछें: ${search.trim().take(45)}")
                 }
             }
-            if (search.trim().length >= 2) {
+            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && search.trim().length >= 2) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("Creator खोज", style = MaterialTheme.typography.titleMedium)
                     when {
@@ -2352,7 +2402,9 @@ private fun NativeHome(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs")) { name ->
+                items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
+                    name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
+                }) { name ->
                     val isFeedTab = name in listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
                     val selected = if (isFeedTab) feedMode == name else category == name
                     Column(
