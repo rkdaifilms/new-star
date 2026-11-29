@@ -297,6 +297,28 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
         }
     }
 
+    /**
+     * Lightweight foreground fallback: Realtime normally updates immediately,
+     * while this refresh keeps the Inbox current if a device/network drops the
+     * Realtime socket or the project has not enabled messages in its publication.
+     */
+    fun refreshLatest() {
+        viewModelScope.launch {
+            try {
+                threads = repository.loadThreads()
+                val peer = activePeer
+                if (peer != null) {
+                    val conversation = repository.findOrCreateConversation(peer.id)
+                    messages = repository.loadMessages(conversation)
+                    repository.markRead(conversation)
+                }
+            } catch (e: Exception) {
+                // Keep the last successful Inbox state during temporary outages.
+                if (error.isBlank()) error = e.message ?: "Messages refresh नहीं हुए।"
+            }
+        }
+    }
+
     fun openConversation(peer: InboxProfile) {
         if (peer.id == "") return
         viewModelScope.launch {
@@ -477,6 +499,15 @@ fun NativeInboxScreen(
         }
     }
     DisposableEffect(vm) { onDispose { vm.close() } }
+
+    // Realtime delivers new DMs immediately. This foreground-only fallback
+    // also refreshes the thread list and open conversation after a reconnect gap.
+    LaunchedEffect(vm) {
+        while (true) {
+            kotlinx.coroutines.delay(8_000)
+            vm.refreshLatest()
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
