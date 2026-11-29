@@ -112,6 +112,7 @@ Deno.serve(async (req: Request) => {
       user_id: user.id, provider: "acrcloud", scan_status: scanStatus,
       publish_allowed: publishAllowed, hold_upload: holdUpload,
       matched, matches,
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     }).select("id").single();
     if (error || !data?.id) throw new Error("Copyright scan session could not be recorded");
     return String(data.id);
