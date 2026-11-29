@@ -198,7 +198,6 @@ internal object NativeLiveRepository {
         return result
     }
 
-
     suspend fun getSfuHealth(session: NativeSession): JSONObject {
         val result = NativeSupabase.invokeFunction(
             "cloudflare-live",
@@ -351,6 +350,7 @@ internal object NativeLiveRepository {
         if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE message भेजा नहीं गया।"))
         return result.optJSONObject("message") ?: throw IllegalStateException("Server ने LIVE message की पुष्टि नहीं की।")
     }
+
     suspend fun getReactionCounts(roomId: String, session: NativeSession): Map<String, Int> {
         require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
         val result = NativeSupabase.invokeFunction(
@@ -379,7 +379,6 @@ internal object NativeLiveRepository {
         }
         return result.optInt("total")
     }
-
 
     suspend fun likeLiveBattleCreator(
         battleId: String,
@@ -430,7 +429,7 @@ internal object NativeLiveRepository {
         require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
         val result = NativeSupabase.invokeFunction("cloudflare-live",
             JSONObject().put("action", "battle-join").put("battle_id", battleId), session)
-        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
+        if (!result.optBoolean("ok)) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
         return result
     }
 
@@ -581,15 +580,14 @@ internal object NativeLiveRepository {
             throw IllegalStateException(result.optString("error", "LIVE permission update नहीं हुआ।"))
         }
     }
-
 }
-
 
 /**
  * Keeps creator search input as plain text so it cannot inject PostgREST filter syntax.
+ * Combining marks are retained for Indic scripts and other Unicode writing systems.
  */
 internal fun sanitizeNativeCreatorSearchTerm(query: String): String =
     query.trim()
-        .replace(Regex("[^\\p{L}\\p{N} _.'-]"), " ")
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N} _.'-]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
