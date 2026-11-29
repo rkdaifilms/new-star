@@ -17,6 +17,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -2786,11 +2788,7 @@ private fun NativeVideoCard(
                             useController = !immersive
                             // Shorts fill the portrait viewport; landscape videos retain their
                             // full 16:9 frame without being squeezed into a tiny portrait window.
-                            resizeMode = if (video.type.equals("long", true)) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            } else {
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                            }
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
@@ -2933,7 +2931,10 @@ private fun NativeVideoCard(
                 }
                 if (likeError != null) Text(likeError.orEmpty(), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
