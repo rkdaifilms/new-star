@@ -3025,7 +3025,6 @@ private fun NativeCreatorAvatar(
 }
 
 @Composable
-@Composable
 private fun NativeVideoActionIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -3042,6 +3041,7 @@ private fun NativeVideoActionIcon(
     }
 }
 
+@Composable
 internal fun NativeVideoCard(
     video: NativeVideo,
     session: NativeSession?,
