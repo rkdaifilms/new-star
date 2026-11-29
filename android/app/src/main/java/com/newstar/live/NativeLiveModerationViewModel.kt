@@ -2,6 +2,7 @@ package com.newstar.live
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -24,12 +25,19 @@ internal class NativeLiveModerationViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(NativeLiveModerationUiState())
     val state: StateFlow<NativeLiveModerationUiState> = mutableState.asStateFlow()
     private var pollJob: Job? = null
+    private var refreshJob: Job? = null
     private var roomId: String? = null
     private var session: NativeSession? = null
 
     fun start(activeRoomId: String, activeSession: NativeSession) {
         if (activeRoomId.isBlank()) return
-        if (roomId == activeRoomId && session?.userId == activeSession.userId && pollJob?.isActive == true) return
+        if (
+            roomId == activeRoomId &&
+            session?.userId == activeSession.userId &&
+            session?.accessToken == activeSession.accessToken &&
+            pollJob?.isActive == true
+        ) return
+
         stop()
         roomId = activeRoomId
         session = activeSession
@@ -45,17 +53,40 @@ internal class NativeLiveModerationViewModel : ViewModel() {
     fun refresh() {
         val activeRoom = roomId ?: return
         val activeSession = session ?: return
-        if (mutableState.value.loading && mutableState.value.members.isNotEmpty()) return
-        viewModelScope.launch {
-            mutableState.update { it.copy(loading = true, error = "") }
+        if (refreshJob?.isActive == true) return
+
+        mutableState.update { it.copy(loading = true, error = "") }
+        refreshJob = viewModelScope.launch {
             try {
                 val (role, members) = NativeLiveRepository.listModerationMembers(activeRoom, activeSession)
-                mutableState.update { it.copy(members = members, actorRole = role, loading = false, error = "") }
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update {
+                        it.copy(members = members, actorRole = role, loading = false, error = "")
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(loading = false, error = error.message ?: "LIVE participants लोड नहीं हुए।") }
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update {
+                        it.copy(
+                            loading = false,
+                            error = error.message ?: "LIVE participants लोड नहीं हुए।"
+                        )
+                    }
+                }
+            } finally {
+                if (isCurrent(activeRoom, activeSession)) {
+                    mutableState.update { it.copy(loading = false) }
+                }
             }
         }
     }
+
+    private fun isCurrent(activeRoom: String, activeSession: NativeSession): Boolean =
+        roomId == activeRoom &&
+            session?.userId == activeSession.userId &&
+            session?.accessToken == activeSession.accessToken
 
     fun setPermission(userId: String, permission: String, allowed: Boolean) {
         perform(userId) {
@@ -103,12 +134,9 @@ internal class NativeLiveModerationViewModel : ViewModel() {
             try {
                 action()
                 mutableState.update { it.copy(notice = "Participant settings updated.") }
-                val activeRoom = roomId
-                val activeSession = session
-                if (activeRoom != null && activeSession != null) {
-                    val (role, members) = NativeLiveRepository.listModerationMembers(activeRoom, activeSession)
-                    mutableState.update { it.copy(members = members, actorRole = role) }
-                }
+                refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 mutableState.update { it.copy(error = error.message ?: "Participant action पूरी नहीं हुई।") }
             } finally {
@@ -120,6 +148,8 @@ internal class NativeLiveModerationViewModel : ViewModel() {
     fun stop() {
         pollJob?.cancel()
         pollJob = null
+        refreshJob?.cancel()
+        refreshJob = null
         roomId = null
         session = null
     }
