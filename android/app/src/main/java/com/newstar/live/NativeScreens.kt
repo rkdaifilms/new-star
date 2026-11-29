@@ -2887,15 +2887,8 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        if (selected != null) {
-            OutlinedButton(onClick = { if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text(if (videoInfoExpanded) "Hide Video Info" else "Inspect Video Information")
-            }
-            if (videoInfoExpanded) {
-                Card(Modifier.fillMaxWidth()) {
-                    Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+        if (selected != null && videoInfoExpanded) {
+            Card(Modifier.fillMaxWidth()) { Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
         }
         if (previewPlayer != null) {
             Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
@@ -3435,6 +3428,16 @@ fun NativeUploadScreen(session: NativeSession) {
                 FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
             }
         }
+        OutlinedTextField(
+            value = affiliateLink,
+            onValueChange = { affiliateLink = it.take(NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Add a link to your post (optional)") },
+            placeholder = { Text("https://example.com") },
+            supportingText = { Text("Website, source, product or promotion link. HTTPS link only.") },
+            singleLine = true,
+            enabled = !uploading
+        )
         Text("Age / Audience", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("Everyone · all ages") })
@@ -3447,16 +3450,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        OutlinedTextField(
-            value = affiliateLink,
-            onValueChange = { affiliateLink = it.take(NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Add a link to your post (optional)") },
-            placeholder = { Text("https://example.com") },
-            supportingText = { Text("Website, source, product or promotion link. HTTPS link only.") },
-            singleLine = true,
-            enabled = !uploading
-        )
         Text("⌖ Location", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
@@ -3477,7 +3470,7 @@ fun NativeUploadScreen(session: NativeSession) {
                             selectedLocation = feature
                             locationQuery = feature.optString("name")
                             locationResults = emptyList()
-                            locationSearchMessage = feature.optString("name")}
+                            locationSearchMessage = feature.optString("name")
                         },
                         enabled = !uploading,
                         modifier = Modifier.fillMaxWidth()
