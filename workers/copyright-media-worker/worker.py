@@ -159,17 +159,30 @@ class CopyrightWorker:
             duration = float(result.stdout.strip())
         except ValueError as exc:
             raise WorkerError("FFprobe could not read audio duration") from exc
-        if duration <= SAMPLE_SECONDS:
+        if duration <= 6.5:
             raise WorkerError("Audio is too short for two independent copyright samples")
         if duration > 10_800:
             raise WorkerError("Audio duration exceeds the three-hour upload limit")
         return duration
 
     @staticmethod
-    def extract_sample(source: Path, target: Path, start: float) -> bytes:
+    def sample_plan(duration: float) -> tuple[int, float, float]:
+        # ACRCloud accepts clips up to 12 seconds; use shorter independent
+        # clips for Shorts so the two samples never overlap.
+        sample_seconds = 12 if duration > 24.5 else 6 if duration > 12.5 else 3
+        first_start = 0.0
+        second_start = max(sample_seconds + 0.5, duration * 0.55)
+        if second_start + sample_seconds > duration:
+            second_start = duration - sample_seconds
+        if second_start < first_start + sample_seconds + 0.5:
+            raise WorkerError("Could not select two separate audio segments")
+        return sample_seconds, first_start, second_start
+
+    @staticmethod
+    def extract_sample(source: Path, target: Path, start: float, seconds: int) -> bytes:
         subprocess.run(
             ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-             "-ss", f"{start:.3f}", "-i", str(source), "-t", str(SAMPLE_SECONDS),
+             "-ss", f"{start:.3f}", "-i", str(source), "-t", str(seconds),
              "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "96k",
              str(target)],
             check=True, capture_output=True, timeout=90,
@@ -230,15 +243,10 @@ class CopyrightWorker:
                 download_url = self.audio_download_url(job["stream_video_id"])
                 self.download_audio(download_url, source)
                 duration = self.duration(source)
-                first_start = min(5.0, max(0.0, duration * 0.05))
-                second_start = max(first_start + SAMPLE_SECONDS, duration * 0.55)
-                if second_start + SAMPLE_SECONDS >= duration:
-                    second_start = duration - SAMPLE_SECONDS - 0.5
-                if second_start <= first_start:
-                    raise WorkerError("Could not select two separate audio segments")
+                sample_seconds, first_start, second_start = self.sample_plan(duration)
                 samples = [
-                    self.extract_sample(source, sample_a, first_start),
-                    self.extract_sample(source, sample_b, second_start),
+                    self.extract_sample(source, sample_a, first_start, sample_seconds),
+                    self.extract_sample(source, sample_b, second_start, sample_seconds),
                 ]
                 result = self.identify(job, samples)
                 status = result.get("status")
