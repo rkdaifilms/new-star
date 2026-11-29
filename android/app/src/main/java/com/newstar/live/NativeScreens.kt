@@ -2774,6 +2774,13 @@ fun NativeUploadScreen(session: NativeSession) {
             return
         }
         if (uploading || activeUploadWork != null || voiceRecording) return
+        try {
+            NativeVideoUploadPolicy.normalizedPostLink(affiliateLink)
+        } catch (error: Exception) {
+            status = error.message ?: "Post link का HTTPS URL सही नहीं है।"
+            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+            return
+        }
         if (pendingAudioEdits) {
             status = "पहले Apply edits करें ताकि Music/Voice final video में mix हो जाए।"
             scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
@@ -4049,10 +4056,7 @@ internal object NativeVideoUploader {
             profileRows.optJSONObject(0)?.optString("username").orEmpty()
         }.getOrDefault("").ifBlank { session.email.substringBefore("@").ifBlank { "New Star Creator" } }
         val caption = listOf(title.trim(), description.trim()).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { "New Star Video" }
-        val safeAffiliate = affiliateLink.trim().takeIf { it.isNotEmpty() }?.also {
-            val parsed = java.net.URI(it)
-            require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Affiliate link के लिए HTTPS URL जरूरी है।" }
-        }
+        val safeAffiliate = NativeVideoUploadPolicy.normalizedPostLink(affiliateLink)
         require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
         require(audienceType in setOf("all", "kids")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
