@@ -417,9 +417,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 .filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall
                         )
-                        val licenseGuidance = remember(track.licenseId) {
-                            NativeOpenverseLicensePolicy.guidance(track.licenseId)
-                        }
+                        val licenseGuidance = NativeOpenverseLicensePolicy.guidance(track.licenseId)
                         Text(
                             licenseGuidance.shortName,
                             style = MaterialTheme.typography.labelLarge,
