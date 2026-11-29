@@ -818,16 +818,31 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onLo
                 VerticalPager(state = viewerPager, modifier = Modifier.fillMaxSize(), key = { page -> filteredVideos[page].optString("id") }) { page ->
                     val video = filteredVideos[page]
                     val url = video.optString("playback_url")
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (page == viewerPager.currentPage && url.startsWith("https://")) {
-                            NativeProfileVideoPreview(playbackUrl = url, videoType = video.optString("video_type"), fullScreen = true, modifier = Modifier.fillMaxSize())
-                        } else if (!url.startsWith("https://")) {
+                    val isShortVideo = video.optString("video_type").equals("short", true)
+                    if (page == viewerPager.currentPage && url.startsWith("https://")) {
+                        NativeVideoCard(
+                            video = NativeVideo(
+                                id = video.optString("id"),
+                                url = url,
+                                caption = video.optString("caption"),
+                                username = username.ifBlank { fullName.ifBlank { "creator" } },
+                                category = video.optString("category").ifBlank { "General" },
+                                likes = video.optInt("likes_count"),
+                                views = video.optInt("views_count"),
+                                type = video.optString("video_type").ifBlank { "long" },
+                                userId = session.userId,
+                                creatorAvatarUrl = avatarUrl
+                            ),
+                            session = session,
+                            isActive = true,
+                            immersive = true,
+                            fullScreenShorts = isShortVideo,
+                            onExitFullScreenShorts = { activeProfileVideoIndex = -1 },
+                            showPlayerControls = !isShortVideo
+                        )
+                    } else if (!url.startsWith("https://")) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text("इस वीडियो का playback URL उपलब्ध नहीं है।", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)).padding(start = 16.dp, end = 72.dp, top = 12.dp, bottom = 20.dp)) {
-                            Text(video.optString("caption").ifBlank { "Untitled video" }, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 3)
-                            Text("${video.optString("video_type").ifBlank { "video" }} · ${video.optInt("likes_count")} likes · ${video.optInt("views_count")} views", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
-                            Text("ऊपर/नीचे स्वाइप: अगला वीडियो · Long video: seek bar खिसकाकर आगे/पीछे जाएँ", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
