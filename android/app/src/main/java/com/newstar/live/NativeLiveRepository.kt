@@ -381,6 +381,42 @@ internal object NativeLiveRepository {
     }
 
 
+    suspend fun likeLiveBattleCreator(
+        battleId: String,
+        targetUserId: String,
+        requestId: String,
+        session: NativeSession
+    ): JSONObject {
+        require(battleId.isNotBlank() && targetUserId.isNotBlank() && requestId.isNotBlank()) {
+            "Battle like details आवश्यक हैं।"
+        }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "battle-like")
+                .put("battle_id", battleId)
+                .put("target_user_id", targetUserId)
+                .put("request_id", requestId),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "Battle like दर्ज नहीं हुआ।"))
+        }
+        return result
+    }
+
+    suspend fun finishLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "battle-finish").put("battle_id", battleId),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "Battle समाप्त नहीं हुई।"))
+        }
+        return result
+    }
+
     suspend fun createLiveBattle(roomId: String, battleType: String, maxParticipants: Int, session: NativeSession): JSONObject {
         require(roomId.isNotBlank() && battleType in setOf("live", "gaming") && maxParticipants in 2..4)
         val result = NativeSupabase.invokeFunction("cloudflare-live",
