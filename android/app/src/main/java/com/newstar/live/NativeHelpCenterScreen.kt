@@ -320,12 +320,27 @@ fun NativeHelpCenterScreen(session: NativeSession) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { sendDraft() })
         )
-        Button(
-            onClick = { sendDraft() },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isLoading && draft.isNotBlank()
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text(if (state.isLoading) "Please wait…" else "Send to Help Center")
+            NativeInboxVoiceInputButton(
+                enabled = !state.isLoading,
+                onRecognized = { recognized ->
+                    val existing = draft.trim()
+                    draft = listOf(existing, recognized.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                }
+            )
+            Button(
+                onClick = { sendDraft() },
+                modifier = Modifier.weight(1f),
+                enabled = !state.isLoading && draft.isNotBlank()
+            ) {
+                Text(if (state.isLoading) "Please wait…" else "Send to Help Center")
+            }
         }
     }
 }
