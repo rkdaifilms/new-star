@@ -49,6 +49,18 @@ Deno.serve(async (req: Request) => {
   try { body = JSON.parse(raw); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  if (body.action === "heartbeat") {
+    const jobId = typeof body.job_id === "string" ? body.job_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
+      return json({ ok: false, error: "Invalid copyright scan job ID" }, 400);
+    }
+    const { data, error } = await admin.schema("private")
+      .rpc("heartbeat_copyright_media_scan_job", { p_job_id: jobId });
+    if (error) return json({ ok: false, error: "Could not refresh copyright scan job lease" }, 503);
+    if (data !== true) return json({ ok: false, error: "Copyright scan job is no longer claimed" }, 409);
+    return json({ ok: true, heartbeat: true });
+  }
+
   if (body.action === "claim") {
     const requested = Number(body.limit ?? 5);
     const limit = Number.isInteger(requested) ? Math.min(10, Math.max(1, requested)) : 5;
