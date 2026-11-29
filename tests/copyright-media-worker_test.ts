@@ -6,11 +6,10 @@ Deno.test("Cloudflare media worker requires signed requests and atomically claim
     'x-newstar-signature',
     'HMAC',
     'claim_copyright_media_scan_jobs',
-    'job.status !== "scanning"',
-    'job.stream_video_id !== streamId',
+    'complete_copyright_media_scan_job',
     '["passed", "match_found", "inconclusive", "failed"]',
-    'visibility: job.original_visibility',
-    'visibility: "private"',
+    'p_stream_video_id: streamId',
+    'p_result: { provider: "acrcloud", status, matches: safeMatches }',
     'This is not legal copyright clearance'
   ]) {
     if (!worker.includes(required)) throw new Error("Copyright media worker security/flow guard missing: " + required);
