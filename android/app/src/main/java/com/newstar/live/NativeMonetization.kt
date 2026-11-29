@@ -186,7 +186,7 @@ fun NativeMonetizationScreen(
         item { HubRow("Creator Fan Support", "Free community support: view your real followers and creators you follow.", "Open") { onOpenFanSupport() } }
         item {
             Text("Revenue Share — Draft Only", style = MaterialTheme.typography.titleLarge)
-            Text("Video Gifts: 50% platform / 50% creator. LIVE Gifts (hosting and battles): 50% / 50%. LIVE Gaming Gifts: 50% / 50%. Sponsorship: 20% platform / 80% creator. Campaigns: 25% platform / 75% creator. Affiliate / referrals: 20% platform / 80% creator. Ads proposal: 45% platform / 55% creator.")
+            Text("Creator Video Promotion: 100% platform/developer gross receipts (draft only; no payment or settlement is active). Video Gifts: 50% platform / 50% creator. LIVE Gifts (hosting and battles): 50% / 50%. LIVE Gaming Gifts: 50% / 50%. Sponsorship: 20% platform / 80% creator. Brand/artist campaigns: 25% platform / 75% creator. Affiliate / referrals: 20% platform / 80% creator. Ads proposal: 45% platform / 55% creator.")
             Text("ये draft percentages हैं, confirmed payouts नहीं। Secure ledger, provider approval और verified settlement के बिना इन्हें कमाई नहीं माना जाएगा.",
                 style = MaterialTheme.typography.bodySmall)
         }
