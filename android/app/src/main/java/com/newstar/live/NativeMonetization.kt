@@ -31,7 +31,8 @@ private data class MonetizationProgress(
 fun NativeMonetizationScreen(
     session: NativeSession,
     onOpenWallet: () -> Unit,
-    onOpenFanSupport: () -> Unit
+    onOpenFanSupport: () -> Unit,
+    onOpenPromoteVideo: () -> Unit
 ) {
     val context = LocalContext.current
     var showReferralDialog by remember { mutableStateOf(false) }
@@ -170,7 +171,7 @@ fun NativeMonetizationScreen(
         item { HubRow("Campaigns", "Brand and artist campaigns; access is verified by server.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Creator Sponsorship & Brand Deals", "Create a sponsorship draft or apply to eligible campaigns.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Affiliate & Referral Link", "Share your tracked invite link and view verified referral counts. Commission and payout features are not enabled.", "Invite link available") }
-        item { HubRow("Promote & Boost Video", "Checkout remains disabled until payment gateway and ad-delivery verification are connected.", "Unavailable") }
+        item { HubRow("Promote & Boost Video", "अपने published और copyright-cleared वीडियो का promotion draft बनाएँ। Paid boost payment verification के बाद ही चालू होगा।", "Open") { onOpenPromoteVideo() } }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
