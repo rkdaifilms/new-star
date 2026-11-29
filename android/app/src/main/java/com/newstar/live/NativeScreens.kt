@@ -796,46 +796,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     }
                 }
             }
-            if (editing) {
-                Text("एक उँगली से cover photo खिसकाएँ। Zoom और Position सेट करें।",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("Cover zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset cover") }
-                    Button(enabled = !coverSaveBusy && coverUrl.isNotBlank(), onClick = {
-                        scope.launch {
-                            coverSaveBusy = true
-                            error = ""
-                            try {
-                                val user = NativeSupabase.currentUser(session)
-                                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
-                                    .put("x", coverX.coerceIn(-50f, 50f))
-                                    .put("y", coverY.coerceIn(-50f, 50f))
-                                metadata.put("cover_url", coverUrl).put("cover_transform", transform)
-                                NativeSupabase.updateUserMetadata(metadata, session)
-                                NativeSupabase.upsert(
-                                    "/rest/v1/creator_profile_extras",
-                                    JSONObject().put("user_id", session.userId).put("cover_url", coverUrl)
-                                        .put("cover_transform", transform)
-                                        .put("website", socialLinks["website"].orEmpty())
-                                        .put("facebook", socialLinks["facebook"].orEmpty())
-                                        .put("instagram", socialLinks["instagram"].orEmpty())
-                                        .put("youtube", socialLinks["youtube"].orEmpty())
-                                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
-                                    session
-                                )
-                            } catch (e: Exception) { error = e.message ?: "Cover position सेव नहीं हुई।" }
-                            finally { coverSaveBusy = false }
-                        }
-                    }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
-                }
-            }
             Text("My Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
