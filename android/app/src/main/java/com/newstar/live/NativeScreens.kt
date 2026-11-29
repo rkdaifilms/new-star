@@ -38,6 +38,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -210,7 +215,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     )) }
     var refresh by remember { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
-    var activeProfileVideoId by remember(session.userId) { mutableStateOf<String?>(null) }
+    var activeProfileVideoIndex by remember(session.userId) { mutableIntStateOf(-1) }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
             when (videoTab) {
@@ -706,23 +711,11 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val profileVideoId = item.optString("id")
                             val playbackUrl = item.optString("playback_url")
-                            if (activeProfileVideoId == profileVideoId && playbackUrl.startsWith("https://")) {
-                                NativeProfileVideoPreview(
-                                    playbackUrl = playbackUrl,
-                                    videoType = item.optString("video_type"),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedButton(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = { activeProfileVideoId = null }
-                                ) { Text("Close player") }
-                            } else {
-                                OutlinedButton(
-                                    enabled = playbackUrl.startsWith("https://"),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = { activeProfileVideoId = profileVideoId }
-                                ) { Text(if (playbackUrl.startsWith("https://")) "▶ Play video" else "Playback unavailable · Refresh") }
-                            }
+                            OutlinedButton(
+                                enabled = playbackUrl.startsWith("https://"),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { activeProfileVideoIndex = filteredVideos.indexOfFirst { it.optString("id") == profileVideoId } }
+                            ) { Text(if (playbackUrl.startsWith("https://")) "▶ Open full-screen video" else "Playback unavailable · Refresh") }
                             Text(item.optString("caption").ifBlank { "Untitled video" })
                             Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
                             Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
@@ -750,6 +743,34 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         }
     }
 
+    if (activeProfileVideoIndex in filteredVideos.indices) {
+        val viewerPager = rememberPagerState(initialPage = activeProfileVideoIndex, pageCount = { filteredVideos.size })
+        LaunchedEffect(viewerPager.currentPage) { activeProfileVideoIndex = viewerPager.currentPage }
+        Dialog(onDismissRequest = { activeProfileVideoIndex = -1 }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                VerticalPager(state = viewerPager, modifier = Modifier.fillMaxSize(), key = { page -> filteredVideos[page].optString("id") }) { page ->
+                    val video = filteredVideos[page]
+                    val url = video.optString("playback_url")
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (url.startsWith("https://")) {
+                            NativeProfileVideoPreview(playbackUrl = url, videoType = video.optString("video_type"), fullScreen = true, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Text("इस वीडियो का playback URL उपलब्ध नहीं है।", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)).padding(start = 16.dp, end = 72.dp, top = 12.dp, bottom = 20.dp)) {
+                            Text(video.optString("caption").ifBlank { "Untitled video" }, color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 3)
+                            Text("${video.optString("video_type").ifBlank { "video" }} · ${video.optInt("likes_count")} likes · ${video.optInt("views_count")} views", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                            Text("ऊपर/नीचे स्वाइप: अगला वीडियो · Long video: seek bar खिसकाकर आगे/पीछे जाएँ", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                IconButton(onClick = { activeProfileVideoIndex = -1 }, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(44.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), CircleShape)) {
+                    Text("✕", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge)
+                }
+                Text("${viewerPager.currentPage + 1} / ${filteredVideos.size}", modifier = Modifier.align(Alignment.TopStart).padding(16.dp).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 7.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
     selectedVideoForManagement?.let { selected ->
         AlertDialog(
             onDismissRequest = {
