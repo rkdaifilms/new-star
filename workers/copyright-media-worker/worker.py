@@ -222,18 +222,26 @@ class CopyrightWorker:
         except Exception:
             LOG.exception("Could not persist worker failure for job %s", job.get("job_id"))
 
+    @staticmethod
+    def ensure_claim_alive(heartbeat_failed: threading.Event) -> None:
+        if heartbeat_failed.is_set():
+            raise WorkerError("Copyright job lease heartbeat failed; stopping this scan")
+
     def process_job(self, job: dict[str, Any]) -> bool:
         required = ("job_id", "video_id", "stream_video_id")
         if any(not isinstance(job.get(key), str) or not job[key] for key in required):
             raise WorkerError("Claimed job is missing media identity fields")
 
         heartbeat_stop = threading.Event()
+        heartbeat_failed = threading.Event()
         def keep_claim_alive() -> None:
             while not heartbeat_stop.wait(240):
                 try:
                     self.bridge({"action": "heartbeat", "job_id": job["job_id"]})
                 except Exception:
+                    heartbeat_failed.set()
                     LOG.exception("Copyright job heartbeat failed for %s", job["job_id"])
+                    return
 
         heartbeat_thread = threading.Thread(target=keep_claim_alive, daemon=True)
         heartbeat_thread.start()
@@ -244,13 +252,16 @@ class CopyrightWorker:
                 sample_a = root / "sample-a.mp3"
                 sample_b = root / "sample-b.mp3"
                 download_url = self.audio_download_url(job["stream_video_id"])
+                self.ensure_claim_alive(heartbeat_failed)
                 self.download_audio(download_url, source)
+                self.ensure_claim_alive(heartbeat_failed)
                 duration = self.duration(source)
                 sample_seconds, first_start, second_start = self.sample_plan(duration)
                 samples = [
                     self.extract_sample(source, sample_a, first_start, sample_seconds),
                     self.extract_sample(source, sample_b, second_start, sample_seconds),
                 ]
+                self.ensure_claim_alive(heartbeat_failed)
                 result = self.identify(job, samples)
                 status = result.get("status")
                 if status not in ("passed", "match_found", "inconclusive"):
