@@ -114,6 +114,7 @@ Deno.serve(async (req: Request) => {
       form.set("signature", signature);
       form.set("sample_bytes", String(sample.byteLength));
       form.set("timestamp", timestamp);
+      // Copy into a concrete ArrayBuffer so Deno 2 accepts it as a BlobPart.
       const sampleBuffer = new ArrayBuffer(sample.byteLength);
       new Uint8Array(sampleBuffer).set(sample);
       form.set("sample", new Blob([sampleBuffer], { type: "application/octet-stream" }), "sample.bin");
