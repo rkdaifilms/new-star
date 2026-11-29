@@ -828,20 +828,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         }
                     }) { Text(if (saving) "Saving…" else "Save profile") }
                     TextButton(enabled = !saving, onClick = {
-                        fullName = profile?.optString("full_name").orEmpty()
-                        username = profile?.optString("username").orEmpty()
-                        bio = profile?.optString("bio").orEmpty()
-                        isPrivate = profile?.optBoolean("is_private") ?: false
-                        locationVisibility = profile?.optString("creator_location_visibility")
-                            .takeUnless { it.isNullOrBlank() || it == "null" } ?: "hidden"
-                        locationQuery = profile?.optString("creator_location_name").orEmpty()
-                        selectedLocation = if (locationQuery.isNotBlank()) JSONObject()
-                            .put("id", profile?.optString("creator_mapbox_place_id").orEmpty())
-                            .put("name", locationQuery)
-                            .put("latitude", profile?.optDouble("creator_location_latitude") ?: Double.NaN)
-                            .put("longitude", profile?.optDouble("creator_location_longitude") ?: Double.NaN)
-                            else null
+                        // Reload every editable field from the persisted profile/metadata so
+                        // Cancel also discards unsaved education, contact, social and cover edits.
                         editing = false
+                        refresh++
                     }) { Text("Cancel") }
                 }
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
