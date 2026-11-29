@@ -13,17 +13,17 @@ object NativeVideoUploadPolicy {
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
     const val MAX_RETRY_ATTEMPTS = 4
-    const val MAX_VIDEO_DURATION_SECONDS = 3 * 60 * 60
-    const val MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60
+    const val MAX_VIDEO_DURATION_SECONDS = 10 * 60
+    const val MAX_CAMERA_RECORDING_DURATION_SECONDS = MAX_VIDEO_DURATION_SECONDS
     const val MAX_SHORT_DURATION_SECONDS = 60
 
     fun requireSupportedDuration(durationSeconds: Long, source: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
-            "वीडियो की अवधि 1 सेकंड से 3 घंटे के बीच होनी चाहिए।"
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
         }
         if (source == "camera") {
             require(durationSeconds <= MAX_CAMERA_RECORDING_DURATION_SECONDS.toLong()) {
-                "In-app camera recording की सीमा 10 मिनट है। Gallery से 3 घंटे तक का वीडियो upload कर सकते हैं।"
+                "वीडियो की अधिकतम अवधि 10 मिनट है।"
             }
         }
     }
