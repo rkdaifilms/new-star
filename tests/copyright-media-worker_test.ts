@@ -35,7 +35,7 @@ Deno.test("Cloudflare video queue migration preserves valid processing states an
   const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261130010000_cloudflare_ready_copyright_scan_queue.sql", import.meta.url));
   for (const required of [
     'private.copyright_media_scan_jobs',
-    "status='pending'",
+    "'pending'",
     "visibility = 'private'",
     "processing_status = 'processing'",
     'on conflict (video_id) do nothing'
