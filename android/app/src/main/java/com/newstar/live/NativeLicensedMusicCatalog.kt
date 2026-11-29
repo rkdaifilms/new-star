@@ -48,7 +48,12 @@ private data class LicensedMusicTrack(
     val countryCode: String,
     val durationSeconds: Int,
     val previewUrl: String?,
-    val usageCount: Long
+    val usageCount: Long,
+    val licenseId: String,
+    val licenseVersion: String,
+    val licenseUrl: String?,
+    val sourceUrl: String?,
+    val attributionText: String
 ) {
     companion object {
         fun fromJson(value: JSONObject) = LicensedMusicTrack(
@@ -59,7 +64,12 @@ private data class LicensedMusicTrack(
             countryCode = value.optString("country_code"),
             durationSeconds = value.optInt("duration_seconds"),
             previewUrl = value.optString("preview_url").takeIf { it.startsWith("https://") },
-            usageCount = value.optLong("usage_count")
+            usageCount = value.optLong("usage_count"),
+            licenseId = value.optString("license_id"),
+            licenseVersion = value.optString("license_version"),
+            licenseUrl = value.optString("license_url").takeIf { it.startsWith("https://") },
+            sourceUrl = value.optString("source_url").takeIf { it.startsWith("https://") },
+            attributionText = value.optString("attribution_text")
         )
     }
 }
@@ -184,7 +194,11 @@ private object NativeLicensedMusicCatalog {
 
 /** Search only returns tracks approved for catalog distribution and video synchronization. */
 @Composable
-internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifier = Modifier) {
+internal fun NativeLicensedMusicSearch(
+    session: NativeSession,
+    modifier: Modifier = Modifier,
+    onSelectTrack: (LicensedMusicTrack) -> Unit = {}
+) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
@@ -665,7 +679,11 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             .filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Uses: ${track.usageCount}", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        listOf(track.licenseId.uppercase(), track.licenseVersion, "Uses: ${track.usageCount}")
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             enabled = track.previewUrl != null && !loading,
@@ -686,11 +704,10 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                         ) {
                             Text(if (previewingId == track.id) "Pause Preview" else "Preview")
                         }
-                        Text(
-                            "Licensed catalog track",
-                            modifier = Modifier.padding(top = 12.dp),
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                        OutlinedButton(
+                            enabled = track.previewUrl != null && !loading,
+                            onClick = { onSelectTrack(track) }
+                        ) { Text("Add to Video") }
                         OutlinedButton(
                             enabled = favoriteBusyKey == null,
                             onClick = {
