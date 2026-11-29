@@ -68,3 +68,18 @@ For `match_found`, include only concise title/artist/ISRC/score metadata. A fing
 ## Not yet live
 
 The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. Until those exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
+
+## Trusted media worker implementation
+
+The repository includes a standalone Python worker under `workers/copyright-media-worker/`:
+
+- Uses the signed bridge to claim only queued jobs.
+- Requests Cloudflare's audio-only download resource for the exact claimed Stream ID, polls until ready, and validates the returned HTTPS download host.
+- Downloads with a 1 GB hard cap, extracts two separate 12-second mono 16 kHz samples using FFmpeg, and submits them to the signed ACRCloud identify action.
+- Uses a temporary directory per job so source audio and samples are removed after each run.
+- Runs in a non-root, read-only Docker container with bounded CPU, memory, and temporary storage.
+- Infrastructure errors are recorded as failed worker diagnostics, not fabricated copyright matches. The database caps automatic attempts at five.
+
+Deployment files: `workers/copyright-media-worker/Dockerfile`, `docker-compose.yml`, `requirements.txt`, and `.env.example`.
+
+This worker is source code only until it is deployed on trusted server infrastructure and configured with real secrets. Cloudflare audio download permission, ACRCloud credentials, and the bridge secret still require operator-side configuration. No public upload should be enabled based solely on the existence of this source.
