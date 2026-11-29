@@ -505,15 +505,35 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        OutlinedButton(
-                            enabled = favoriteBusyKey == null,
-                            onClick = {
-                                toggleFavorite(
-                                    favorite.provider, favorite.trackId, favorite.title, favorite.creator,
-                                    favorite.sourceUrl, favorite.licenseUrl, favorite.licenseId
-                                )
-                            }
-                        ) { Text("Remove") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(
+                                enabled = favorite.previewUrl != null,
+                                onClick = {
+                                    val url = favorite.previewUrl ?: return@OutlinedButton
+                                    val key = "favorite:${favorite.key}"
+                                    if (previewingId == key) {
+                                        player.pause()
+                                        previewingId = null
+                                    } else {
+                                        player.stop()
+                                        player.clearMediaItems()
+                                        player.setMediaItem(MediaItem.fromUri(url))
+                                        player.prepare()
+                                        player.playWhenReady = true
+                                        previewingId = key
+                                    }
+                                }
+                            ) { Text(if (previewingId == "favorite:${favorite.key}") "Pause" else "Play") }
+                            OutlinedButton(
+                                enabled = favoriteBusyKey == null,
+                                onClick = {
+                                    toggleFavorite(
+                                        favorite.provider, favorite.trackId, favorite.title, favorite.creator,
+                                        favorite.previewUrl, favorite.sourceUrl, favorite.licenseUrl, favorite.licenseId
+                                    )
+                                }
+                            ) { Text("Remove") }
+                        }
                     }
                 }
             }
@@ -592,7 +612,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             onClick = {
                                 toggleFavorite(
                                     "openverse", track.id, track.title, track.creator,
-                                    track.sourcePage, track.licenseUrl, track.licenseId
+                                    track.audioUrl, track.sourcePage, track.licenseUrl, track.licenseId
                                 )
                             }
                         ) {
@@ -675,7 +695,7 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             onClick = {
                                 toggleFavorite(
                                     "new-star", track.id, track.title, track.artist,
-                                    null, null, "approved"
+                                    track.previewUrl, null, null, "approved"
                                 )
                             }
                         ) {
