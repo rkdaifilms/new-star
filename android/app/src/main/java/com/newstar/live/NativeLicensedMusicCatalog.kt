@@ -224,9 +224,11 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             loading = true
                             searched = true
                             try {
+                                val languageHints = NativeMusicSearchPolicy.languageHints(
+                                    selectedMusicLanguage, appLanguageTag, deviceLocale.toLanguageTag()
+                                )
                                 tracks = NativeLicensedMusicCatalog.browse(
-                                    session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
-                                    if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
+                                    session, languageHints.first, languageHints.second,
                                     selectedCountryHint, "trending"
                                 )
                                 message = if (tracks.isEmpty()) "Trending catalog अभी खाली है।" else "Trending licensed songs"
@@ -246,9 +248,11 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                             loading = true
                             searched = true
                             try {
+                                val languageHints = NativeMusicSearchPolicy.languageHints(
+                                    selectedMusicLanguage, appLanguageTag, deviceLocale.toLanguageTag()
+                                )
                                 tracks = NativeLicensedMusicCatalog.browse(
-                                    session, selectedMusicLanguage.takeIf { it != "auto" && it != "all" },
-                                    if (selectedMusicLanguage == "all") null else deviceLocale.toLanguageTag(),
+                                    session, languageHints.first, languageHints.second,
                                     selectedCountryHint, "new"
                                 )
                                 message = if (tracks.isEmpty()) "New Releases catalog अभी खाली है।" else "New licensed releases"
@@ -269,13 +273,14 @@ internal fun NativeLicensedMusicSearch(session: NativeSession, modifier: Modifie
                         searched = true
                         message = "Licensed songs खोजे जा रहे हैं…"
                         try {
+                            val languageHints = NativeMusicSearchPolicy.languageHints(
+                                selectedMusicLanguage, appLanguageTag, deviceLocale.toLanguageTag()
+                            )
                             tracks = NativeLicensedMusicCatalog.search(
                                 session = session,
                                 rawQuery = query,
-                                selectedLanguageTag = selectedMusicLanguage
-                                    .takeIf { it != "auto" && it != "all" } ?: appLanguageTag,
-                                deviceLanguageTag = if (selectedMusicLanguage == "all") null
-                                    else deviceLocale.toLanguageTag(),
+                                selectedLanguageTag = languageHints.first,
+                                deviceLanguageTag = languageHints.second,
                                 countryCode = selectedCountryHint
                             )
                             message = if (tracks.isEmpty()) {
