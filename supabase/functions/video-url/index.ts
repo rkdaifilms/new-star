@@ -45,6 +45,14 @@ Deno.serve(async(req:Request)=>{
  for(const row of rows||[]){
   const owner=String(row.user_id),isOwner=!!viewer&&owner===viewer;
   const scanJob=scanByVideo.get(String(row.id));
+  if(scanJob?.status==="passed"&&(row.visibility!==scanJob.original_visibility||row.processing_status!=="published")){
+   const {error:restoreError}=await admin.from("videos").update({
+    visibility:scanJob.original_visibility,processing_status:"published"
+   }).eq("id",row.id).eq("user_id",owner);
+   if(restoreError){console.error("Could not restore cleared video visibility:",restoreError.message);continue;}
+   row.visibility=scanJob.original_visibility;
+   row.processing_status="published";
+  }
   const scanPassed=!scanJob||scanJob.status==="passed";
   const published=(row.processing_status==null||row.processing_status==="published")&&(row.visibility==null||row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
