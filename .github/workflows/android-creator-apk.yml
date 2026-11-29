@@ -62,25 +62,57 @@ jobs:
           script: |
             set -euo pipefail
             APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            mkdir -p android-test-results
+            # Emulator boot can briefly expose an "offline" adb transport. Wait
+            # for the transport to become fully usable before issuing shell calls.
+            adb start-server
             adb wait-for-device
-            for attempt in $(seq 1 60); do
-              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+            READY=0
+            for attempt in $(seq 1 90); do
+              STATE="$(adb get-state 2>/dev/null || true)"
+              BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then
+                READY=1
                 break
+              fi
+              if [ "$STATE" = "offline" ] || [ "$STATE" = "unknown" ] || [ -z "$STATE" ]; then
+                adb reconnect offline >/dev/null 2>&1 || true
               fi
               sleep 5
             done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb install -r "$APK"
+            if [ "$READY" != "1" ]; then
+              echo "Emulator did not become ready (adb state: $(adb get-state 2>/dev/null || true))."
+              adb devices -l | tee android-test-results/adb-devices.txt
+              adb logcat -d -v time > android-test-results/logcat-boot-failure.txt 2>&1 || true
+              exit 1
+            fi
+
+            # Retry transient transport errors instead of treating adb-offline
+            # during startup as an application crash.
+            install_ok=0
+            for attempt in $(seq 1 5); do
+              if adb install -r "$APK"; then install_ok=1; break; fi
+              adb reconnect offline >/dev/null 2>&1 || true
+              sleep 5
+            done
+            if [ "$install_ok" != "1" ]; then
+              adb devices -l | tee android-test-results/adb-devices.txt
+              adb logcat -d -v time > android-test-results/logcat-install-failure.txt 2>&1 || true
+              exit 1
+            fi
+
             adb logcat -c
             adb shell am force-stop com.newstar.live
             adb shell monkey -p com.newstar.live 1
-            sleep 25
-            if ! adb shell pidof com.newstar.live >/dev/null; then
+            sleep 30
+            adb logcat -d -v time > android-test-results/logcat-startup.txt
+            adb devices -l > android-test-results/adb-devices.txt
+            if ! adb shell pidof com.newstar.live >/dev/null 2>&1; then
               echo "New Star process is not running after launch."
-              adb logcat -d -v time
+              grep -E -C 8 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 240 || true
               exit 1
             fi
-            if adb logcat -d -v time | grep -E "FATAL EXCEPTION|Fatal signal [0-9]+|Process: com.newstar.live"; then
+            if grep -E "FATAL EXCEPTION|Fatal signal [0-9]+" android-test-results/logcat-startup.txt; then
               echo "A fatal startup error was recorded in logcat."
               exit 1
             fi
