@@ -29,3 +29,11 @@ jobs:
         run: deno test --no-lock supabase/functions/cloudflare-live/sfu-validation_test.ts
       - name: Type-check LIVE Edge Function
         run: deno check --no-lock supabase/functions/cloudflare-live/index.ts
+      - name: Type-check global audio discovery
+        run: deno check --no-lock supabase/functions/openverse-audio-search/index.ts
+      - name: Type-check music rights review
+        run: deno check --no-lock supabase/functions/music-rights-review/index.ts
+      - name: Type-check copyright claim quarantine
+        run: deno check --no-lock supabase/functions/music-copyright-claims/index.ts
+      - name: Type-check music catalog administration
+        run: deno check --no-lock supabase/functions/music-catalog-admin/index.ts
