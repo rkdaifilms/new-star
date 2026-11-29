@@ -66,6 +66,8 @@ Deno.test("ACRCloud identification requires two bounded audio samples and truste
     'identify-(eu-west-1|ap-southeast-1|us-west-2)',
     'join("\\n")',
     'btoa(String.fromCharCode(...signatureBytes))',
+    'body.action === "heartbeat"',
+    'heartbeat_copyright_media_scan_job',
     'samples.length !== 2',
     'sample.length > 1_400_000',
     'binary.length > 1_000_000',
