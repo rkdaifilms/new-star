@@ -169,12 +169,12 @@ fun NativeMonetizationScreen(
         item { HubRow("Video Gifts", "Requires qualifying video route and monetization approval.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
         item { HubRow("Campaigns", "Brand and artist campaigns; access is verified by server.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Creator Sponsorship & Brand Deals", "Create a sponsorship draft or apply to eligible campaigns.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
-        item { HubRow("Affiliate Marketing", "Not enabled in the original system.", "Coming soon") }
+        item { HubRow("Affiliate & Referral Link", "Share your tracked invite link and view verified referral counts. Commission and payout features are not enabled.", "Invite link available") }
         item { HubRow("Promote & Boost Video", "Checkout remains disabled until payment gateway and ad-delivery verification are connected.", "Unavailable") }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("New Star Referral Hub", style = MaterialTheme.typography.titleMedium)
+                    Text("New Star Affiliate & Referral Link", style = MaterialTheme.typography.titleMedium)
                     Text("आपके invite link से जुड़े verified signups: $referralCount")
                     if (referralStatsError.isNotBlank()) Text(referralStatsError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Text("कोई reward या payment स्वतः नहीं बनता।", style = MaterialTheme.typography.bodySmall)
@@ -203,7 +203,7 @@ fun NativeMonetizationScreen(
     if (showReferralDialog) {
         AlertDialog(
             onDismissRequest = { showReferralDialog = false },
-            title = { Text("New Star Referral Hub") },
+            title = { Text("New Star Affiliate & Referral Link") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("अपना invite link WhatsApp, Facebook, Telegram या किसी भी compatible app में share करें। इस link से कोई payment या earning अपने-आप नहीं बनती।")
