@@ -451,7 +451,7 @@ object NativeSupabase {
             uniqueIds.chunked(50).forEach { batch ->
                 val response = invokeFunction(
                     "video-url",
-                    JSONObject().put("video_ids", JSONArray().apply { batch.forEach(::put) }),
+                    JSONObject().put("video_ids", JSONArray().apply { batch.forEach { id -> put(id) } }),
                     session
                 )
                 require(response.optBoolean("ok")) {
