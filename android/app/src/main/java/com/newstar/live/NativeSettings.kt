@@ -41,7 +41,7 @@ private val nsThemes = listOf(
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit, onOpenCreatorAi: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
@@ -317,6 +317,9 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Text("New Star Creator Hub · Native Android")
         OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) {
             Text("Open New Star Help Center AI")
+        }
+        OutlinedButton(onClick = onOpenCreatorAi, modifier = Modifier.fillMaxWidth()) {
+            Text("Open New Star Creator Studio AI")
         }
         OutlinedButton(onClick = onOpenPrivacyPolicy, modifier = Modifier.fillMaxWidth()) {
             Text("Read Privacy Policy")
