@@ -16,6 +16,28 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun galleryDurationValidationAllowsThreeHoursAndRejectsAnythingLonger() {
+        NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
+        try {
+            NativeVideoUploadPolicy.requireSupportedDuration(10_801L, "gallery")
+            throw AssertionError("Expected gallery duration over three hours to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: the server and uploader both cap videos at three hours.
+        }
+    }
+
+    @Test
+    fun cameraDurationValidationKeepsItsTenMinuteCaptureLimit() {
+        NativeVideoUploadPolicy.requireSupportedDuration(600L, "camera")
+        try {
+            NativeVideoUploadPolicy.requireSupportedDuration(601L, "camera")
+            throw AssertionError("Expected camera recording over ten minutes to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: long uploads remain available from Gallery.
+        }
+    }
+
+    @Test
     fun shortsEndAtSixtySecondsAndVideosEndAtThreeHours() {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60))
