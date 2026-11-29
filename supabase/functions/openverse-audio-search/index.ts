@@ -208,7 +208,7 @@ Deno.serve(async (req: Request) => {
     providers: ["Openverse", "Internet Archive"],
     query,
     page,
-    pageCount: openverseResult.status === "fulfilled" ? openverseResult.value.pageCount : 5,
+    pageCount: Math.max(openverseResult.status === "fulfilled" ? openverseResult.value.pageCount : 1, archiveResult.status === "fulfilled" ? 5 : 1),
     total: tracks.length,
     tracks,
     notice: "Search candidates only. Internet Archive and Openverse license metadata can be incomplete or uploader-supplied. Every source, recording, commercial-use, attribution and video-sync permission must be reviewed before a track can be added to a published video.",
