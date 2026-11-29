@@ -883,10 +883,12 @@ private fun NativeApp(
                 "Monetization" -> NativeMonetizationScreen(
                     session = session!!,
                     onOpenWallet = { navigateTo("Wallet") },
-                    onOpenFanSupport = { navigateTo("Fan Support") }
+                    onOpenFanSupport = { navigateTo("Fan Support") },
+                    onOpenPromoteVideo = { navigateTo("Promote Video") }
                 )
                 "Fan Support" -> NativeFanSupportScreen(session!!) { creatorId -> selectedCreatorId = creatorId; navigateTo("Creator") }
                 "Campaigns" -> NativeCampaignScreen(session!!)
+                "Promote Video" -> NativeVideoPromotionScreen(session!!)
                 "About" -> NativeInfoScreen("About")
                 "Contact" -> NativeInfoScreen("Contact")
                 "Terms" -> NativeInfoScreen("Terms")
