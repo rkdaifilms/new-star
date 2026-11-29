@@ -25,9 +25,9 @@ The response contains `job_id`, `video_id`, `user_id`, `stream_video_id`, and `a
 
 A trusted server worker still needs to perform these steps:
 
-1. Use a least-privilege Cloudflare Stream token to request an authorized downloadable MP4 for the claimed `stream_video_id`. Cloudflare Stream download generation must be enabled for the account/video; a ready-to-stream playback URL is not an original-media download.
-2. Download only that claimed video, enforce a size/time limit, and delete temporary media after processing.
-3. Use FFmpeg (or another trusted media decoder) to extract audio from the final processed MP4. Check more than one bounded segment (for example an early and a middle segment) so an intro-only sample cannot clear an entire video.
+1. Use a least-privilege Cloudflare Stream token to request the audio-only download resource for the claimed `stream_video_id`. Cloudflare audio download generation must be enabled for the account/video; a ready-to-stream playback URL is not an authorized download.
+2. Download only that claimed video's audio resource, validate every HTTPS redirect, enforce the 1 GB download cap, and delete temporary media after processing.
+3. Use FFprobe to validate duration (maximum three hours), then FFmpeg to extract two separate bounded 12-second audio samples (early and middle) so an intro-only sample cannot clear an entire video.
 4. Submit valid audio samples to the configured ACRCloud identify endpoint using its official credentials.
 5. Report `passed` only for a successful provider response that explicitly means no reference match. Report `match_found` for an identified reference, `inconclusive` for uncertain results, and `failed` for retryable infrastructure failures. A no-match is not legal clearance.
 
