@@ -33,8 +33,21 @@ jobs:
           gradle-version: "8.9"
       # Fast lane: one Gradle invocation reuses configuration and compilation
       # outputs for both APK assembly and unit tests.
-      - name: Build APK and run unit tests
-        run: gradle -p android :app:assembleDebug :app:testDebugUnitTest --no-daemon --build-cache --parallel
+      - name: Build APK and run unit tests (retry transient dependency failures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            if gradle -p android :app:assembleDebug :app:testDebugUnitTest --no-daemon --build-cache --parallel; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "APK build or unit tests failed after two attempts."
+              exit 1
+            fi
+            echo "Gradle failed; retrying once for transient dependency-network errors."
+            sleep 15
+          done
       - name: Verify APK
         shell: bash
         run: |
