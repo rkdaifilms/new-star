@@ -43,6 +43,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -4360,6 +4362,19 @@ fun NativeGamingScreen(
     )
     val state by gamingViewModel.state.collectAsStateWithLifecycle()
     var confirmBackFromGaming by remember { mutableStateOf(false) }
+    var flyingReaction by remember { mutableStateOf("") }
+    var reactionAnimationToken by remember { mutableIntStateOf(0) }
+    val reactionRise = remember { Animatable(0f) }
+    val reactionAlpha = remember { Animatable(0f) }
+    LaunchedEffect(reactionAnimationToken) {
+        if (reactionAnimationToken > 0) {
+            reactionRise.snapTo(0f)
+            reactionAlpha.snapTo(1f)
+            reactionRise.animateTo(-100f, animationSpec = tween(850))
+            reactionAlpha.animateTo(0f, animationSpec = tween(200))
+            flyingReaction = ""
+        }
+    }
     BackHandler(enabled = state.streaming || state.preparing || !roomId.isNullOrBlank()) {
         confirmBackFromGaming = true
     }
@@ -4677,14 +4692,28 @@ fun NativeGamingScreen(
         if (state.streaming && !roomId.isNullOrBlank()) {
             HorizontalDivider()
             Text("Gaming LIVE chat", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("like" to "👍", "heart" to "❤️", "clap" to "👏", "fire" to "🔥").forEach { (kind, emoji) ->
-                    OutlinedButton(
-                        enabled = !state.reactionBusy,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
-                        onClick = { gamingViewModel.sendReaction(roomId, kind) }
-                    ) { Text("$emoji ${state.reactionCounts[kind] ?: 0}") }
+            Box(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("like" to "👍", "heart" to "❤️", "clap" to "👏", "fire" to "🔥").forEach { (kind, emoji) ->
+                        OutlinedButton(
+                            enabled = !state.reactionBusy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp),
+                            onClick = {
+                                flyingReaction = emoji
+                                reactionAnimationToken++
+                                gamingViewModel.sendReaction(roomId, kind)
+                            }
+                        ) { Text("$emoji ${state.reactionCounts[kind] ?: 0}") }
+                    }
+                }
+                if (flyingReaction.isNotBlank()) {
+                    Text(
+                        flyingReaction,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                            .graphicsLayer { translationY = reactionRise.value; alpha = reactionAlpha.value },
+                        fontSize = 42.sp
+                    )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
