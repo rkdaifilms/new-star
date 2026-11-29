@@ -2785,72 +2785,65 @@ fun NativeUploadScreen(session: NativeSession) {
     val pendingAudioEdits = musicUri != null || voiceoverFile != null
 
     fun startPublish() {
-        if (selected == null) {
-            status = "पहले Gallery या Camera से वीडियो चुनें।"
-            return
-        }
-        if (uploading || activeUploadWork != null || voiceRecording) return
-        try {
-            NativeVideoUploadPolicy.normalizedPostLink(affiliateLink)
-        } catch (error: Exception) {
-            status = error.message ?: "Post link का HTTPS URL सही नहीं है।"
-            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
-            return
-        }
+        val uri = selected ?: run { status = "पहले वीडियो चुनें।"; return }
+        if (uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
+        try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
+        catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
         if (pendingAudioEdits) {
-            status = "पहले Apply edits करें ताकि Music/Voice final video में mix हो जाए।"
-            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+            status = "पहले ⋮ > Edit में Apply edits करें।"
+            editing = true
             return
         }
-        if (!copyrightReviewed) {
-            status = "Publish से पहले नीचे Copyright Check पूरा करें।"
-            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+        if (!rightsConfirmed) {
+            status = "⋮ > Copyright में वीडियो/audio के अधिकार की पुष्टि करें।"
+            advancedOptionsOpen = true
             return
         }
-        if (selectedLicensedMusic == null && copyrightScanSessionId.isNullOrBlank()) {
-            status = "इस वीडियो का नया, सफल Copyright Scan session नहीं मिला। दोबारा Scan करें।"
-            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
-            return
+        if (uri.scheme == "content") runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val uri = selected ?: return
-        try {
-            if (uri.scheme == "content") {
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
+        uploading = true
+        copyrightScanning = true
+        copyrightReviewed = false
+        status = "Checking…"
+        scope.launch {
+            try {
+                val activeSession = NativeSupabase.validSession(context)
+                    ?.takeIf { it.userId == session.userId } ?: error("Login session सत्यापित नहीं हो सका।")
+                val outcome = NativeCopyrightScan.scan(context, uri, activeSession, rightsConfirmed, selectedLicensedMusic?.id)
+                copyrightScanSessionId = outcome.scanSessionId
+                copyrightReviewStatus = outcome.note
+                copyrightReviewed = outcome.publishAllowed && !outcome.holdUpload && !outcome.scanSessionId.isNullOrBlank()
+                if (!copyrightReviewed) {
+                    status = if (outcome.scanStatus == "match_found") "Copyright match मिला। वीडियो upload रोक दिया गया; review जरूरी है।"
+                        else "Copyright जाँच पूरी नहीं हुई। Upload सुरक्षित रूप से रोक दिया गया।"
+                    advancedOptionsOpen = true
+                    uploading = false
+                    return@launch
                 }
-            }
-            val licensedMusic = selectedLicensedMusic
-            val publishDescription = if (licensedMusic == null) description else {
-                val credit = buildString {
-                    append("Music: ${licensedMusic.title} — ${licensedMusic.artist}.")
-                    licensedMusic.attributionText.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
-                    licensedMusic.sourceUrl?.let { append("\nSource: ").append(it) }
-                    licensedMusic.licenseUrl?.let { append("\nLicense: ").append(it) }
-                    if (licensedMusic.licenseId in setOf("by", "by-sa")) {
-                        append("\nLicense: CC ").append(licensedMusic.licenseId.uppercase()).append(" ").append(licensedMusic.licenseVersion)
-                    }
-                }
-                listOf(description.trim(), credit).filter { it.isNotBlank() }.joinToString("\n\n")
-            }
-            NativeVideoUploadWork.enqueue(
-                context, uri, session.userId, title, publishDescription, category,
-                visibility, audienceType, mediaKind, affiliateLink,
-                selectedLocation?.toString(), locationVisibility,
-                licensedMusicTrackId = selectedLicensedMusic?.id,
-                copyrightScanId = copyrightScanSessionId
-            )
-            uploading = true
-            hasRecoverableUpload = true
-            progress = 0
-            status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
-        } catch (error: Exception) {
-            uploading = false
-            status = error.message ?: "Background upload शुरू नहीं हो सका।"
+                val tags = hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }
+                    .filter { it.isNotBlank() }.distinct().take(20).joinToString(" ") { "#$it" }
+                val credit = selectedLicensedMusic?.let { track ->
+                    "Music: ${track.title} — ${track.artist}. " + track.attributionText
+                }.orEmpty()
+                val publishDescription = listOf(description.trim(), tags, credit)
+                    .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                NativeVideoUploadWork.enqueue(
+                    context, uri, session.userId, title, publishDescription, category,
+                    visibility, audienceType, mediaKind, affiliateLink,
+                    selectedLocation?.toString(), locationVisibility,
+                    licensedMusicTrackId = selectedLicensedMusic?.id,
+                    copyrightScanId = copyrightScanSessionId
+                )
+                hasRecoverableUpload = true
+                progress = 0
+                status = "Upload शुरू हुआ।"
+            } catch (error: Exception) {
+                uploading = false
+                status = error.message ?: "Upload शुरू नहीं हो सका।"
+            } finally { copyrightScanning = false }
         }
     }
-
     Column(
         Modifier.fillMaxSize().verticalScroll(uploadScrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -2892,15 +2885,6 @@ fun NativeUploadScreen(session: NativeSession) {
                         if (selectedFileSizeBytes > 0L) "%.2f MB".format(selectedFileSizeBytes / 1048576.0) else "पता लगाया जा रहा है",
                         style = MaterialTheme.typography.bodySmall)
                 }
-            }
-        }
-        if (selected != null && !uploading) {
-            Button(
-                onClick = { startPublish() },
-                enabled = activeUploadWork == null && !voiceRecording,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (copyrightReviewed && !pendingAudioEdits) "🚀 Publish Video" else "Continue to Publish · Copyright Check")
             }
         }
         if (selected != null) {
@@ -3608,12 +3592,12 @@ fun NativeUploadScreen(session: NativeSession) {
             onClick = { startPublish() },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                if (uploading) "Uploading in background…"
-                else if (hasRecoverableUpload) "Resume Upload"
-                else if (copyrightReviewed && !pendingAudioEdits) "🚀 Publish Video"
-                else "Continue to Publish · Complete Copyright Check"
-            )
+            Text(when {
+                uploading && copyrightScanning -> "Checking…"
+                uploading -> "Uploading…"
+                hasRecoverableUpload -> "Resume Upload"
+                else -> "Publish"
+            })
         }
         if (activeUploadWork != null) {
             TextButton(onClick = { NativeVideoUploadWork.cancel(context, session.userId) }) {
