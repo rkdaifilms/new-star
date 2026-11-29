@@ -87,7 +87,7 @@ internal fun NativeLiveBattlePanel(session: NativeSession, roomId: String, battl
             while (true) {
                 try { refreshBattle(); notice = "" }
                 catch (failure: Exception) { notice = failure.message ?: "Battle refresh नहीं हुआ।" }
-                delay(1_000)
+                delay(4_000)
             }
         }
     }
