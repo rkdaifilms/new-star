@@ -5496,7 +5496,16 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             break
                         }
                         "failed" -> throw IllegalStateException(state.optString("error", "New Star video generation असफल हुई।"))
-                        else -> videoStatus = "New Star AI वीडियो render कर रहा है… स्थिति: ${state.optString("status", "processing")}"
+                        else -> {
+                            val progress = state.optInt("progress", -1)
+                            val segmentsCompleted = state.optInt("segmentsCompleted", 0)
+                            val segmentsTotal = state.optInt("segmentsTotal", 0)
+                            videoStatus = if (progress >= 0) {
+                                "New Star AI वीडियो render कर रहा है… $progress% · दृश्य $segmentsCompleted/$segmentsTotal"
+                            } else {
+                                "New Star AI वीडियो render कर रहा है… स्थिति: ${state.optString("status", "processing")}"
+                            }
+                        }
                     }
                 }
                 require(signedVideoUrl.isNotBlank()) { "Video job अभी पूरा नहीं हुआ। बाद में फिर status check करें।" }
