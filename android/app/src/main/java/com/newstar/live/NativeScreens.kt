@@ -544,24 +544,17 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), CircleShape)
                 ) { Text("✎", color = androidx.compose.ui.graphics.Color.White) }
             }
-            Box(Modifier.fillMaxWidth().height(66.dp), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.offset(y = (-48).dp)
-                    .size(120.dp)
-                    .shadow(18.dp, CircleShape)
-                    .background(Brush.sweepGradient(listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary,
-                        MaterialTheme.colorScheme.secondary,
-                        MaterialTheme.colorScheme.primary
-                    )), CircleShape)
-                    .padding(4.dp)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape)
-                    .padding(3.dp)) {
+                    .size(118.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                    .padding(2.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    .clip(CircleShape)) {
                     if (avatarUrl.isNotBlank()) {
                         AsyncImage(
                             model = avatarUrl, contentDescription = "Profile photo",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
                         )
                     } else {
@@ -573,17 +566,20 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     }
                     IconButton(
                         onClick = { avatarPicker.launch(arrayOf("image/*")) },
-                        modifier = Modifier.align(Alignment.BottomEnd).size(34.dp)
-                            .shadow(5.dp, CircleShape)
+                        modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
                             .background(MaterialTheme.colorScheme.primary, CircleShape)
                     ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary) }
                 }
+                Text(
+                    "Teacher",
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             Column(
-                Modifier.fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .background(androidx.compose.ui.graphics.Color(0xFF1B1B23), RoundedCornerShape(18.dp))
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
