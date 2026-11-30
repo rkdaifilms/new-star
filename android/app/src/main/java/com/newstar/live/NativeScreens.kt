@@ -1678,7 +1678,18 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Video ratio", style = MaterialTheme.typography.labelMedium)
+            FilterChip(selected = videoRatio == "16:9", onClick = { videoRatio = "16:9" }, label = { Text("16:9") })
+            FilterChip(selected = videoRatio == "9:16", onClick = { videoRatio = "9:16" }, label = { Text("9:16") })
+        }
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && !recording && prompt.isNotBlank(),
+            onClick = { generatePrivateVideo() }
+        ) { Text(if (busy) "Generating…" else "Generate 15-second AI video") }
+        Text(videoStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Button(enabled = !actionBusy && requestId.isNotBlank() && requesterId.isNotBlank(),
                                         onClick = {
                                             scope.launch {
@@ -5175,6 +5186,58 @@ fun NativeWalletScreen(session: NativeSession) {
             }
             if (withdrawals.isEmpty() && !loading) item { Text("अभी कोई Withdrawal Request नहीं है।") }
         }
+            if (generatedVideoFile != null) {
+                item {
+                    val videoFile = generatedVideoFile!!
+                    val player = remember(videoFile) {
+                        ExoPlayer.Builder(context).build().apply {
+                            setMediaItem(MediaItem.fromUri(Uri.fromFile(videoFile)))
+                            prepare()
+                        }
+                    }
+                    DisposableEffect(player) {
+                        onDispose { player.release() }
+                    }
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    PlayerView(viewContext).apply {
+                                        this.player = player
+                                        useController = true
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                },
+                                update = { it.player = player },
+                                modifier = Modifier.fillMaxWidth().height(230.dp)
+                            )
+                            Button(onClick = {
+                                scope.launch {
+                                    var savedUri: Uri? = null
+                                    try {
+                                        val values = ContentValues().apply {
+                                            put(MediaStore.Video.Media.DISPLAY_NAME, "new-star-ai-video-" + System.currentTimeMillis() + ".mp4")
+                                            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/New Star")
+                                        }
+                                        savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                            ?: throw IllegalStateException("Gallery में video save नहीं हो सका।")
+                                        withContext(Dispatchers.IO) {
+                                            context.contentResolver.openOutputStream(savedUri!!)?.use { output ->
+                                                videoFile.inputStream().use { input -> input.copyTo(output) }
+                                            } ?: throw IllegalStateException("Video file लिखी नहीं जा सकी।")
+                                        }
+                                        error = "Video Movies/New Star folder में save हो गया।"
+                                    } catch (e: Exception) {
+                                        savedUri?.let { context.contentResolver.delete(it, null, null) }
+                                        error = e.message ?: "Video save नहीं हुआ।"
+                                    }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save video to Gallery") }
+                        }
+                    }
+                }
+            }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         Text(
             "Coin खरीद और cash payout अभी बंद हैं। किसी payment या payout को इस स्क्रीन से शुरू नहीं किया जा सकता।",
@@ -5211,6 +5274,10 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var speakingFile by remember { mutableStateOf<File?>(null) }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
+    var privateOnly by remember { mutableStateOf(false) }
+    var videoRatio by remember { mutableStateOf("16:9") }
+    var generatedVideoFile by remember { mutableStateOf<File?>(null) }
+    var videoStatus by remember { mutableStateOf("15 सेकंड का AI वीडियो तैयार करें।") }
     val scope = rememberCoroutineScope()
     val microphonePermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -5367,14 +5434,143 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 session
             )
             if (!status.optBoolean("ok")) throw IllegalStateException(status.optString("error", "AI status unavailable"))
-            val providers = status.optJSONObject("providers") ?: JSONObject()
-            val ready = listOf("Gemini" to providers.optBoolean("gemini"), "OpenAI" to providers.optBoolean("openai"))
-                .filter { it.second }.map { it.first }
-            providerSummary = if (ready.isEmpty()) "Chat/image provider configured नहीं है।" else "Configured: ${ready.joinToString(" · ")}"
-            providerStatus = if (ready.isEmpty()) "AI सेवा अभी तैयार नहीं है।" else "AI gateway connected"
+            privateOnly = status.optString("mode") == "self_hosted"
+            val capabilities = status.optJSONObject("capabilities") ?: JSONObject()
+            if (privateOnly) {
+                imageSize = "1K"
+                val chat = capabilities.optJSONObject("chat") ?: JSONObject()
+                val image = capabilities.optJSONObject("imageGeneration") ?: JSONObject()
+                val speech = capabilities.optJSONObject("speechGeneration") ?: JSONObject()
+                val video = capabilities.optJSONObject("videoGeneration") ?: JSONObject()
+                val chatReady = chat.optBoolean("reachable") && chat.optBoolean("modelAvailable")
+                providerStatus = if (chatReady) "New Star का अपना private AI engine connected है।" else "New Star private AI backend configured है, लेकिन model अभी online verify नहीं हुआ।"
+                providerSummary = listOf(
+                    "Chat " + if (chatReady) "ready" else "not ready",
+                    "Image " + if (image.optBoolean("reachable") && image.optBoolean("healthy")) "ready · 1K" else "worker not ready",
+                    "Voice " + if (speech.optBoolean("reachable") && speech.optBoolean("healthy")) "ready" else "worker/voice not ready",
+                    "15s Video " + if (video.optBoolean("reachable") && video.optBoolean("healthy")) "worker ready" else "GPU worker not ready"
+                ).joinToString(" · ")
+            } else {
+                val providers = status.optJSONObject("providers") ?: JSONObject()
+                val ready = listOf("Gemini" to providers.optBoolean("gemini"), "OpenAI" to providers.optBoolean("openai"))
+                    .filter { it.second }.map { it.first }
+                providerSummary = if (ready.isEmpty()) "कोई external provider configured नहीं है।" else "Configured: ${ready.joinToString(" · ")}"
+                providerStatus = if (ready.isEmpty()) "AI सेवा अभी तैयार नहीं है।" else "New Star AI gateway connected"
+            }
         } catch (e: Exception) {
             providerStatus = "AI status जाँच नहीं हो सकी।"
             providerSummary = e.message ?: "कृपया बाद में फिर कोशिश करें।"
+        }
+    }
+
+    fun generatePrivateVideo() {
+        val text = prompt.trim()
+        if (busy || text.isBlank()) return
+        prompt = ""
+        busy = true
+        error = ""
+        videoStatus = "New Star private GPU पर 15 सेकंड का वीडियो job शुरू हो रहा है…"
+        scope.launch {
+            try {
+                val started = NativeSupabase.invokeFunction(
+                    "ai-gateway",
+                    JSONObject()
+                        .put("action", "video")
+                        .put("prompt", text)
+                        .put("aspectRatio", videoRatio)
+                        .put("resolution", "480p")
+                        .put("duration", "15s"),
+                    session
+                )
+                if (!started.optBoolean("ok")) {
+                    throw IllegalStateException(started.optString("error", "Private video job शुरू नहीं हुआ।"))
+                }
+                val jobId = started.optString("jobId")
+                require(jobId.isNotBlank()) { "AI gateway ने valid video job ID नहीं दिया।" }
+                val deadline = System.currentTimeMillis() + 30L * 60L * 1000L
+                var signedVideoUrl = ""
+                while (System.currentTimeMillis() < deadline) {
+                    delay(5_000)
+                    val state = NativeSupabase.invokeFunction(
+                        "ai-gateway",
+                        JSONObject().put("action", "video-status").put("jobId", jobId),
+                        session
+                    )
+                    if (!state.optBoolean("ok")) {
+                        throw IllegalStateException(state.optString("error", "Video progress नहीं मिल सका।"))
+                    }
+                    when (state.optString("status")) {
+                        "completed" -> {
+                            signedVideoUrl = state.optString("videoUrl")
+                            break
+                        }
+                        "failed" -> throw IllegalStateException(state.optString("error", "New Star video generation असफल हुई।"))
+                        else -> videoStatus = "New Star AI वीडियो render कर रहा है… स्थिति: ${state.optString("status", "processing")}"
+                    }
+                }
+                require(signedVideoUrl.isNotBlank()) { "Video job अभी पूरा नहीं हुआ। बाद में फिर status check करें।" }
+                val outputFile = withContext(Dispatchers.IO) {
+                    val outputUrl = URL(signedVideoUrl)
+                    require(outputUrl.protocol == "https:" && outputUrl.host.endsWith(".supabase.co")) {
+                        "Video storage ने असुरक्षित या अनजान URL लौटाया।"
+                    }
+                    val connection = outputUrl.openConnection() as HttpURLConnection
+                    connection.connectTimeout = 20_000
+                    connection.readTimeout = 60_000
+                    connection.instanceFollowRedirects = false
+                    try {
+                        connection.connect()
+                        require(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                            "Generated video download नहीं हो सका (HTTP ${connection.responseCode})."
+                        }
+                        require(connection.contentType.orEmpty().substringBefore(";").trim().equals("video/mp4", ignoreCase = true)) {
+                            "AI worker ने MP4 video नहीं लौटाया।"
+                        }
+                        val maxBytes = 50L * 1024L * 1024L
+                        require(connection.contentLengthLong in 1..maxBytes) {
+                            "Generated video खाली है या 50 MB सीमा से बड़ा है।"
+                        }
+                        val file = File(context.cacheDir, "new-star-ai-video-${System.currentTimeMillis()}.mp4")
+                        var total = 0L
+                        try {
+                            connection.inputStream.use { input ->
+                                file.outputStream().use { output ->
+                                    val buffer = ByteArray(16 * 1024)
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= maxBytes) { "Generated video 50 MB सीमा से बड़ा है।" }
+                                        output.write(buffer, 0, count)
+                                    }
+                                }
+                            }
+                            require(total >= 12L) { "Generated MP4 file खाली है।" }
+                            val header = file.inputStream().use { input -> ByteArray(12).also { input.read(it) } }
+                            require(header.copyOfRange(4, 8).contentEquals("ftyp".toByteArray())) {
+                                "Generated file valid MP4 नहीं है।"
+                            }
+                            file
+                        } catch (failure: Exception) {
+                            file.delete()
+                            throw failure
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                }
+                generatedVideoFile?.delete()
+                generatedVideoFile = outputFile
+                messages = messages + NativeAiMessage("assistant", "New Star AI ने 15 सेकंड का वीडियो तैयार किया। नीचे preview करें या Gallery में save करें।")
+                videoStatus = "15 सेकंड का वीडियो तैयार है · 480p"
+                error = ""
+            } catch (e: Exception) {
+                error = e.message ?: "AI video generation असफल हुई।"
+                videoStatus = "वीडियो तैयार नहीं हुआ।"
+                if (prompt.isBlank()) prompt = text
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -5384,6 +5580,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             recorder?.release()
             audioPlayer?.runCatching { stop() }
             audioPlayer?.release()
+            generatedVideoFile?.delete()
             speakingFile?.delete()
             recordingFile?.delete()
         }
@@ -5391,7 +5588,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
 
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Text("New Star Creator Studio AI", style = MaterialTheme.typography.headlineSmall)
-        Text("AI chat · Images · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
+        Text("AI chat · Images · 15-second video · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         if (providerSummary.isNotBlank()) Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -5581,8 +5778,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Size", style = MaterialTheme.typography.labelMedium)
                 FilterChip(selected = imageSize == "1K", onClick = { imageSize = "1K" }, label = { Text("1K") })
-                FilterChip(selected = imageSize == "2K", onClick = { imageSize = "2K" }, label = { Text("2K") })
-                FilterChip(selected = imageSize == "4K", onClick = { imageSize = "4K" }, label = { Text("4K") })
+                FilterChip(selected = imageSize == "2K", onClick = { imageSize = "2K" }, enabled = !privateOnly, label = { Text("2K") })
+                FilterChip(selected = imageSize == "4K", onClick = { imageSize = "4K" }, enabled = !privateOnly, label = { Text("4K") })
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { messages = emptyList(); generatedImage?.recycle(); generatedImage = null; generatedImageBytes = null; error = "" }, enabled = !busy && !recording) { Text("Clear") }
             }
