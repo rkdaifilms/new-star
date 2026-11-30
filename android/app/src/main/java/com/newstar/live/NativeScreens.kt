@@ -2612,7 +2612,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 selectedFileSizeBytes = runCatching {
                     context.contentResolver.query(durableUri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                         if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).coerceAtLeast(0L) else 0L
-                    } ?: if (durableUri.scheme == "file") durableUri.path?.let(::java.io.File)?.length() ?: 0L else 0L
+                    } ?: if (durableUri.scheme == "file") durableUri.path?.let { java.io.File(it).length() } ?: 0L else 0L
                 }.getOrDefault(0L)
                 splitParts = emptyList()
                 val retriever = MediaMetadataRetriever()
