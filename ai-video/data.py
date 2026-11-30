@@ -71,5 +71,11 @@ def audit_dataset(dataset: FrameFolderDataset) -> dict:
         for path in clip:
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             entries.append({"file": str(path.relative_to(dataset.root)), "sha256": digest})
+    captions = []
+    for clip in dataset.clips:
+        caption_path = clip[0].parent / "caption.txt"
+        if caption_path.is_file():
+            captions.append({"file": str(caption_path.relative_to(dataset.root)),
+                             "sha256": hashlib.sha256(caption_path.read_bytes()).hexdigest()})
     return {"clip_count": len(dataset), "frame_count": len(entries),
-            "frames": entries, "manifest": dataset.manifest}
+            "frames": entries, "captions": captions, "manifest": dataset.manifest}
