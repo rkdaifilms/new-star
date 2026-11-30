@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.ServiceInfo
 import org.webrtc.*
+import org.json.JSONArray
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.net.HttpURLConnection
 import java.net.URL
@@ -195,9 +196,7 @@ class GamingStreamService : Service() {
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
         }
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
-        )
+        val iceServers = parseIceServers(intent.getStringExtra(ICE_SERVERS_JSON))
         peer = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), observer)
             ?: error("Could not create WebRTC connection.")
         peer!!.addTrack(track, listOf("newstar-screen"))
@@ -237,6 +236,35 @@ class GamingStreamService : Service() {
             },
             whipResource ?: ""
         )
+    }
+
+    private fun parseIceServers(raw: String?): List<PeerConnection.IceServer> {
+        val parsed = runCatching { JSONArray(raw ?: "[]") }.getOrNull()
+        val servers = ArrayList<PeerConnection.IceServer>()
+        if (parsed != null) {
+            for (index in 0 until parsed.length()) {
+                val item = parsed.optJSONObject(index) ?: continue
+                val urlsValue = item.opt("urls")
+                val urls = when (urlsValue) {
+                    is JSONArray -> (0 until urlsValue.length())
+                        .mapNotNull { urlsValue.optString(it).takeIf(String::isNotBlank) }
+                    is String -> listOf(urlsValue).filter(String::isNotBlank)
+                    else -> emptyList()
+                }
+                if (urls.isEmpty()) continue
+                val builder = PeerConnection.IceServer.builder(urls)
+                val username = item.optString("username")
+                val credential = item.optString("credential")
+                if (username.isNotBlank()) builder.setUsername(username)
+                if (credential.isNotBlank()) builder.setPassword(credential)
+                servers.add(builder.createIceServer())
+            }
+        }
+        // Keep a safe connectivity fallback if TURN credentials are not configured.
+        if (servers.isEmpty()) {
+            servers.add(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
+        }
+        return servers
     }
 
     private fun createOffer(pc: PeerConnection): SessionDescription {
@@ -345,6 +373,7 @@ class GamingStreamService : Service() {
         const val RESULT_CODE = "result_code"
         const val RESULT_DATA = "result_data"
         const val WHIP_URL = "whip_url"
+        const val ICE_SERVERS_JSON = "ice_servers_json"
         const val INCLUDE_MIC = "include_mic"
         const val INCLUDE_SYSTEM_AUDIO = "include_system_audio"
         private const val CHANNEL = "newstar_gaming_live"
