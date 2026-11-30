@@ -1,0 +1,36 @@
+name: Upload and publish flow checks
+
+on:
+  pull_request:
+    paths:
+      - "camera.html"
+      - "tests/upload-publish-flow.test.mjs"
+      - ".github/workflows/upload-publish-flow-check.yml"
+      - "android/app/src/main/java/com/newstar/live/NativeScreens.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeVideoUploadPolicy.kt"
+  push:
+    branches:
+      - "fix/native-video-publish-flow"
+    paths:
+      - "camera.html"
+      - "tests/upload-publish-flow.test.mjs"
+      - ".github/workflows/upload-publish-flow-check.yml"
+      - "android/app/src/main/java/com/newstar/live/NativeScreens.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeVideoUploadPolicy.kt"
+
+permissions:
+  contents: read
+
+jobs:
+  upload-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run upload and publish regression tests
+        run: node --test tests/upload-publish-flow.test.mjs
