@@ -60,8 +60,8 @@ internal class GamingScreenAudioCapture(
             ) ?: return captureTimeNs
             val sourceBuffer = playbackBuffer ?: return captureTimeNs
             sourceBuffer.clear()
-            val capturedBytes = try {
-                record.read(sourceBuffer, bytesRead, AudioRecord.READ_BLOCKING)
+            // Never block WebRTC's real-time audio callback waiting for playback samples.\n            // Missing samples are mixed as silence for this frame instead.\n            val capturedBytes = try {
+                record.read(sourceBuffer, bytesRead, AudioRecord.READ_NON_BLOCKING)
             } catch (error: Exception) {
                 reportUnavailable("Android game audio capture उपलब्ध नहीं है: ${error.message ?: "AudioRecord error"}")
                 releaseLocked()
