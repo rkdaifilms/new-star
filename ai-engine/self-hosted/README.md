@@ -49,7 +49,7 @@ bash deploy-workers.sh
 bash verify.sh
 ```
 
-`deploy-workers.sh` validates the host, distinct worker secrets, the local GGUF file, and every configured Piper voice/config pair; validates all Compose profiles; builds and starts chat plus speech, image, video, search, and vision workers; waits for each worker health endpoint; and confirms each protected worker rejects an invalid bearer token. It keeps all service ports bound to loopback. The script does not expose ports publicly, configure DNS/TLS, set Supabase secrets, or claim successful media generation. Image/video/vision model weights may be downloaded by their model runtimes on first inference and require sufficient GPU memory and disk space.
+`deploy-workers.sh` validates the host, distinct worker secrets, the local GGUF file, and every configured Piper voice/config pair; validates all Compose profiles; builds and starts chat plus speech, image, video, search, and vision workers; waits for each worker health endpoint; and confirms each protected worker rejects an invalid bearer token. It keeps all service ports bound to loopback. The script does not expose ports publicly, configure DNS/TLS, set Supabase secrets, or claim successful media generation. Image and video workers preload their model weights during startup and report healthy only after the model is loaded. This removes the model-download/load cold start from the first creator request, but does not remove diffusion inference time. Model weights require sufficient GPU memory and disk space.
 
 ### HTTPS reverse proxy (Caddy)
 
@@ -116,7 +116,7 @@ python3 verify-workers.py --infer
 
 For crawler verification, set `NEW_STAR_SMOKE_CRAWL_URL` to a public page you are authorized to index. The crawler validates DNS answers as globally routable and pins those exact IPs in its HTTP/HTTPS connection pool before sending a request; HTTPS retains hostname-based SNI and certificate verification, and the connected peer IP is checked again before page content is read. It accepts only standard HTTP/HTTPS ports, follows same-origin links only on the original scheme and port, and is capped at five pages per submitted root URL. To test speech synthesis in a different installed voice language, set `NEW_STAR_SMOKE_SPEECH_LANGUAGE` to its configured ISO language code. To query a different indexed phrase, set `NEW_STAR_SMOKE_SEARCH_QUERY`.
 
-Video generation is a separate, expensive six-second GPU job and is not run by the default checks:
+Video generation is a separate, GPU-intensive job and is not run by the default checks. The worker supports 6, 10, and 15 seconds at 480p; 10- and 15-second clips are rendered as sequential segments, so continuity and latency can vary:
 
 ```sh
 python3 verify-workers.py --video
@@ -145,7 +145,7 @@ This Compose project contains separate optional workers for private text chat, e
 - Embeddings use a separately configured 384-dimensional model.
 - Speech uses Faster-Whisper for transcription and Piper voice files for synthesis; only installed language voices work.
 - Image generation currently accepts 1K output only.
-- Video generation currently accepts 480p, six-second clips in 16:9 or 9:16.
+- Video generation currently accepts 480p, 6/10/15-second clips in 16:9 or 9:16. Ten- and fifteen-second clips are composed from multiple sequential model generations; this increases latency and can introduce scene discontinuities.
 - Search queries the private index populated by explicitly submitted public URLs; it is not general live-web search.
 - Vision uses the configured local vision-language model to analyze an uploaded image.
 
