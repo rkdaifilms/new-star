@@ -5186,59 +5186,7 @@ fun NativeWalletScreen(session: NativeSession) {
             }
             if (withdrawals.isEmpty() && !loading) item { Text("अभी कोई Withdrawal Request नहीं है।") }
         }
-            if (generatedVideoFile != null) {
-                item {
-                    val videoFile = generatedVideoFile!!
-                    val player = remember(videoFile) {
-                        ExoPlayer.Builder(context).build().apply {
-                            setMediaItem(MediaItem.fromUri(Uri.fromFile(videoFile)))
-                            prepare()
-                        }
-                    }
-                    DisposableEffect(player) {
-                        onDispose { player.release() }
-                    }
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AndroidView(
-                                factory = { viewContext ->
-                                    PlayerView(viewContext).apply {
-                                        this.player = player
-                                        useController = true
-                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                    }
-                                },
-                                update = { it.player = player },
-                                modifier = Modifier.fillMaxWidth().height(230.dp)
-                            )
-                            Button(onClick = {
-                                scope.launch {
-                                    var savedUri: Uri? = null
-                                    try {
-                                        val values = ContentValues().apply {
-                                            put(MediaStore.Video.Media.DISPLAY_NAME, "new-star-ai-video-" + System.currentTimeMillis() + ".mp4")
-                                            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/New Star")
-                                        }
-                                        savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                                            ?: throw IllegalStateException("Gallery में video save नहीं हो सका।")
-                                        withContext(Dispatchers.IO) {
-                                            context.contentResolver.openOutputStream(savedUri!!)?.use { output ->
-                                                videoFile.inputStream().use { input -> input.copyTo(output) }
-                                            } ?: throw IllegalStateException("Video file लिखी नहीं जा सकी।")
-                                        }
-                                        error = "Video Movies/New Star folder में save हो गया।"
-                                    } catch (e: Exception) {
-                                        savedUri?.let { context.contentResolver.delete(it, null, null) }
-                                        error = e.message ?: "Video save नहीं हुआ।"
-                                    }
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Save video to Gallery") }
-                        }
-                    }
-                }
-            }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         Text(
             "Coin खरीद और cash payout अभी बंद हैं। किसी payment या payout को इस स्क्रीन से शुरू नहीं किया जा सकता।",
             style = MaterialTheme.typography.bodySmall
@@ -5678,6 +5626,59 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     }
                 }
             }
+            if (generatedVideoFile != null) {
+                item {
+                    val videoFile = generatedVideoFile!!
+                    val player = remember(videoFile) {
+                        ExoPlayer.Builder(context).build().apply {
+                            setMediaItem(MediaItem.fromUri(Uri.fromFile(videoFile)))
+                            prepare()
+                        }
+                    }
+                    DisposableEffect(player) {
+                        onDispose { player.release() }
+                    }
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AndroidView(
+                                factory = { viewContext ->
+                                    PlayerView(viewContext).apply {
+                                        this.player = player
+                                        useController = true
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                },
+                                update = { it.player = player },
+                                modifier = Modifier.fillMaxWidth().height(230.dp)
+                            )
+                            Button(onClick = {
+                                scope.launch {
+                                    var savedUri: Uri? = null
+                                    try {
+                                        val values = ContentValues().apply {
+                                            put(MediaStore.Video.Media.DISPLAY_NAME, "new-star-ai-video-" + System.currentTimeMillis() + ".mp4")
+                                            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/New Star")
+                                        }
+                                        savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                            ?: throw IllegalStateException("Gallery में video save नहीं हो सका।")
+                                        withContext(Dispatchers.IO) {
+                                            context.contentResolver.openOutputStream(savedUri!!)?.use { output ->
+                                                videoFile.inputStream().use { input -> input.copyTo(output) }
+                                            } ?: throw IllegalStateException("Video file लिखी नहीं जा सकी।")
+                                        }
+                                        error = "Video Movies/New Star folder में save हो गया।"
+                                    } catch (e: Exception) {
+                                        savedUri?.let { context.contentResolver.delete(it, null, null) }
+                                        error = e.message ?: "Video save नहीं हुआ।"
+                                    }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Save video to Gallery") }
+                        }
+                    }
+                }
+            }
+
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         Text(voiceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
