@@ -119,7 +119,7 @@ object NativeVideoUploadPolicy {
                     .containsMatchIn(message) ||
                     Regex("""(?:Mux|Cloudflare).*(?:rejected|unauthorized|forbidden).*(?:401|403)""", RegexOption.IGNORE_CASE)
                         .containsMatchIn(message) ||
-                    Regex("""Cloudflare ने upload रोक दिया \((400|413|415|422)\)""", RegexOption.IGNORE_CASE)
+                    Regex("""(?:Cloudflare|Mux) ने upload रोक दिया \((400|401|403|404|410|413|415|422)\)""", RegexOption.IGNORE_CASE)
                         .containsMatchIn(message)
             }) return false
         return generateSequence(error) { it.cause }.any { cause ->
