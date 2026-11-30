@@ -4008,11 +4008,6 @@ internal object NativeVideoUploader {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
-        val metadata = listOf(
-            "maxDurationSeconds " + b64(duration.toString()),
-            "name " + b64(name.take(180)),
-            "filetype " + b64(context.contentResolver.getType(uri) ?: "video/mp4")
-        ).joinToString(",")
         val savedDraft = NativeUploadDraftStore.load(context, session.userId)?.takeIf {
             it.optString("uri") == uri.toString() && it.optLong("size") == size &&
                 it.optString("user_id") == session.userId
@@ -4120,6 +4115,7 @@ internal object NativeVideoUploader {
             require(videoFile.length() == size) { "Mux upload cache फ़ाइल सत्यापित नहीं हुई।" }
             draft.put("mux_file_path", videoFile.absolutePath)
         }
+        val resolvedVideoFile = requireNotNull(videoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
         NativeUploadDraftStore.save(context, session.userId, draft)
 
         var uploadId = draft.optString("mux_upload_id")
@@ -4150,8 +4146,8 @@ internal object NativeVideoUploader {
         if (streamId.isBlank()) {
             withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
             MuxUploadSdk.initialize(context.applicationContext)
-            val upload = MuxUploadManager.findUploadByFile(videoFile)
-                ?: MuxUpload.Builder(Uri.parse(uploadUrl), videoFile)
+            val upload = MuxUploadManager.findUploadByFile(resolvedVideoFile)
+                ?: MuxUpload.Builder(Uri.parse(uploadUrl), resolvedVideoFile)
                     .chunkSize(8 * 1024 * 1024)
                     .retriesPerChunk(5)
                     .build()
@@ -4241,8 +4237,8 @@ internal object NativeVideoUploader {
         require(audienceType in setOf("all", "kids")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
-            put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
-            put("video_provider", "cloudflare"); put("provider_video_id", streamId)
+            put("user_id", session.userId); put("video_url", "mux://$streamId")
+            put("video_provider", "mux"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
             put("caption", caption); put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
@@ -4278,7 +4274,7 @@ internal object NativeVideoUploader {
             val insertedId = savedRows.optJSONObject(0)?.optString("id").orEmpty()
             val existingId = if (insertedId.isNotBlank()) insertedId else {
                 val existingRows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id&video_provider=eq.cloudflare" +
+                    "/rest/v1/videos?select=id&video_provider=eq.mux" +
                         "&provider_video_id=eq.${Uri.encode(streamId)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     finalSession
@@ -4286,15 +4282,15 @@ internal object NativeVideoUploader {
                 existingRows.optJSONObject(0)?.optString("id").orEmpty()
             }
             require(existingId.isNotBlank()) {
-                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Stream ID: $streamId"
+                "Mux upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Asset ID: $streamId"
             }
             draft.put("video_id", existingId)
             NativeUploadDraftStore.save(context, session.userId, draft)
             existingId
         }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Cloudflare processing status जाँचा जा रहा है…") }
+        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Mux processing status जाँचा जा रहा है…") }
         var finalStatus = if (musicStillAvailable) {
-            "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
+            "वीडियो upload हो गया। Mux processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
         } else {
             "चुना हुआ licensed music upload के दौरान copyright review में quarantine हुआ। वीडियो सुरक्षा के लिए private रखा गया है; नया audio चुनें।"
         }
@@ -4321,10 +4317,10 @@ internal object NativeVideoUploader {
                     break
                 }
                 if (processing == "failed" || provider == "error") {
-                    finalStatus = "Cloudflare processing असफल हुआ। वीडियो रिकॉर्ड सुरक्षित है; Stream ID: $streamId"
+                    finalStatus = "Mux processing असफल हुआ। वीडियो रिकॉर्ड सुरक्षित है; Asset ID: $streamId"
                     break
                 }
-                finalStatus = "वीडियो upload पूरा है। Cloudflare processing जारी है (${attempt + 1}/6)…"
+                finalStatus = "वीडियो upload पूरा है। Mux processing जारी है (${attempt + 1}/6)…"
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -4336,7 +4332,9 @@ internal object NativeVideoUploader {
         // If Android kills the process in this tiny interval, the retry sees
         // video_id + upload_complete and cannot create another Cloudflare upload.
         draft.put("upload_complete", true)
+        draft.remove("mux_file_path")
         NativeUploadDraftStore.save(context, session.userId, draft)
+        runCatching { resolvedVideoFile.delete() }
         withContext(Dispatchers.Main) { onStatus(finalStatus) }
     }
 
