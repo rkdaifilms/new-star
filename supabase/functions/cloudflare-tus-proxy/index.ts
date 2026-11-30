@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
   // sending the token upstream; never log or return the token itself.
   const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
     ?.trim()
-    .replace(/^Bearer\\s+/i, "")
+    .replace(/^Bearer\s+/i, "")
     .trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !accountId || !streamToken) {
