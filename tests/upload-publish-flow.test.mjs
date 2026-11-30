@@ -30,6 +30,14 @@ test("long and short output formats are explicit and validated", () => {
   assert.match(html, /video_type:videoType/);
 });
 
+test("copyright fingerprinting runs automatically without a creator-facing panel", () => {
+  assert.match(html, /runAutomaticCopyrightScan\(fileForCopyrightScan\)/);
+  assert.match(html, /db\.functions\.invoke\("copyright-scan"/);
+  assert.match(html, /rights_attested: true/);
+  assert.match(html, /copyright_scan_id:copyrightResult\?\.scan_session_id/);
+  assert.match(html, /effectiveVisibility = copyrightCleared \? visibility : "private"/);
+});
+
 test("manual copyright panel and dead manual check are not exposed", () => {
   assert.doesNotMatch(html, /id="copyrightPanel"/);
   assert.doesNotMatch(html, /id="copyrightButton"/);
