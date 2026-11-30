@@ -232,8 +232,10 @@ internal fun NativeLicensedMusicSearch(
         NativeInboxSpeechLanguage.tag(preferences.getString("language", null))
     }
     val player = remember(context) { ExoPlayer.Builder(context).build() }
+    val uriHandler = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var tracks by remember { mutableStateOf<List<LicensedMusicTrack>>(emptyList()) }
+    var discoveryTracks by remember { mutableStateOf<List<OpenverseAudioCandidate>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var previewingId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
@@ -248,6 +250,7 @@ internal fun NativeLicensedMusicSearch(
         delay(if (term.isBlank()) 0L else 450L)
         loading = true
         error = ""
+        discoveryTracks = emptyList()
         try {
             val hints = NativeMusicSearchPolicy.languageHints(
                 "auto", appLanguageTag, deviceLocale.toLanguageTag()
@@ -261,9 +264,16 @@ internal fun NativeLicensedMusicSearch(
                     session, term, hints.first, hints.second, countryCode
                 )
             }
+            // The approved in-app catalog remains the only source that can be
+            // added directly to a video. If it has no match, surface openly
+            // licensed discovery candidates as preview-only instead of silently
+            // showing an empty result list.
+            if (term.isNotBlank() && tracks.isEmpty()) {
+                discoveryTracks = OpenverseAudioDiscovery.search(session, term).first
+                    .filter { !it.audioUrl.isNullOrBlank() }
+            }
         } catch (failure: Exception) {
-            tracks = emptyList()
-            error = failure.message ?: "Music अभी उपलब्ध नहीं है।"
+            if (tracks.isEmpty()) error = failure.message ?: "Music search अभी उपलब्ध नहीं है।"
         } finally {
             loading = false
         }
@@ -290,11 +300,59 @@ internal fun NativeLicensedMusicSearch(
             CircularProgressIndicator()
         } else if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error)
-        } else if (tracks.isEmpty()) {
+        } else if (tracks.isEmpty() && discoveryTracks.isEmpty()) {
             Text(
-                if (query.isBlank()) "No music available in this region yet."
-                else "No matching songs found."
+                if (query.isBlank()) "इस क्षेत्र में अभी approved music उपलब्ध नहीं है।"
+                else "इस नाम से approved गाना नहीं मिला। दूसरा नाम या spelling आज़माएँ।"
             )
+        }
+
+        if (discoveryTracks.isNotEmpty()) {
+            Text(
+                "Open-license search · Preview only",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                "ये बाहरी खोज के नतीजे हैं। अधिकार और attribution की जाँच पूरी होने तक इन्हें वीडियो में Add नहीं किया जा सकता।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            discoveryTracks.forEach { candidate ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(candidate.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(
+                            listOf(candidate.creator, candidate.provider, candidate.license).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2
+                        )
+                    }
+                    OutlinedButton(
+                        enabled = candidate.audioUrl != null,
+                        onClick = {
+                            val url = candidate.audioUrl ?: return@OutlinedButton
+                            if (previewingId == candidate.id) {
+                                player.pause()
+                                previewingId = null
+                            } else {
+                                player.stop()
+                                player.clearMediaItems()
+                                player.setMediaItem(MediaItem.fromUri(url))
+                                player.prepare()
+                                player.playWhenReady = true
+                                previewingId = candidate.id
+                            }
+                        }
+                    ) { Text(if (previewingId == candidate.id) "Pause" else "Preview") }
+                    OutlinedButton(onClick = { uriHandler.openUri(candidate.sourcePage) }) {
+                        Text("Source")
+                    }
+                }
+            }
         }
 
         tracks.forEach { track ->
