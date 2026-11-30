@@ -156,12 +156,16 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
     'playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)',
     'admin.rpc("process_signed_music_copyright_claim"',
     'p_playback_policy: playbackPolicy',
-    'p_verified_rights_holder: verifiedRightsHolder'
+    'p_verified_rights_holder: verifiedRightsHolder',
+    "retryReceiptUpdateError",
+    "Claim processed but retry receipt update failed"
   ]) {
     if (!webhook.includes(required)) throw new Error("Signed copyright playback/strike verification missing: " + required);
   }
 
   if (!migration.includes("process_signed_music_copyright_claim") ||
+      !migration.includes("p_playback_policy is null or p_playback_policy not in ('allow','mute','block')") ||
+      !migration.includes("p_track_id is null or p_claim_reference is null or p_claim_type is null") ||
       !migration.includes("v_result := public.quarantine_licensed_music_track") ||
       !migration.includes("creator_monetization_excluded=true")) {
     throw new Error("Signed claim and playback policy must be committed atomically");
