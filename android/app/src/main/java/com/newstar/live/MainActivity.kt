@@ -2983,7 +2983,7 @@ private fun NativeHome(
                                     session = session,
                                     isActive = active,
                                     immersive = false,
-                                    feedSurface = "long_feed",
+                                    feedSurface = NativeFeedSurfacePolicy.resolve(feedMode, video.type),
                                     onOpenCreator = onOpenCreator
                                 )
                             }
@@ -2994,7 +2994,7 @@ private fun NativeHome(
                                 isActive = active,
                                 immersive = true,
                                 fullScreenShorts = shortsFullScreen,
-                                feedSurface = "short_feed",
+                                feedSurface = NativeFeedSurfacePolicy.resolve(feedMode, video.type),
                                 onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator
                             )
