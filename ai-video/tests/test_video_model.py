@@ -1,0 +1,29 @@
+import sys
+from pathlib import Path
+import unittest
+import torch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from model import NewStarVideoUNet, VideoDiffusionSchedule
+
+class VideoModelTests(unittest.TestCase):
+    def test_denoiser_preserves_clip_shape(self):
+        model=NewStarVideoUNet(base_channels=8)
+        video=torch.randn(2,3,4,16,16)
+        times=torch.tensor([1,5])
+        output=model(video,times)
+        self.assertEqual(output.shape,video.shape)
+
+    def test_schedule_add_noise_preserves_shape(self):
+        schedule=VideoDiffusionSchedule(10)
+        clean=torch.randn(2,3,4,8,8)
+        noisy=schedule.add_noise(clean,torch.randn_like(clean),torch.tensor([0,9]))
+        self.assertEqual(noisy.shape,clean.shape)
+        self.assertTrue(torch.isfinite(noisy).all())
+
+    def test_rejects_bad_video_shape(self):
+        model=NewStarVideoUNet(base_channels=8)
+        with self.assertRaises(ValueError):
+            model(torch.randn(1,4,3,8,8),torch.tensor([1]))
+
+if __name__=="__main__":
+    unittest.main()
