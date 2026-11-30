@@ -2486,6 +2486,51 @@ fun NativeUploadScreen(session: NativeSession) {
             videoInfoExpanded = false
         }
     }
+    suspend fun copyGalleryVideoToPrivateStorage(sourceUri: Uri): Uri =
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val root = java.io.File(context.filesDir, "video-upload-source")
+            check(root.exists() || root.mkdirs()) { "Upload के लिए सुरक्षित storage तैयार नहीं हुई।" }
+            val queriedSize = runCatching {
+                context.contentResolver.query(sourceUri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+                } ?: -1L
+            }.getOrDefault(-1L)
+            val descriptorSize = runCatching {
+                context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length } ?: -1L
+            }.getOrDefault(-1L)
+            val expectedSize = listOf(queriedSize, descriptorSize).firstOrNull { it > 0 } ?: -1L
+            require(expectedSize <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
+            val stat = android.os.StatFs(root.absolutePath)
+            require(stat.availableBytes >= (if (expectedSize > 0) expectedSize else 64L * 1024 * 1024) + 64L * 1024 * 1024) {
+                "फोन में वीडियो की सुरक्षित कॉपी बनाने के लिए पर्याप्त खाली जगह नहीं है।"
+            }
+            val copy = java.io.File(root, "upload-${java.util.UUID.randomUUID()}.mp4")
+            try {
+                val input = context.contentResolver.openInputStream(sourceUri)
+                    ?: throw IllegalStateException("Gallery से वीडियो पढ़ नहीं सके।")
+                input.use { inputStream ->
+                    copy.outputStream().buffered(1024 * 1024).use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = inputStream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
+                            output.write(buffer, 0, count)
+                        }
+                        require(total > 0L && (expectedSize <= 0L || total == expectedSize)) {
+                            "वीडियो की सुरक्षित कॉपी अधूरी बनी। दोबारा चुनें।"
+                        }
+                    }
+                }
+                Uri.fromFile(copy)
+            } catch (error: Exception) {
+                copy.delete()
+                throw error
+            }
+        }
+
     fun acceptSelectedVideo(uri: Uri?, source: String) {
         if (uri == null) {
             status = if (source == "camera") "Camera से वीडियो वापस नहीं मिला। दोबारा रिकॉर्ड करें या Gallery चुनें।" else status
@@ -2504,89 +2549,12 @@ fun NativeUploadScreen(session: NativeSession) {
                             Intent.FLAG_GRANT_READ_URI_PERMISSION
                         )
                     } catch (_: SecurityException) {
-                        // Some OEM gallery providers return a temporary grant only.
-                        // Copy once into app-private storage so WorkManager can read it
-                        // after the picker Activity and app process have gone away.
+                        // Some OEM gallery providers only grant temporary access.
                         status = "वीडियो को सुरक्षित upload storage में तैयार किया जा रहा है…"
-                        durableUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val root = java.io.File(context.filesDir, "video-upload-source")
-                            check(root.exists() || root.mkdirs()) { "Upload के लिए सुरक्षित storage तैयार नहीं हुई।" }
-                            val sourceSize = runCatching {
-                                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
-                                } ?: -1L
-                            }.getOrDefault(-1L)
-                            require(sourceSize in 1L..(5L * 1024 * 1024 * 1024)) {
-                                "वीडियो का आकार पढ़ नहीं सके या 5 GiB से बड़ा है।"
-                            }
-                            val stat = android.os.StatFs(root.absolutePath)
-                            require(stat.availableBytes >= sourceSize + 64L * 1024 * 1024) {
-                                "फोन में वीडियो की सुरक्षित कॉपी बनाने के लिए पर्याप्त खाली जगह नहीं है।"
-                            }
-                            val copy = java.io.File(root, "upload-${java.util.UUID.randomUUID()}.mp4")
-                            try {
-                                val input = context.contentResolver.openInputStream(uri)
-                                    ?: throw IllegalStateException("Gallery से वीडियो पढ़ नहीं सके।")
-                                input.use { inputStream ->
-                                    copy.outputStream().buffered(1024 * 1024).use { output ->
-                                        val buffer = ByteArray(1024 * 1024)
-                                        var total = 0L
-                                        while (true) {
-                                            val count = inputStream.read(buffer)
-                                            if (count < 0) break
-                                            total += count
-                                            require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
-                                            output.write(buffer, 0, count)
-                                        }
-                                        require(total == sourceSize) { "वीडियो की सुरक्षित कॉपी अधूरी बनी। दोबारा चुनें।" }
-                                    }
-                                }
-                                Uri.fromFile(copy)
-                            } catch (error: Exception) {
-                                copy.delete()
-                                throw error
-                            }
-                        }
-                        status = "वीडियो सुरक्षित तैयार है। अब Publish कर सकते हैं।"
-                    } catch (error: IllegalArgumentException) {
-                        // A non-persistable provider may throw IllegalArgumentException
-                        // instead of SecurityException; use the same durable-copy path.
-                        if (durableUri == uri) {
-                            status = "Gallery permission उपलब्ध नहीं; सुरक्षित कॉपी बनाई जा रही है…"
-                            durableUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                val root = java.io.File(context.filesDir, "video-upload-source")
-                                check(root.exists() || root.mkdirs()) { "Upload के लिए सुरक्षित storage तैयार नहीं हुई।" }
-                                val sourceSize = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
-                                } ?: -1L
-                                require(sourceSize in 1L..(5L * 1024 * 1024 * 1024)) { "वीडियो का आकार पढ़ नहीं सके या 5 GiB से बड़ा है।" }
-                                val stat = android.os.StatFs(root.absolutePath)
-                                require(stat.availableBytes >= sourceSize + 64L * 1024 * 1024) { "फोन में सुरक्षित कॉपी के लिए खाली जगह कम है।" }
-                                val copy = java.io.File(root, "upload-${java.util.UUID.randomUUID()}.mp4")
-                                try {
-                                    val input = context.contentResolver.openInputStream(uri)
-                                        ?: throw IllegalStateException("Gallery से वीडियो पढ़ नहीं सके।")
-                                    input.use { inputStream ->
-                                        copy.outputStream().buffered(1024 * 1024).use { output ->
-                                            val buffer = ByteArray(1024 * 1024)
-                                            var total = 0L
-                                            while (true) {
-                                                val count = inputStream.read(buffer)
-                                                if (count < 0) break
-                                                total += count
-                                                require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
-                                                output.write(buffer, 0, count)
-                                            }
-                                            require(total == sourceSize) { "वीडियो की सुरक्षित कॉपी अधूरी बनी।" }
-                                        }
-                                    }
-                                    Uri.fromFile(copy)
-                                } catch (copyError: Exception) {
-                                    copy.delete()
-                                    throw copyError
-                                }
-                            }
-                        }
+                        durableUri = copyGalleryVideoToPrivateStorage(uri)
+                    } catch (_: IllegalArgumentException) {
+                        status = "Gallery permission उपलब्ध नहीं; सुरक्षित कॉपी बनाई जा रही है…"
+                        durableUri = copyGalleryVideoToPrivateStorage(uri)
                     }
                 }
                 val pendingDraft = NativeUploadDraftStore.load(context, session.userId)
