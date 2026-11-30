@@ -1678,18 +1678,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("Video ratio", style = MaterialTheme.typography.labelMedium)
-            FilterChip(selected = videoRatio == "16:9", onClick = { videoRatio = "16:9" }, label = { Text("16:9") })
-            FilterChip(selected = videoRatio == "9:16", onClick = { videoRatio = "9:16" }, label = { Text("9:16") })
-        }
-        Button(
-            modifier = Modifier.fillMaxWidth(),
-            enabled = privateOnly && privateVideoReady && !busy && !recording && prompt.isNotBlank(),
-            onClick = { generatePrivateVideo() }
-        ) { Text(if (busy) "Generating…" else "Generate 15-second AI video") }
-        Text(if (privateVideoReady) videoStatus else "New Star private video GPU worker अभी ready नहीं है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Button(enabled = !actionBusy && requestId.isNotBlank() && requesterId.isNotBlank(),
                                         onClick = {
                                             scope.launch {
@@ -5776,6 +5765,17 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             ) { Text("Create Image") }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Video ratio", style = MaterialTheme.typography.labelMedium)
+            FilterChip(selected = videoRatio == "16:9", onClick = { videoRatio = "16:9" }, label = { Text("16:9") })
+            FilterChip(selected = videoRatio == "9:16", onClick = { videoRatio = "9:16" }, label = { Text("9:16") })
+        }
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = privateOnly && privateVideoReady && !busy && !recording && prompt.isNotBlank(),
+            onClick = { generatePrivateVideo() }
+        ) { Text(if (busy) "Generating…" else "Generate 15-second AI video") }
+        Text(if (privateVideoReady) videoStatus else "New Star private video GPU worker अभी ready नहीं है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (recording) {
