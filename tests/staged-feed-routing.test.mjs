@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const native = await readFile(new URL("../android/app/src/main/java/com/newstar/live/MainActivity.kt", import.meta.url), "utf8");
 
 test("home feed uses staged recommendation RPC, not an unrestricted table fallback", () => {
   const start = html.indexOf("async function loadFeed()");
@@ -24,4 +25,16 @@ test("feed impressions are recorded only after playback starts", () => {
   assert.match(body, /p_surface:\s*surface/);
   assert.match(body, /startWatchSession\(renderingId\)/);
   assert.doesNotMatch(body, /views_count\s*\+\+/);
+});
+
+test("native Android home feed uses the same staged RPC and never bypasses it", () => {
+  const start = native.indexOf("suspend fun load(");
+  const end = native.indexOf("suspend fun loadFollowing(", start);
+  assert.ok(start >= 0 && end > start, "native feed loader exists");
+  const body = native.slice(start, end);
+  assert.match(body, /get_recommended_video_feed_v2/);
+  assert.match(body, /p_search.*JSONObject\.NULL/);
+  assert.doesNotMatch(body, /get_recommended_video_feed\(/);
+  assert.doesNotMatch(body, /rest\/v1\/videos\?select=.*created_at\.desc/);
+  assert.match(body, /Recommended feed response invalid/);
 });
