@@ -4492,7 +4492,7 @@ fun NativeGamingScreen(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Native Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
+        Text("New Star Gaming Stream", style = MaterialTheme.typography.headlineSmall)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("अपने फोन में गेम या ऐप खोजें", style = MaterialTheme.typography.titleMedium)
