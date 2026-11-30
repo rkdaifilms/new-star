@@ -2409,6 +2409,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var sourceDurationSeconds by remember { mutableIntStateOf(0) }
     var sourceWidth by remember { mutableIntStateOf(0) }
     var sourceHeight by remember { mutableIntStateOf(0) }
+    var sourceRotationDegrees by remember { mutableIntStateOf(0) }
     var rotationDegrees by remember { mutableIntStateOf(0) }
     var muteOriginalAudio by remember { mutableStateOf(false) }
     var originalAudioVolume by remember { mutableFloatStateOf(1f) }
@@ -2596,8 +2597,9 @@ fun NativeUploadScreen(session: NativeSession) {
                     ).toInt()
                     sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                     sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                    sourceRotationDegrees = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                     require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
-                    uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight)
+                    uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight, sourceRotationDegrees)
                     NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
                 } finally {
                     retriever.release()
@@ -2830,7 +2832,7 @@ fun NativeUploadScreen(session: NativeSession) {
         if (preparingSelection || uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
         try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
         catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
-        try { uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight) }
+        try { uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight, sourceRotationDegrees) }
         catch (error: Exception) { status = error.message ?: "Video format और duration मेल नहीं खाते।"; return }
         if (pendingAudioEdits) {
             status = "पहले ⋮ > Edit में Apply edits करें।"
@@ -3013,6 +3015,7 @@ fun NativeUploadScreen(session: NativeSession) {
                             sourceDurationSeconds = NativeVideoUploadPolicy.durationSecondsCeiling(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L).toInt()
                             sourceWidth = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: sourceWidth
                             sourceHeight = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: sourceHeight
+                            sourceRotationDegrees = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                         } finally { meta.release() }
                         status = "दोनों clips तैयार हैं। नीचे Clip 1 या Clip 2 चुनकर अलग-अलग Publish करें।"
                     } catch (e: Exception) {
@@ -3378,6 +3381,7 @@ fun NativeUploadScreen(session: NativeSession) {
                             sourceDurationSeconds = NativeVideoUploadPolicy.durationSecondsCeiling(editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L).toInt()
                             sourceWidth = editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: sourceWidth
                             sourceHeight = editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: sourceHeight
+                            sourceRotationDegrees = editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                         } finally {
                             editedMetadata.release()
                         }
@@ -3984,16 +3988,19 @@ internal object NativeVideoUploader {
             .firstOrNull { it > 0 } ?: -1L
         NativeVideoUploadPolicy.requireSupportedFileSize(size)
         val retriever = MediaMetadataRetriever()
-        val (duration, width, height) = try {
+        val (dimensions, rotation) = try {
             retriever.setDataSource(context, uri)
-            Triple(
-                NativeVideoUploadPolicy.durationSecondsCeiling(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L),
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val duration = NativeVideoUploadPolicy.durationSecondsCeiling(
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             )
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            Triple(duration, width, height) to rotation
         } finally { retriever.release() }
+        val (duration, width, height) = dimensions
         require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
-        val effectiveFormat = NativeVideoUploadPolicy.videoType(duration, width, height)
+        val effectiveFormat = NativeVideoUploadPolicy.videoType(duration, width, height, rotation)
         NativeVideoUploadPolicy.requireUploadFormatDuration(duration, effectiveFormat)
         val normalizedUploadFormat = effectiveFormat
         val selectedAspectRatio = NativeVideoUploadPolicy.aspectRatioSetting(normalizedUploadFormat)
