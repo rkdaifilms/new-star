@@ -1210,16 +1210,71 @@ Deno.serve(async (req: Request) => {
           console.warn("Private video prompt localization failed; using the original creator prompt.", error instanceof Error ? error.message : "UNKNOWN");
         }
       }
-      const result = await privateVideoStart(Deno.env.get("NEW_STAR_VIDEO_BASE_URL") || "", Deno.env.get("NEW_STAR_VIDEO_API_KEY") || "", privateVideoPrompt, aspectRatio, resolution, duration);
+      const requestedLanguage = typeof body.language === "string" ? body.language.trim().toLowerCase() : "en";
+      const languageCode = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})?$/.test(requestedLanguage) ? requestedLanguage : "en";
+      const languageName = AI_LANGUAGE_NAMES[languageCode] || languageCode;
+      let voiceoverAudio = "";
+      let voiceoverMimeType = "";
+      let voiceoverStatus = "private_model_unavailable";
+      if (privateModelKey.length >= 32) {
+        try {
+          const speechHealth = await probePrivateWorker(
+            Deno.env.get("NEW_STAR_SPEECH_BASE_URL") || "",
+            Deno.env.get("NEW_STAR_SPEECH_API_KEY") || ""
+          );
+          const voiceLanguage = (speechHealth.supportedLanguages || []).find((value) =>
+            value.toLowerCase() === languageCode || value.toLowerCase().split(/[-_]/)[0] === languageCode.split(/[-_]/)[0]
+          );
+          if (!speechHealth.healthy) {
+            voiceoverStatus = "worker_unavailable";
+          } else if (!voiceLanguage) {
+            voiceoverStatus = "language_not_configured";
+          } else {
+            const narration = await callNewStarHostedModel(
+              privateModelKey,
+              [{ role: "user", content: prompt }],
+              "Write a short, natural spoken voice-over for the creator's 15-second video in " + languageName + ". Keep it concise (about 20 to 30 words), suitable for narration, and faithful to the requested scene. Do not add claims or unrelated events. Return only the words to be spoken."
+            );
+            const speech = await privateSpeechSynthesis(
+              Deno.env.get("NEW_STAR_SPEECH_BASE_URL") || "",
+              Deno.env.get("NEW_STAR_SPEECH_API_KEY") || "",
+              narration.slice(0, 3500),
+              voiceLanguage
+            );
+            if (speech.ok) {
+              voiceoverAudio = speech.audio;
+              voiceoverMimeType = speech.mimeType;
+              voiceoverStatus = "queued";
+            } else {
+              voiceoverStatus = "synthesis_failed";
+            }
+          }
+        } catch (error) {
+          console.warn("Private video voice-over generation failed.", error instanceof Error ? error.message : "UNKNOWN");
+          voiceoverStatus = "synthesis_failed";
+        }
+      }
+      const result = await privateVideoStart(
+        Deno.env.get("NEW_STAR_VIDEO_BASE_URL") || "",
+        Deno.env.get("NEW_STAR_VIDEO_API_KEY") || "",
+        privateVideoPrompt,
+        aspectRatio,
+        resolution,
+        duration,
+        voiceoverAudio,
+        voiceoverMimeType
+      );
       if (!result.ok) return json({ ok: false, error: result.error, code: "NEW_STAR_PRIVATE_VIDEO_UNAVAILABLE" }, result.status, headers);
+      if (result.voiceoverStatus === "queued") voiceoverStatus = "queued";
       const { data: job, error: jobError } = await videoAdmin.from("ai_video_jobs").insert({
         user_id: userId,
         provider_interaction_id: result.jobId,
         provider_model: result.model,
-        status: result.status
+        status: result.status,
+        voiceover_status: voiceoverStatus
       }).select("id").single();
       if (jobError || !job?.id) return json({ ok: false, error: "The private video job started but its record could not be saved.", code: "VIDEO_JOB_SAVE_FAILED" }, 503, headers);
-      return json({ ok: true, jobId: job.id, status: result.status, provider: "new_star_private", model: result.model }, 202, headers);
+      return json({ ok: true, jobId: job.id, status: result.status, provider: "new_star_private", model: result.model, voiceoverStatus }, 202, headers);
     }
     if (!Deno.env.get("GOOGLE_SERVICE_ACCOUNT_JSON")?.trim()) {
       return json({ ok: false, error: "Video generation requires Google Cloud Vertex AI access. An authorized project owner must configure GOOGLE_SERVICE_ACCOUNT_JSON and enable the Vertex AI API." }, 503, headers);
@@ -1264,7 +1319,7 @@ Deno.serve(async (req: Request) => {
     const { data: statusAllowed, error: statusLimitError } = await consumeAiGatewayRateLimit(videoAdmin, userId, apiKeyAuth, apiKeyId, apiKeyRateLimit, 60);
     if (statusLimitError || statusAllowed !== true) return json({ ok: false, error: statusLimitError ? "Security rate-limit check unavailable." : "Video status polling limit reached. Wait before checking again." }, statusLimitError ? 503 : 429, headers);
     const { data: job, error: jobError } = await videoAdmin.from("ai_video_jobs")
-      .select("id, provider_interaction_id, provider_model, status, storage_path, failure_code, updated_at")
+      .select("id, provider_interaction_id, provider_model, status, storage_path, failure_code, voiceover_status, updated_at")
       .eq("id", jobId).eq("user_id", userId).maybeSingle();
     if (jobError) return json({ ok: false, error: "Could not read video job status." }, 503, headers);
     if (!job) return json({ ok: false, error: "Video job not found." }, 404, headers);
@@ -1274,7 +1329,7 @@ Deno.serve(async (req: Request) => {
       if (job.status === "completed" && job.storage_path) {
         const { data: signed, error: signedError } = await videoAdmin.storage.from("new-star-ai-videos").createSignedUrl(job.storage_path, 3600);
         if (signedError || !signed?.signedUrl) return json({ ok: false, error: "The private video is saved, but a secure playback link could not be created." }, 503, headers);
-        return json({ ok: true, status: "completed", videoUrl: signed.signedUrl, storagePath: job.storage_path, mimeType: "video/mp4", model: job.provider_model, expiresInSeconds: 3600 }, 200, headers);
+        return json({ ok: true, status: "completed", videoUrl: signed.signedUrl, storagePath: job.storage_path, mimeType: "video/mp4", model: job.provider_model, voiceoverStatus: job.voiceover_status || "not_reported", expiresInSeconds: 3600 }, 200, headers);
       }
       const privateState = await privateVideoStatus(Deno.env.get("NEW_STAR_VIDEO_BASE_URL") || "", Deno.env.get("NEW_STAR_VIDEO_API_KEY") || "", job.provider_interaction_id);
       if (!privateState.ok) return json({ ok: false, error: privateState.error, code: "NEW_STAR_PRIVATE_VIDEO_STATUS_UNAVAILABLE" }, privateState.status, headers);
@@ -1282,7 +1337,7 @@ Deno.serve(async (req: Request) => {
         await videoAdmin.from("ai_video_jobs").update({ status: "failed", failure_code: privateState.failureCode || "PRIVATE_VIDEO_GENERATION_FAILED", updated_at: new Date().toISOString() }).eq("id", job.id);
         return json({ ok: false, status: "failed", error: "Private video generation failed. Check the GPU worker logs and model availability.", code: privateState.failureCode || "PRIVATE_VIDEO_GENERATION_FAILED" }, 200, headers);
       }
-      if (privateState.status !== "completed") return json({ ok: true, status: privateState.status, jobId: job.id, model: privateState.model }, 200, headers);
+      if (privateState.status !== "completed") return json({ ok: true, status: privateState.status, jobId: job.id, model: privateState.model, voiceoverStatus: privateState.voiceoverStatus || job.voiceover_status || "not_requested" }, 200, headers);
       if (!privateState.videoBytes) return json({ ok: false, error: "Private video worker returned no MP4 data." }, 502, headers);
       // A deterministic per-job object key makes concurrent completion polls idempotent.
       // Upsert allows simultaneous pollers to converge on the same object instead of
@@ -1293,7 +1348,7 @@ Deno.serve(async (req: Request) => {
         await videoAdmin.from("ai_video_jobs").update({ status: "failed", failure_code: "VIDEO_STORAGE_UPLOAD_FAILED", updated_at: new Date().toISOString() }).eq("id", job.id);
         return json({ ok: false, error: "The private video finished but could not be saved to New Star storage." }, 503, headers);
       }
-      const { error: updateError } = await videoAdmin.from("ai_video_jobs").update({ status: "completed", storage_path: storagePath, updated_at: new Date().toISOString() }).eq("id", job.id);
+      const { error: updateError } = await videoAdmin.from("ai_video_jobs").update({ status: "completed", storage_path: storagePath, voiceover_status: privateState.voiceoverStatus || job.voiceover_status || "not_requested", updated_at: new Date().toISOString() }).eq("id", job.id);
       if (updateError) {
         // Keep the deterministic object: another concurrent poll may have finalized
         // the same job successfully. A retry can safely upsert this exact object.
@@ -1301,7 +1356,7 @@ Deno.serve(async (req: Request) => {
       }
       const { data: signed, error: signedError } = await videoAdmin.storage.from("new-star-ai-videos").createSignedUrl(storagePath, 3600);
       if (signedError || !signed?.signedUrl) return json({ ok: false, error: "The private video is saved, but a secure playback link could not be created." }, 503, headers);
-      return json({ ok: true, status: "completed", videoUrl: signed.signedUrl, storagePath, mimeType: "video/mp4", model: privateState.model, expiresInSeconds: 3600 }, 200, headers);
+      return json({ ok: true, status: "completed", videoUrl: signed.signedUrl, storagePath, mimeType: "video/mp4", model: privateState.model, voiceoverStatus: privateState.voiceoverStatus || job.voiceover_status || "not_requested", expiresInSeconds: 3600 }, 200, headers);
     }
     if (job.status === "failed") return json({ ok: false, status: "failed", error: "Video generation failed. Check provider access and try again.", code: job.failure_code || "VIDEO_JOB_FAILED" }, 200, headers);
     if (job.status === "completed" && job.storage_path) {
