@@ -1736,6 +1736,9 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String, roomTitle
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     LaunchedEffect(roomId, session.userId) {
+        runCatching {
+            NativeLiveRepository.recordDiscoveryEvent(roomId, "enter", session)
+        }
         while (true) {
             delay(15_000)
             runCatching {
