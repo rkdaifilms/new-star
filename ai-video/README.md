@@ -1,30 +1,35 @@
 # New Star Video Model v0
 
-A from-scratch research baseline: a 3D convolutional U-Net trained with a DDPM noise-prediction objective. It does not download pretrained weights or call a hosted video API.
+A from-scratch research baseline: a 3D convolutional U-Net trained with a DDPM noise-prediction objective. It does not download pretrained model weights or call a hosted video-generation API.
 
-## Current scope (honest status)
+## Current scope — read before using
 
-- The architecture and training/sampling code are experimental.
-- The first training data format is a folder per clip containing ordered PNG/JPEG/WebP frames.
-- The first milestone learns short low-resolution video appearance/motion from supplied permitted clips.
-- Current sampler is unconditional: it does **not** understand a text prompt, produce a requested subject, or guarantee coherent motion.
-- The sampler exports PNG frames, not MP4. Text conditioning, image conditioning, temporal attention, robust high-resolution training, audio, and native app integration are future milestones.
-- A tiny test run validates code only; it does not create a useful video model.
+- The architecture, training and sampling code are experimental.
+- Training data is stored as one folder per clip, containing ordered PNG/JPEG/WebP frames and a non-empty `caption.txt`.
+- The denoiser has a trainable UTF-8 byte embedding and pooled caption conditioning. It can only learn weak associations represented in the supplied paired examples; this is not a pretrained language model or a strong semantic text encoder.
+- The model generates a fixed number of low-resolution frames from random noise. It does not yet reliably follow arbitrary prompts, preserve subject identity, or produce coherent long motion.
+- MP4 export encodes those frames; it does not improve their visual quality or create missing motion.
+- No model has been trained on a production dataset as part of this repository change. CI tests use tiny synthetic images only.
+- Image-to-video conditioning, temporal attention, robust high-resolution training, audio, safety review, and New Star Android app integration remain future work.
 
 ## Data layout
 
 ```
 dataset/
-  clip-0001/frame-0001.jpg
-  clip-0001/frame-0002.jpg
-  clip-0001/caption.txt
-  clip-0002/frame-0001.jpg
-  clip-0002/frame-0002.jpg
+  clip-0001/
+    frame-0001.jpg
+    frame-0002.jpg
+    caption.txt
+  clip-0002/
+    frame-0001.jpg
+    frame-0002.jpg
+    caption.txt
+dataset-manifest.json
 ```
 
-Put a truthful text prompt/caption in each clip folder's `caption.txt` file. The model learns only weak UTF-8 byte-token associations from paired examples; it is not a pretrained language model. Provide a JSON manifest with truthful dataset_name, source, license and permission_basis. Use only material you have rights to use. The audit hashes every frame but cannot independently verify license claims.
+Each `caption.txt` should accurately describe its clip. The JSON manifest must contain truthful non-empty strings for `dataset_name`, `source`, `license`, and `permission_basis`. Use only data you have rights and permission to train on. The audit records SHA-256 hashes for all frames and captions; it cannot independently verify the license claims.
 
-## Train
+## Install and train
 
 ```sh
 python -m venv .venv
@@ -33,12 +38,13 @@ pip install -r ai-video/requirements.txt
 python ai-video/train.py --data ./dataset --manifest ./dataset-manifest.json --steps 100 --frames 8 --size 32 --batch-size 1 --device cpu
 ```
 
-CPU is suitable only for tiny experiments and may be very slow. For meaningful training, use an available accelerator (not necessarily NVIDIA) or rented compute. Measure memory and throughput before scaling.
+CPU is suitable only for tiny experiments and may be very slow. Meaningful training needs a large, diverse, properly licensed dataset and substantial compute. NVIDIA is not mandatory, but some suitable accelerator or enough CPU capacity is required.
 
-## Sample
+## Generate frames and encode MP4
 
 ```sh
-python ai-video/generate.py --checkpoint artifacts/newstar-video-v0.pt --prompt 'a red bicycle moving along a quiet road' --output ./sample-frames --device cpu
+python ai-video/generate.py --checkpoint artifacts/newstar-video-v0.pt --prompt "a small boat moving across a lake" --output ./sample-frames --device cpu
+python ai-video/export_mp4.py --frames ./sample-frames --output ./newstar-video.mp4 --fps 8
 ```
 
-The output is a folder of PNG frames. Prompt control is experimental and only learns patterns represented by paired training captions. It is not a production text-to-video generator.
+The current model checkpoint determines the frame count and dimensions. At eight frames and eight FPS, the exported clip is about one second long — it is not a 15-second generator yet. MP4 export requires FFmpeg supplied by the `imageio-ffmpeg` package.
