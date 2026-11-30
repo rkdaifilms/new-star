@@ -14,6 +14,7 @@ object NativeVideoUploadPolicy {
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
     const val MAX_RETRY_ATTEMPTS = 4
+    const val MAX_VIDEO_BYTES = 5L * 1024L * 1024L * 1024L
     const val MAX_VIDEO_DURATION_SECONDS = 3 * 60 * 60
     const val MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60
     const val MAX_SHORT_DURATION_SECONDS = 60
@@ -24,6 +25,12 @@ object NativeVideoUploadPolicy {
      */
     fun canEditMetadata(hasActiveUploadWork: Boolean, copyrightScanning: Boolean): Boolean =
         !hasActiveUploadWork && !copyrightScanning
+
+    fun requireSupportedFileSize(sizeBytes: Long) {
+        require(sizeBytes in 1L..MAX_VIDEO_BYTES) {
+            "वीडियो का आकार 1 byte से 5 GiB के बीच होना चाहिए।"
+        }
+    }
 
     fun requireSupportedDuration(durationSeconds: Long, source: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
@@ -104,6 +111,14 @@ object NativeVideoUploadPolicy {
 
     fun shouldRetry(error: Throwable, runAttemptCount: Int): Boolean {
         if (runAttemptCount < 0 || runAttemptCount >= MAX_RETRY_ATTEMPTS) return false
+        val messages = generateSequence(error) { it.cause }.map { it.message.orEmpty() }.toList()
+        // Cloudflare API credentials/permissions are server configuration errors.
+        // Retrying the same immutable 401/403 four times only wastes mobile data.
+        if (messages.any { message ->
+                message.contains("Cloudflare rejected the Stream API token", ignoreCase = true) ||
+                    Regex("""providerStatus["':\\s]*[:=]?\\s*(401|403)""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
+                    Regex("""Cloudflare.*(?:401|403)|(?:401|403).*Cloudflare""", RegexOption.IGNORE_CASE).containsMatchIn(message)
+            }) return false
         return generateSequence(error) { it.cause }.any { cause ->
             val message = cause.message.orEmpty()
             cause is IOException ||
