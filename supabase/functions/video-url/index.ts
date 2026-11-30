@@ -6,17 +6,17 @@ function decodeMuxPkcs8(value: string): Uint8Array {
   let pem = input;
   if (!input.includes("-----BEGIN")) {
     let decodedText = "";
-    try { decodedText = atob(input.replace(/\\s+/g, "")); } catch { /* raw DER may be supplied */ }
+    try { decodedText = atob(input.replace(/\s+/g, "")); } catch { /* raw DER may be supplied */ }
     if (decodedText.includes("-----BEGIN")) {
       pem = decodedText;
     } else {
-      const binary = decodedText || atob(input.replace(/\\s+/g, ""));
+      const binary = decodedText || atob(input.replace(/\s+/g, ""));
       return Uint8Array.from(binary, (c) => c.charCodeAt(0));
     }
   }
-  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\\s\\S]+?)-----END PRIVATE KEY-----/);
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
   if (!match) throw new Error("Expected an unencrypted PKCS8 PRIVATE KEY.");
-  const binary = atob(match[1].replace(/\\s+/g, ""));
+  const binary = atob(match[1].replace(/\s+/g, ""));
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
