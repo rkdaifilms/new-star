@@ -2324,7 +2324,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var progress by remember { mutableIntStateOf(0) }
     var copyrightWorkStatus by remember { mutableStateOf("") }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 3 घंटे तक Long Video। अधिकतम आकार 5 GiB है।") }
+    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video।") }
     var uploading by remember { mutableStateOf(false) }
     var preparingSelection by remember { mutableStateOf(false) }
     var copyrightScanning by remember { mutableStateOf(false) }
@@ -2479,7 +2479,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 10800 sec (3 hours)"
+                "Gallery upload maximum: 600 sec (10 minutes)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
