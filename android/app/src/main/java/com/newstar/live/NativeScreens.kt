@@ -523,12 +523,24 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
-            Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface)
             Box {
-                IconButton(onClick = { profileMenuExpanded = true }) {
-                    Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                Box(
+                    Modifier.size(48.dp)
+                        .shadow(9.dp, CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconButton(onClick = { profileMenuExpanded = true }, modifier = Modifier.fillMaxSize()) {
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
                 DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
                     DropdownMenuItem(text = { Text("⚙ All Settings") }, onClick = { profileMenuExpanded = false; onOpenSettings() })
@@ -615,31 +627,76 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 }
             }
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 44.dp)) {
-                        Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
-                            maxLines = 1)
-                        Text("@${username.ifBlank { "creator" }}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    IconButton(
-                        onClick = { editing = !editing },
-                        modifier = Modifier.align(Alignment.CenterEnd).size(36.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                Surface(
+                    modifier = Modifier.fillMaxWidth()
+                        .shadow(10.dp, RoundedCornerShape(24.dp)),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                    )
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (editing) "✓" else "✎", fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurface)
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp)
+                            ) {
+                                Text(
+                                    fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                                Text(
+                                    "@${username.ifBlank { "creator" }}",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                            IconButton(
+                                onClick = { editing = !editing },
+                                modifier = Modifier.align(Alignment.CenterEnd).size(40.dp)
+                                    .shadow(5.dp, CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            ) {
+                                Text(if (editing) "✓" else "✎", fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                        if (bio.isNotBlank()) {
+                            HorizontalDivider(
+                                modifier = Modifier.fillMaxWidth(0.72f).padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            Text(
+                                bio.trim(),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge,
+                                lineHeight = 24.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 6,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
-                if (bio.isNotBlank()) Text(bio, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 val creatorLocation = profile?.optString("creator_location_name")
                     ?.takeUnless { it.isBlank() || it == "null" || it == "undefined" }.orEmpty()
                 if (creatorLocation.isNotBlank() && locationVisibility == "public") {
@@ -647,18 +704,33 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(videos.size.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Videos", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(followerCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Followers", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(followingCount.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Following", style = MaterialTheme.typography.labelSmall)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        videos.size.toString() to "Videos",
+                        followerCount.toString() to "Followers",
+                        followingCount.toString() to "Following"
+                    ).forEach { (value, label) ->
+                        Surface(
+                            modifier = Modifier.weight(1f).shadow(5.dp, RoundedCornerShape(16.dp)),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 4.dp,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(value, style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                Text(label, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1)
+                            }
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
