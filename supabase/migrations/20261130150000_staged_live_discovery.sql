@@ -6,7 +6,7 @@ create table if not exists public.live_discovery_events (
   room_id uuid not null references public.live_rooms(id) on delete cascade,
   viewer_id uuid not null references auth.users(id) on delete cascade,
   event_type text not null check (event_type in (
-    'impression', 'watch', 'like', 'comment', 'share', 'follow', 'hide', 'report'
+    'impression', 'enter', 'return', 'watch', 'like', 'comment', 'share', 'follow', 'hide', 'report'
   )),
   watch_seconds integer not null default 0 check (watch_seconds between 0 and 30),
   created_at timestamptz not null default now()
@@ -40,7 +40,7 @@ begin
   end if;
   if p_event_id is null or p_room_id is null
      or p_event_type is null
-     or p_event_type not in ('impression','watch','like','comment','share','follow','hide','report')
+     or p_event_type not in ('impression','enter','return','watch','like','comment','share','follow','hide','report')
      or coalesce(p_watch_seconds, 0) < 0 or coalesce(p_watch_seconds, 0) > 30
      or (p_event_type <> 'watch' and coalesce(p_watch_seconds, 0) <> 0) then
     raise exception 'Invalid LIVE discovery event';
@@ -53,6 +53,17 @@ begin
       and r.creator_id <> v_user_id::text
   ) then
     raise exception 'LIVE room is not available for discovery';
+  end if;
+
+  if p_event_type = 'enter' then
+    if exists (
+      select 1 from public.live_discovery_events previous_visit
+      where previous_visit.room_id = p_room_id
+        and previous_visit.viewer_id = v_user_id
+        and previous_visit.event_type in ('enter', 'return')
+    ) then
+      p_event_type := 'return';
+    end if;
   end if;
 
   if p_event_type = 'watch' and exists (
@@ -88,6 +99,7 @@ as $$
       e.room_id,
       count(*) filter (where e.event_type = 'impression')::integer as impressions,
       count(distinct e.viewer_id) filter (where e.event_type in ('like','comment','share','follow'))::integer as positive_viewers,
+      count(distinct e.viewer_id) filter (where e.event_type = 'return')::integer as returning_viewers,
       count(distinct e.viewer_id) filter (where e.event_type in ('hide','report'))::integer as negative_viewers,
       coalesce((
         select avg(viewer_watch.total_seconds)::numeric
@@ -106,6 +118,7 @@ as $$
       r.*,
       coalesce(m.impressions, 0) as impression_count,
       coalesce(m.positive_viewers, 0) as positive_viewers,
+      coalesce(m.returning_viewers, 0) as returning_viewers,
       coalesce(m.negative_viewers, 0) as negative_viewers,
       coalesce(m.avg_watch_seconds, 0) as avg_watch_seconds,
       case
@@ -113,22 +126,28 @@ as $$
         when coalesce(m.impressions, 0) < 500
           and m.avg_watch_seconds >= 20
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.05
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.01
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.02 then 500
         when coalesce(m.impressions, 0) < 1000
           and m.avg_watch_seconds >= 25
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.07
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.02
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.015 then 1000
         when coalesce(m.impressions, 0) < 2000
           and m.avg_watch_seconds >= 30
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.08
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.025
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.01 then 2000
         when coalesce(m.impressions, 0) < 5000
           and m.avg_watch_seconds >= 35
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.09
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.03
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.01 then 5000
         when coalesce(m.impressions, 0) < 10000
           and m.avg_watch_seconds >= 40
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.10
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.04
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.035
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.008 then 10000
         when coalesce(m.impressions, 0) < 20000
           and m.avg_watch_seconds >= 45
@@ -137,6 +156,7 @@ as $$
         when coalesce(m.impressions, 0) < 50000
           and m.avg_watch_seconds >= 50
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.12
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.05
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.005 then 50000
         else coalesce(m.impressions, 0)
       end as distribution_cap
@@ -146,7 +166,7 @@ as $$
       and coalesce(r.visibility, 'public') = 'public'
       and r.creator_id <> auth.uid()::text
   )
-  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(selected) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap','score']::text[] order by selected.score desc, selected.started_at desc), '[]'::jsonb))
+  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(selected) - array['impression_count','positive_viewers','returning_viewers','negative_viewers','avg_watch_seconds','distribution_cap','score']::text[] order by selected.score desc, selected.started_at desc), '[]'::jsonb))
   from (
     select e.*, (e.avg_watch_seconds * 1.0)
       + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0)
