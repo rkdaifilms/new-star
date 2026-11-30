@@ -2833,6 +2833,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 hasRecoverableUpload = true
                 progress = 0
                 copyrightReviewStatus = "Upload के साथ Copyright Scan भी चल रहा है। जाँच पूरी होने तक वीडियो Public नहीं होगा।"
+                copyrightWorkStatus = "Copyright Scan शुरू हो रहा है…"
                 status = "Upload और Copyright Scan शुरू हुए।"
             } catch (error: Exception) {
                 uploading = false
