@@ -1376,8 +1376,8 @@ Deno.serve(async (req: Request) => {
     if (imageLimitError || imageAllowed !== true) return json({ ok: false, error: imageLimitError ? "Security rate-limit check unavailable." : "Too many requests. Please wait one minute." }, imageLimitError ? 503 : 429, headers);
 
     if (Deno.env.get("NEW_STAR_AI_MODE") === "self_hosted") {
-      if (sourceImage) return json({ ok: false, error: "Private image editing is not enabled yet; text-to-image generation is supported.", code: "NEW_STAR_PRIVATE_IMAGE_EDIT_NOT_SUPPORTED" }, 422, headers);
-      const result = await privateImageGeneration(Deno.env.get("NEW_STAR_IMAGE_BASE_URL") || "", Deno.env.get("NEW_STAR_IMAGE_API_KEY") || "", localizedImagePrompt, aspectRatio, imageSize);
+      const privateImagePrompt = localizedImagePrompt || (sourceImage ? "Create a polished cartoon-style transformation of this image while preserving its main subject and composition." : "Create a high-quality image based on the creator request.");
+      const result = await privateImageGeneration(Deno.env.get("NEW_STAR_IMAGE_BASE_URL") || "", Deno.env.get("NEW_STAR_IMAGE_API_KEY") || "", privateImagePrompt, aspectRatio, imageSize, sourceImage, sourceMimeType);
       if (!result.ok) return json({ ok: false, error: result.error, code: "NEW_STAR_PRIVATE_IMAGE_UNAVAILABLE" }, result.status, headers);
       return json({ ok: true, image: result.image, mimeType: result.mimeType, aspectRatio, provider: "new_star_private" }, 200, headers);
     }
