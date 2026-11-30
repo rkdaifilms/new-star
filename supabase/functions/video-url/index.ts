@@ -61,7 +61,7 @@ Deno.serve(async(req:Request)=>{
    const accountId=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
    const streamToken=Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
     ?.trim()
-    .replace(/^Bearer\\s+/i,"")
+    .replace(/^Bearer\s+/i,"")
     .trim();
    if(!accountId||!streamToken)continue;
    try{
