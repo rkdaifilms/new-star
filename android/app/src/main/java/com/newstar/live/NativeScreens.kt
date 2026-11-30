@@ -2291,6 +2291,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
     var mediaKind by remember { mutableStateOf("video") }
+    var uploadFormat by remember { mutableStateOf("long") }
     var affiliateLink by remember { mutableStateOf("") }
     var locationQuery by remember { mutableStateOf("") }
     var locationResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -2517,6 +2518,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
+                uploadFormat = if (sourceHeight > sourceWidth) "short" else "long"
                 NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
             } finally {
                 retriever.release()
@@ -2752,11 +2754,8 @@ fun NativeUploadScreen(session: NativeSession) {
             editing = true
             return
         }
-        if (!rightsConfirmed) {
-            status = "⋮ > Copyright में वीडियो/audio के अधिकार की पुष्टि करें।"
-            advancedOptionsOpen = true
-            return
-        }
+        // Publish tap is the creator action that starts the automatic rights scan.
+        // The worker keeps the upload from finalizing if the scan finds a match or fails.
         if (uri.scheme == "content") runCatching {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -2777,7 +2776,8 @@ fun NativeUploadScreen(session: NativeSession) {
                     context, uri, session.userId, title, publishDescription, category,
                     visibility, audienceType, mediaKind, affiliateLink,
                     selectedLocation?.toString(), locationVisibility,
-                    licensedMusicTrackId = selectedLicensedMusic?.id
+                    licensedMusicTrackId = selectedLicensedMusic?.id,
+                    uploadFormat = uploadFormat
                 )
                 hasRecoverableUpload = true
                 progress = 0
@@ -2800,7 +2800,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 IconButton(onClick = { overflowMenuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
                 DropdownMenu(expanded = overflowMenuExpanded, onDismissRequest = { overflowMenuExpanded = false }) {
                     DropdownMenuItem(text = { Text("✂ Edit") }, onClick = { overflowMenuExpanded = false; editing = !editing })
-                    DropdownMenuItem(text = { Text("© Copyright") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = true })
                     DropdownMenuItem(text = { Text("⌖ Location") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = true })
                     DropdownMenuItem(text = { Text("⚙ More settings") }, onClick = { overflowMenuExpanded = false; advancedOptionsOpen = !advancedOptionsOpen })
                     DropdownMenuItem(text = { Text("ⓘ Video info") }, onClick = { overflowMenuExpanded = false; selected?.let(::inspectSelectedVideo) })
@@ -3347,8 +3346,35 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true, enabled = !uploading)
-        OutlinedTextField(description, { description = it.take(NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH) }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, maxLines = 4, enabled = !uploading)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Title (optional)") },
+            singleLine = true,
+            enabled = !uploading,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it.take(NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Description (optional)") },
+            minLines = 3,
+            maxLines = 6,
+            enabled = !uploading,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+        )
+        Text("Video format", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = uploadFormat == "long", onClick = { uploadFormat = "long" }, enabled = !uploading, label = { Text("Long · 16:9") })
+            FilterChip(selected = uploadFormat == "short", onClick = { uploadFormat = "short" }, enabled = !uploading, label = { Text("Short · 9:16") })
+        }
+        Text(
+            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 10 मिनट।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         OutlinedTextField(hashtags, { hashtags = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("# Hashtags") }, placeholder = { Text("#gaming #shorts") }, singleLine = true, enabled = !uploading)
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3419,24 +3445,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     Modifier.fillMaxWidth().padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Copyright Check", style = MaterialTheme.typography.titleMedium)
-                    FilterChip(
-                        selected = rightsConfirmed,
-                        onClick = {
-                            rightsConfirmed = !rightsConfirmed
-                            copyrightReviewed = false
-                            copyrightScanSessionId = null
-                            copyrightReviewStatus = "अधिकार की पुष्टि बदल गई है। दोबारा Check दबाएँ।"
-                        },
-                        enabled = !uploading,
-                        label = { Text("मेरे पास सभी audio/video के उपयोग के अधिकार हैं") }
-                    )
-                    Text("Publish दबाते ही automatic check होगा।", style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        copyrightReviewStatus,
-                        color = if (copyrightReviewed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+
                 }
             }
         }
@@ -3444,16 +3453,6 @@ fun NativeUploadScreen(session: NativeSession) {
         if (selected != null) {
             LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             if (uploading || progress > 0) Text("$progress%", style = MaterialTheme.typography.labelSmall)
-            if (copyrightWorkStatus.isNotBlank()) {
-                Text(
-                    copyrightWorkStatus,
-                    color = if (copyrightWorkStatus.contains("review", ignoreCase = true) ||
-                        copyrightWorkStatus.contains("रोक", ignoreCase = true) ||
-                        copyrightWorkStatus.contains("नहीं", ignoreCase = true)
-                    ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
         }
         if (pendingAudioEdits) {
             Text(
