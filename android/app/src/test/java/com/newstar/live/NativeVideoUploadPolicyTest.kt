@@ -21,8 +21,6 @@ class NativeVideoUploadPolicyTest {
         assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
         assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
         assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
-        assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
-        assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
     }
 
     @Test
@@ -69,11 +67,18 @@ class NativeVideoUploadPolicyTest {
 
     @Test
     fun shortsRequireBothSixtySecondsOrLessAndPortraitAspectRatio() {
+// Short: up to 60 seconds AND portrait/9:16-style ratio.
         assertEquals("short", NativeVideoUploadPolicy.videoType(1, 1080, 1920))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(30, 1080, 1920))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1080, 1920))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1920, 1080, 90))
+
+        // Landscape 16:9 stays Long even when it is only 30 seconds.
+        assertEquals("long", NativeVideoUploadPolicy.videoType(30, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(1, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(60, 1920, 1080))
+
+        // Any video longer than 60 seconds is Long, even if portrait.
         assertEquals("long", NativeVideoUploadPolicy.videoType(61, 1080, 1920))
         assertEquals("long", NativeVideoUploadPolicy.videoType(600, 1080, 1920))
     }
