@@ -74,8 +74,8 @@ test("native Android upload enforces ten-minute gallery videos and camera record
   assert.ok(policy.includes("height > width"));
   assert.ok(policy.includes("MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60"));
   assert.ok(nativeScreens.includes("Gallery upload maximum: 600 sec (10 minutes)"));
-  assert.ok(nativeScreens.includes("Long वीडियो: 16:9 · अधिकतम 10 मिनट"));
-  assert.ok(nativeScreens.includes("videoType(duration, width, height)"));
+  assert.ok(nativeScreens.includes("Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट"));
+  assert.ok(nativeScreens.includes("videoType(duration, width, height, rotation)"));
   assert.ok(tusProxy.includes("MAX_DURATION_SECONDS = 10 * 60"));
 });
 
