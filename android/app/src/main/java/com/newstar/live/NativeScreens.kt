@@ -2349,6 +2349,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var selectedLocation by remember { mutableStateOf<JSONObject?>(null) }
     var locationVisibility by remember { mutableStateOf("public") }
     var progress by remember { mutableIntStateOf(0) }
+    var copyrightWorkStatus by remember { mutableStateOf("") }
     var editingProgress by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video। अधिकतम आकार 5 GiB है।") }
     var uploading by remember { mutableStateOf(false) }
@@ -2382,12 +2383,14 @@ fun NativeUploadScreen(session: NativeSession) {
                     hasRecoverableUpload = true
                     progress = info.progress.getInt("progress", progress).coerceIn(0, 100)
                     status = info.progress.getString("message") ?: "Background upload queue में है।"
+                    copyrightWorkStatus = info.progress.getString("copyright_status").orEmpty()
                 }
                 WorkInfo.State.SUCCEEDED -> {
                     uploading = false
                     progress = 100
                     hasRecoverableUpload = false
                     status = info.outputData.getString("message") ?: "वीडियो upload पूरा हुआ।"
+                    copyrightWorkStatus = "Copyright Scan पूरा"
                     NativeUploadDraftStore.clear(context, session.userId)
                     deleteNativeEditorTemp(context, selected)
                     selected = null
@@ -2396,6 +2399,8 @@ fun NativeUploadScreen(session: NativeSession) {
                     uploading = false
                     val error = info.outputData.getString("error") ?: "Background upload असफल हुआ।"
                     status = error
+                    copyrightWorkStatus = info.outputData.getString("copyright_status")
+                        ?: if (error.contains("Copyright", ignoreCase = true)) error else "Copyright Scan का परिणाम उपलब्ध नहीं है"
                     val draft = NativeUploadDraftStore.load(context, session.userId)
                     hasRecoverableUpload = draft != null
                     if (draft != null) {
@@ -2408,6 +2413,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     val draft = NativeUploadDraftStore.load(context, session.userId)
                     hasRecoverableUpload = draft != null
                     status = if (draft != null) "Upload रोक दिया गया। Resume Upload दबाकर वहीं से जारी करें।" else "Upload रद्द किया गया।"
+                    copyrightWorkStatus = "Copyright Scan भी रुक गया।"
                 }
             }
         }
@@ -3485,6 +3491,16 @@ fun NativeUploadScreen(session: NativeSession) {
         if (selected != null) {
             LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             if (uploading || progress > 0) Text("$progress%", style = MaterialTheme.typography.labelSmall)
+            if (copyrightWorkStatus.isNotBlank()) {
+                Text(
+                    copyrightWorkStatus,
+                    color = if (copyrightWorkStatus.contains("review", ignoreCase = true) ||
+                        copyrightWorkStatus.contains("रोक", ignoreCase = true) ||
+                        copyrightWorkStatus.contains("नहीं", ignoreCase = true)
+                    ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
         }
         if (pendingAudioEdits) {
             Text(
