@@ -1,4 +1,4 @@
--- Video-level copyright claims: preserve playback only when a signed rights-holder event allows it.
+-- Video-level copyright labels: fingerprint matches remain playable; signed rights-holder policy can allow, mute, or block.
 -- A formal copyright strike is attached to the video, never automatically to the whole creator account.
 alter table public.videos
   add column if not exists music_copyright_playback_policy text not null default 'review',
