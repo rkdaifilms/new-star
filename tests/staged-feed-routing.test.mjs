@@ -103,3 +103,26 @@ test("explicit Long/Short selection takes priority over duration in both feed RP
   assert.match(explicitFormatMigration, /create or replace function public\.get_recommended_video_feed_v2/i);
   assert.match(explicitFormatMigration, /create or replace function public\.record_video_feed_impression/i);
 });
+
+
+const reachMigration = await readFile(new URL("../supabase/migrations/20261130180000_expand_video_distribution_reach_ladder.sql", import.meta.url), "utf8");
+const fairRefillMigration = await readFile(new URL("../supabase/migrations/20261130183000_fair_video_distribution_cohort_refill.sql", import.meta.url), "utf8");
+
+test("distribution reach ladder contains the requested milestones through one trillion", () => {
+  for (const target of [
+    "200::bigint", "500", "1000", "2000", "5000", "10000", "15000", "20000",
+    "40000", "50000", "100000", "150000", "200000", "1000000",
+    "1000000000", "1000000000000"
+  ]) assert.ok(reachMigration.includes(target), "Missing reach milestone " + target);
+  assert.match(reachMigration, /p_current_target \* 2/);
+  assert.match(reachMigration, /9223372036854775807/);
+  assert.match(reachMigration, /v_completion_rate>=0\.50 and v_like_rate>=0\.10 and v_comment_rate>=0\.10/);
+});
+
+test("cohort refill rotates fairly instead of starving videos beyond the first batch", () => {
+  assert.match(fairRefillMigration, /video_distribution_state_refill_idx/);
+  assert.match(fairRefillMigration, /set updated_at = now\(\)\s+where video_id = p_video_id/);
+  assert.match(fairRefillMigration, /order by ds\.updated_at asc, v\.created_at asc\s+limit 100/);
+  assert.match(fairRefillMigration, /last_sign_in_at >= now\(\) - interval '30 days'/);
+  assert.match(fairRefillMigration, /not exists \(\s*select 1 from private\.video_distribution_recipients prior/);
+});
