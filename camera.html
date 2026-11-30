@@ -51,7 +51,6 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 .progress{width:100%;accent-color:#25f4ee}
 #cameraVideo{width:100%;max-height:55vh;background:#000}
 #cameraTimer{margin-top:8px;color:#25f4ee;font-weight:bold;text-align:center}
-#editorScreen.editor-publishing .preview,#editorScreen.editor-publishing #editorActions{display:none!important}
 #ns-ai-launch,#ns-ai-panel{display:none!important}
 </style>
 
@@ -101,7 +100,6 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
  </div>
  <div id="editorActions">
   <div class="editor-meta" id="editorMeta">Video select करें — पूरा frame preview में दिखेगा</div>
-  <button class="primary" id="saveEditsButton">Continue to Upload</button>
  </div>
 
  <section id="trimPanel" class="panel hidden">
@@ -178,28 +176,27 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <p>Music और Voice अभी Preview में चलते हैं; Exported Video में Mix नहीं होते।</p>
  </section>
 
- <section id="copyrightPanel" class="panel hidden">
-  <div class="panel-head"><h3>🛡 Copyright Information</h3><button class="close">✕</button></div>
-  <div class="status" id="copyrightStatus">बाहरी Copyright Content ID सेवा कनेक्ट नहीं है।</div>
-  <button class="primary" id="copyrightButton">Check Video Information</button>
- </section>
-
  <section id="infoPanel" class="panel hidden">
   <div class="panel-head"><h3>📊 Video Information</h3><button class="close">✕</button></div>
   <div class="status" id="videoInfo">Video information यहां दिखेगी।</div>
   <button class="secondary" id="inspectButton">Check Video Specs</button>
  </section>
 
- <section id="publishPanel" class="panel hidden">
-  <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
+ <section id="publishPanel" class="card">
+  <h3>🚀 Publish Video</h3>
   <label>Video Title</label>
-  <input class="input" id="videoTitle" maxlength="150" placeholder="वीडियो का Title">
+  <input class="input" id="videoTitle" type="text" autocomplete="off" maxlength="150" placeholder="वीडियो का Title (वैकल्पिक)" style="color:#fff;background:#08080b;user-select:text;-webkit-user-select:text;">
   <label>Description & Hashtags</label>
-  <textarea class="input" id="videoDescription" rows="3" maxlength="4000" placeholder="वीडियो के बारे में लिखें"></textarea>
+  <textarea class="input" id="videoDescription" rows="4" maxlength="4000" autocomplete="off" placeholder="वीडियो के बारे में लिखें (वैकल्पिक)" style="color:#fff;background:#08080b;user-select:text;-webkit-user-select:text;"></textarea>
   <label>Category</label>
   <select class="select" id="videoCategory">
    <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
    <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
+  </select>
+  <label>Video Format</label>
+  <select class="select" id="videoFormat" onchange="applyOutputFrame()">
+   <option value="long">Long Video · 16:9</option>
+   <option value="short">Short Video · 9:16</option>
   </select>
   <label>Media Type</label>
   <select class="select" id="mediaKind">
@@ -231,6 +228,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="public">🌍 Public location</option>
    <option value="hidden">🔒 Hide exact location from viewers</option>
   </select>
+  <p class="muted">Publish दबाकर आप पुष्टि करते हैं कि आपके पास इस वीडियो और इसके audio के उपयोग के अधिकार हैं।</p>
   <div class="status" id="publishStatus">वीडियो Publish करने के लिए Login आवश्यक है।</div>
   <progress id="uploadProgress" class="progress hidden" max="100"></progress>
   <button class="primary" id="publishButton">🚀 Publish Video</button>
@@ -484,6 +482,7 @@ async function loadVideo(file) {
  if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
  selectedVideoFile = file;
  sourceMetadata=metadata;
+ $("videoFormat").value = metadata.width < metadata.height ? "short" : "long";
  videoObjectUrl = URL.createObjectURL(file);
  closePanels();
  screen("editorScreen");
@@ -515,21 +514,10 @@ async function loadVideo(file) {
  toast("वीडियो Editor में खुल गया।");
 }
 
-$("saveEditsButton").onclick = async () => {
- try {
-  await requireUser();
-  closePanels();
-  applyOutputFrame();
-  openPanel("publishPanel");
- } catch(error) {
-  if (error.message !== "पहले Login करें।") toast(error.message);
- }
-};
 document.querySelectorAll("[data-panel]").forEach(button => {
  button.onclick = () => openPanel(button.dataset.panel);
 });
 document.querySelectorAll(".close").forEach(button => button.onclick = closePanels);
-$("backToPreviewButton").onclick = closePanels;
 document.addEventListener("pointerdown",e=>{
  const openPanel=document.querySelector(".panel:not(.hidden)");
  if(openPanel && !openPanel.contains(e.target)) closePanels();
@@ -547,14 +535,14 @@ function applyTransform() {
 }
 function applyOutputFrame() {
  const preview=document.querySelector(".preview");
- const ratio=sourceMetadata?.width&&sourceMetadata?.height
-  ? sourceMetadata.width/sourceMetadata.height : 9/16;
+ const selectedFormat=$("videoFormat")?.value || "long";
+ const ratio=selectedFormat==="short" ? 9/16 : 16/9;
  preview.style.setProperty("--preview-ratio",String(ratio));
  preview.style.aspectRatio=String(ratio);
  const availableWidth=preview.parentElement?.clientWidth||preview.clientWidth||640;
  const maxPreviewHeight=Math.min(window.innerHeight*0.90,760);
  preview.style.width=Math.max(120,Math.min(availableWidth,maxPreviewHeight*ratio))+"px";
- video.style.objectFit="contain";
+ video.style.objectFit="cover";
 }
 
 /* Filters */
@@ -673,10 +661,6 @@ function inspectVideo() {
   " MB<br>Format: " + (file.type || "Unknown") + "<br>Name: " + safeName;
 }
 $("inspectButton").onclick = inspectVideo;
-$("copyrightButton").onclick = () => {
- $("copyrightStatus").textContent = "इस पेज में बाहरी Copyright Content ID Database कनेक्ट नहीं है। Copyright Clearance की पुष्टि नहीं की जा सकती।";
- toast("सामान्य Video Information जाँची गई।");
-};
 
 /* Publish Panel */
 /* Publish panel is opened by Save & Continue after editing. */
@@ -752,6 +736,87 @@ locationInput.addEventListener("keydown", event => {
  }
 });
 
+/* Hidden automatic copyright scan. The Publish tap is the creator's rights attestation.
+   Audio is sampled while the resumable video upload runs; scan results never appear
+   as a separate screen. If the scan cannot clear the upload, the saved video stays private. */
+async function captureCopyrightAudioSample(file) {
+ const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+ if (!AudioContextClass || !window.MediaRecorder) throw new Error("Background audio scan is unavailable in this browser.");
+ const audioContext = new AudioContextClass();
+ const media = document.createElement("video");
+ const objectUrl = URL.createObjectURL(file);
+ let source = null;
+ try {
+  media.preload = "auto";
+  media.playsInline = true;
+  media.muted = false;
+  media.src = objectUrl;
+  media.style.position = "fixed";
+  media.style.left = "-10000px";
+  media.style.width = "2px";
+  media.style.height = "2px";
+  media.style.opacity = "0";
+  document.body.appendChild(media);
+  const destination = audioContext.createMediaStreamDestination();
+  source = audioContext.createMediaElementSource(media);
+  source.connect(destination);
+  await audioContext.resume();
+  const preferredMime = ["audio/webm;codecs=opus", "audio/webm"]
+    .find(type => MediaRecorder.isTypeSupported(type));
+  const recorder = preferredMime
+    ? new MediaRecorder(destination.stream, {mimeType: preferredMime})
+    : new MediaRecorder(destination.stream);
+  const chunks = [];
+  const stopped = new Promise((resolve, reject) => {
+   recorder.ondataavailable = event => {
+    if (event.data && event.data.size > 0) chunks.push(event.data);
+   };
+   recorder.onerror = () => reject(new Error("Audio sample could not be recorded."));
+   recorder.onstop = resolve;
+  });
+  recorder.start(250);
+  const playPromise = media.play();
+  await playPromise;
+  const duration = Math.min(8, Math.max(1, Number(sourceMetadata?.duration) || 8));
+  await new Promise(resolve => setTimeout(resolve, duration * 1000));
+  media.pause();
+  if (recorder.state !== "inactive") recorder.stop();
+  await stopped;
+  const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+  if (blob.size < 1024) return {no_audio_track: true};
+  if (blob.size > 5 * 1024 * 1024) throw new Error("Copyright audio sample exceeded its size limit.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+   binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return {
+   sample_base64: btoa(binary),
+   sample_mime: blob.type.split(";")[0] || "audio/webm"
+  };
+ } finally {
+  media.pause();
+  source?.disconnect();
+  media.remove();
+  URL.revokeObjectURL(objectUrl);
+  await audioContext.close().catch(() => {});
+ }
+}
+
+async function runAutomaticCopyrightScan(file) {
+ try {
+  const sample = await captureCopyrightAudioSample(file);
+  const {data, error} = await db.functions.invoke("copyright-scan", {
+   body: {rights_attested: true, ...sample}
+  });
+  if (error) throw error;
+  return data || {publish_allowed: false, hold_upload: true, scan_status: "scan_error"};
+ } catch (error) {
+  console.warn("Automatic background copyright scan:", error);
+  return {publish_allowed: false, hold_upload: true, scan_status: "scan_error"};
+ }
+}
+
 /* Supabase Publish */
 async function publishVideo() {
  if (publishing) return;
@@ -764,6 +829,10 @@ async function publishVideo() {
  progress.classList.remove("hidden");
  progress.removeAttribute("value");
  let uploadedPath = null;
+ const fileForCopyrightScan = selectedVideoFile;
+ const copyrightScanPromise = fileForCopyrightScan
+  ? runAutomaticCopyrightScan(fileForCopyrightScan)
+  : Promise.resolve({publish_allowed:false,hold_upload:true,scan_status:"scan_error"});
  let databaseSaved = false;
  try {
   if (!db) throw new Error("Supabase Client नहीं मिला।");
@@ -791,10 +860,13 @@ async function publishVideo() {
   const audience = $("audienceType").value;
   const visibility = $("videoVisibility").value;
   const mediaKind=$("mediaKind").value;
-  const aspectRatioSetting="original";
+  const videoFormat=$("videoFormat").value;
+  if(!["short","long"].includes(videoFormat)) throw new Error("Long या Short format चुनें।");
+  if(videoFormat==="short" && mediaInfo.duration>60.05) throw new Error("Short Video की अधिकतम अवधि 60 सेकंड है। Long · 16:9 चुनें।");
+  const aspectRatioSetting=videoFormat==="short"?"9:16":"16:9";
   const qualityPreference="original";
-  const frameFit="contain";
-  const videoType=mediaInfo.width<mediaInfo.height?"short":"long";
+  const frameFit=videoFormat==="short"?"cover":"contain";
+  const videoType=videoFormat;
   const affiliate = $("affiliateLink").value.trim();
   if (affiliate) {
    let link;
@@ -852,6 +924,13 @@ async function publishVideo() {
   if(!cloudflareVideoId)throw new Error("Cloudflare upload पूरा हुआ, लेकिन Stream Video ID नहीं मिली। Support के लिए upload session ID सुरक्षित रखें।");
   const videoUrl="cloudflare://"+cloudflareVideoId;
   status.textContent="वीडियो सुरक्षित किया जा रहा है...";
+  const copyrightResult = await copyrightScanPromise;
+  const copyrightCleared = copyrightResult?.publish_allowed === true &&
+   copyrightResult?.hold_upload !== true && copyrightResult?.scan_status === "no_match" &&
+   typeof copyrightResult?.scan_session_id === "string";
+  const effectiveVisibility = copyrightCleared ? visibility : "private";
+  const effectiveCopyrightStatus = copyrightCleared ? "clear" :
+   copyrightResult?.scan_status === "match_found" ? "quarantined" : "needs_replacement";
   const payload={
    media_kind:mediaKind,aspect_ratio_setting:aspectRatioSetting,frame_fit:frameFit,quality_preference:qualityPreference,
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
@@ -859,7 +938,9 @@ async function publishVideo() {
    provider_status:"processing",caption,category,username:String(username),
    likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
-   video_type:videoType,processing_status:"processing",visibility,
+   video_type:videoType,processing_status:"processing",visibility:effectiveVisibility,
+   copyright_scan_id:copyrightResult?.scan_session_id || null,
+   music_copyright_status:effectiveCopyrightStatus,
    location_name:selectedMapboxLocation?.name || null,
    location_latitude:selectedMapboxLocation?.latitude ?? null,
    location_longitude:selectedMapboxLocation?.longitude ?? null,
@@ -871,8 +952,10 @@ async function publishVideo() {
   if(!inserted?.id)throw new Error("Database से Video ID नहीं मिली। Cloudflare Stream ID: "+cloudflareVideoId);
   databaseSaved=true;
   progress.value=100;
-  status.textContent="वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।";
-  toast("🌟 वीडियो अपलोड हो गया है।");
+  status.textContent = copyrightCleared
+   ? "वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।"
+   : "वीडियो सुरक्षित रूप से Private में सेव हुआ है। Publish review पूरा होने पर इसे Public किया जा सकेगा।";
+  toast(copyrightCleared ? "🌟 वीडियो अपलोड हो गया है।" : "वीडियो Private में सुरक्षित सेव हुआ।");
   setTimeout(()=>location.href="profile.html",1200);
  } catch(error) {
   console.error("Publish Error:",error);

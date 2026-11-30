@@ -1,0 +1,135 @@
+Deno.test("copyright fingerprint scan requires a signed-in user and validates bounded audio input", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'if (!authorization.startsWith("Bearer "))',
+    'userClient.auth.getUser()',
+    'p_limit: 20',
+    "consume_ai_gateway_rate_limit",
+    "encoded.length > 7_000_000",
+    "sample.byteLength < 1024",
+    "sample.byteLength > 5 * 1024 * 1024",
+    "Unsupported audio sample type"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan input/auth guard missing: " + required);
+  }
+});
+
+Deno.test("copyright scan never treats no fingerprint match as proof of copyright clearance", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'scanStatus = recognized ? "match_found" : "no_match"',
+    "publishAllowed = !recognized",
+    "This is not copyright clearance",
+    "rights_attestation_required: true",
+    "publish_allowed: false"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan fail-closed policy missing: " + required);
+  }
+});
+
+Deno.test("copyright fingerprint matches and provider errors both hold publication for rights review", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'scanStatus = recognized ? "match_found" : "no_match"',
+    "hold_upload: recognized",
+    'recordScan("inconclusive", false, true, false)',
+    'recordScan("scan_error", false, true, false)',
+    'recordScan("unavailable", false, true, false)',
+    "publish_allowed: false"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan publish hold missing: " + required);
+  }
+});
+
+
+Deno.test("copyright scan sessions are private, one-time, and required for every new video insert", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261129143000_enforce_audited_copyright_scan_before_video_insert.sql", import.meta.url));
+  for (const required of [
+    "create table if not exists public.music_copyright_scan_sessions",
+    "alter table public.music_copyright_scan_sessions enable row level security",
+    "revoke all on public.music_copyright_scan_sessions from public, anon, authenticated",
+    "grant all on public.music_copyright_scan_sessions to service_role",
+    "add column if not exists copyright_scan_id uuid",
+    "create trigger videos_enforce_copyright_scan_session",
+    "before insert or update of video_url, video_provider, provider_video_id, licensed_music_track_id on public.videos",
+    "new.video_url is not distinct from old.video_url",
+    "new.licensed_music_track_id is not distinct from old.licensed_music_track_id",
+    "if new.licensed_music_track_id is not null then",
+    "auth.uid()::text is distinct from new.user_id",
+    "v_scan.scan_status <> 'no_match'",
+    "v_scan.expires_at <= now()",
+    "v_scan.consumed_at is not null",
+    "set consumed_at = now(), video_id = new.id",
+    "ON CONFLICT DO NOTHING insert must not consume the one-time scan again",
+    "Cloudflare video ID is already owned by another account",
+    "ON CONFLICT DO NOTHING insert must not consume the one-time scan again",
+    "v_track.video_synchronization_allowed is distinct from true",
+    "Cloudflare video ID is already owned by another account"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Audited copyright scan database guard missing: " + required);
+  }
+});
+
+Deno.test("copyright scanner records auditable sessions and never authorizes unavailable or matched audio", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    'admin.from("music_copyright_scan_sessions").insert',
+    'recordScan("unavailable", false, true, false)',
+    'recordScan(scanStatus, publishAllowed, recognized, recognized, matches)',
+    'recordScan("no_match", true, false, false)',
+    'recordScan("inconclusive", false, true, false)',
+    'payload.rights_attested !== true',
+    "scan_session_id: scanSessionId"
+  ]) {
+    if (!source.includes(required)) throw new Error("Copyright scan audit behavior missing: " + required);
+  }
+});
+
+Deno.test("copyright scanner validates catalog music rights and fails closed for unverified no-audio uploads", async () => {
+  const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  for (const required of [
+    '.from("licensed_music_tracks")',
+    '.eq("license_status", "approved")',
+    '.eq("copyright_quarantined", false)',
+    '.eq("video_synchronization_allowed", true)',
+    'recordScan("no_audio_track", false, true, false)',
+    'publish_allowed: false',
+    'payload.rights_attested !== true'
+  ]) {
+    if (!source.includes(required)) throw new Error("Catalog rights or no-audio fail-closed guard missing: " + required);
+  }
+});
+
+Deno.test("native video selection resets old copyright approval and carries the fresh scan into background upload", async () => {
+  const native = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url));
+  const selectIndex = native.indexOf("fun acceptSelectedVideo");
+  if (selectIndex < 0) throw new Error("Native video selection handler missing");
+  const selectBody = native.slice(selectIndex, selectIndex + 6000);
+  for (const required of [
+    "rightsConfirmed = false",
+    "copyrightReviewed = false",
+    "copyrightScanSessionId = null"
+  ]) {
+    if (!selectBody.includes(required)) throw new Error("Native copyright scan lifecycle guard missing: " + required);
+  }
+  const worker = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt", import.meta.url));
+  for (const required of [
+    "NativeCopyrightScan.scan(",
+    "async(Dispatchers.IO)",
+    "requireClearScanSession()",
+    "checkScan = {",
+    "beforeFinalize = { requireClearScanSession() }"
+  ]) {
+    if (!worker.includes(required)) throw new Error("Parallel native scan/upload wiring missing: " + required);
+  }
+  for (const required of [
+    "Upload के साथ Copyright Scan भी चल रहा है",
+    "जाँच पूरी होने तक वीडियो Public नहीं होगा"
+  ]) {
+    if (!native.includes(required)) throw new Error("Upload screen parallel scan status missing: " + required);
+  }
+  const scanner = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
+  if (!scanner.includes("Date.now() + 24 * 60 * 60 * 1000")) {
+    throw new Error("Copyright scan session must remain valid for resumable large uploads");
+  }
+});

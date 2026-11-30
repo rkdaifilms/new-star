@@ -29,7 +29,7 @@ internal data class NativeLiveMember(
 
 internal object NativeLiveRepository {
     suspend fun searchCreators(query: String, currentUserId: String, session: NativeSession): List<NativeLiveCreator> {
-        val term = query.trim()
+        val term = sanitizeNativeCreatorSearchTerm(query)
         require(term.length >= 2) { "Creator खोजने के लिए कम से कम 2 अक्षर लिखें।" }
         val filter = Uri.encode("(username.ilike.*$term*,full_name.ilike.*$term*)")
         val rows: JSONArray = NativeSupabase.get(
@@ -198,7 +198,6 @@ internal object NativeLiveRepository {
         return result
     }
 
-
     suspend fun getSfuHealth(session: NativeSession): JSONObject {
         val result = NativeSupabase.invokeFunction(
             "cloudflare-live",
@@ -351,6 +350,7 @@ internal object NativeLiveRepository {
         if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE message भेजा नहीं गया।"))
         return result.optJSONObject("message") ?: throw IllegalStateException("Server ने LIVE message की पुष्टि नहीं की।")
     }
+
     suspend fun getReactionCounts(roomId: String, session: NativeSession): Map<String, Int> {
         require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
         val result = NativeSupabase.invokeFunction(
@@ -379,6 +379,121 @@ internal object NativeLiveRepository {
         }
         return result.optInt("total")
     }
+
+    suspend fun likeLiveBattleCreator(
+        battleId: String,
+        targetUserId: String,
+        requestId: String,
+        session: NativeSession
+    ): JSONObject {
+        require(battleId.isNotBlank() && targetUserId.isNotBlank() && requestId.isNotBlank()) {
+            "Battle like details आवश्यक हैं।"
+        }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "battle-like")
+                .put("battle_id", battleId)
+                .put("target_user_id", targetUserId)
+                .put("request_id", requestId),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "Battle like दर्ज नहीं हुआ।"))
+        }
+        return result
+    }
+
+    suspend fun finishLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "battle-finish").put("battle_id", battleId),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "Battle समाप्त नहीं हुई।"))
+        }
+        return result
+    }
+
+    suspend fun createLiveBattle(roomId: String, battleType: String, maxParticipants: Int, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank() && battleType in setOf("live", "gaming") && maxParticipants in 2..4)
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-create").put("room_id", roomId)
+                .put("battle_type", battleType).put("max_participants", maxParticipants), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle create नहीं हुई।"))
+        return result
+    }
+
+    suspend fun joinLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-join").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle join नहीं हुई।"))
+        return result
+    }
+
+    suspend fun leaveLiveBattle(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-leave").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle से निकलना पूरा नहीं हुआ।"))
+        return result
+    }
+
+    suspend fun getLiveBattleStatus(battleId: String, session: NativeSession): JSONObject {
+        require(battleId.isNotBlank()) { "Battle ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction("cloudflare-live",
+            JSONObject().put("action", "battle-status").put("battle_id", battleId), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Battle status लोड नहीं हुआ।"))
+        return result
+    }
+
+    suspend fun getLiveGiftStatus(roomId: String, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "live-gift-status").put("room_id", roomId),
+            session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE Gift status उपलब्ध नहीं है।"))
+        return result
+    }
+
+    suspend fun getLiveGiftBalance(session: NativeSession): Int {
+        val result = NativeSupabase.invokeFunction("cloudflare-live", JSONObject().put("action", "live-gift-balance"), session)
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "Coin balance लोड नहीं हुआ।"))
+        return result.optInt("balance")
+    }
+
+    suspend fun listLiveGifts(roomId: String, session: NativeSession): List<JSONObject> {
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live", JSONObject().put("action", "live-gift-list").put("room_id", roomId), session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE gifts लोड नहीं हुए।"))
+        val rows = result.optJSONArray("gifts") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+    }
+
+    suspend fun sendLiveGift(roomId: String, giftName: String, coins: Int, requestId: String, session: NativeSession): JSONObject {
+        require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+        require(giftName in LIVE_GIFT_PRICES && LIVE_GIFT_PRICES[giftName] == coins) { "Gift selection या coin price अमान्य है।" }
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "live-gift-send").put("room_id", roomId)
+                .put("gift_name", giftName).put("coins", coins).put("request_id", requestId),
+            session
+        )
+        if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "LIVE gift नहीं भेजा गया।"))
+        return result
+    }
+
+    val LIVE_GIFT_PRICES = linkedMapOf(
+        "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+        "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+        "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+        "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+    )
 
     private suspend fun invokeSeatAction(
         action: String,
@@ -465,5 +580,43 @@ internal object NativeLiveRepository {
             throw IllegalStateException(result.optString("error", "LIVE permission update नहीं हुआ।"))
         }
     }
+    suspend fun getDiscoveryRooms(session: NativeSession, limit: Int = 50): JSONArray {
+        val response = NativeSupabase.post(
+            "/rest/v1/rpc/get_live_discovery_rooms",
+            JSONObject().put("p_limit", limit.coerceIn(1, 50)),
+            session
+        )
+        return JSONObject(response).optJSONArray("rooms") ?: JSONArray()
+    }
+
+    suspend fun recordDiscoveryEvent(
+        roomId: String,
+        eventType: String,
+        session: NativeSession,
+        watchSeconds: Int = 0
+    ) {
+        require(roomId.isNotBlank())
+        require(eventType in setOf("impression", "enter", "watch", "like", "comment", "share", "follow", "hide", "report"))
+        require(watchSeconds in 0..30 && (eventType == "watch" || watchSeconds == 0))
+        NativeSupabase.post(
+            "/rest/v1/rpc/record_live_discovery_event",
+            JSONObject()
+                .put("p_event_id", java.util.UUID.randomUUID().toString())
+                .put("p_room_id", roomId)
+                .put("p_event_type", eventType)
+                .put("p_watch_seconds", watchSeconds),
+            session
+        )
+    }
 
 }
+
+/**
+ * Keeps creator search input as plain text so it cannot inject PostgREST filter syntax.
+ * Combining marks are retained for Indic scripts and other Unicode writing systems.
+ */
+internal fun sanitizeNativeCreatorSearchTerm(query: String): String =
+    query.trim()
+        .replace(Regex("[^\\p{L}\\p{M}\\p{N} _.'-]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()

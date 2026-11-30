@@ -461,3 +461,31 @@ Deno.test("Creator Studio UI does not advertise removed external video dependenc
     throw new Error("Search capability card must describe private-mode provider isolation");
   }
 });
+
+
+Deno.test("video writes fail closed unless linked music has verified synchronization rights", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261129140700_enforce_video_music_rights_triggers.sql", import.meta.url));
+  for (const required of [
+    "before insert or update of licensed_music_track_id on public.videos",
+    "for share",
+    "v_track.copyright_quarantined is distinct from false",
+    "v_track.video_synchronization_allowed is distinct from true",
+    "v_track.content_id_status is distinct from 'verified_clear'",
+    "coalesce(v_track.license_id, '') not in ('cc0','pdm','by')",
+    "raise exception 'Music rights are not verified for video synchronization'"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Video music rights guard is missing: " + required);
+  }
+});
+
+Deno.test("music license revocation automatically makes linked videos private", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261129140700_enforce_video_music_rights_triggers.sql", import.meta.url));
+  for (const required of [
+    "after update of is_active, copyright_quarantined, license_status",
+    "update public.videos set visibility = 'private'",
+    "music_copyright_status = 'needs_replacement'",
+    "where licensed_music_track_id = new.id"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Automatic linked-video protection is missing: " + required);
+  }
+});

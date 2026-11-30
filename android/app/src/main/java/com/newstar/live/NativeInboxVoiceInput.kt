@@ -50,10 +50,10 @@ internal fun NativeInboxVoiceInputButton(
         } else {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                val selectedLanguage = context.getSharedPreferences("newstar_preferences", android.content.Context.MODE_PRIVATE)
-                    .getString("language", "hi") ?: "hi"
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, NativeInboxSpeechLanguage.tag(selectedLanguage))
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, NativeInboxSpeechLanguage.tag(selectedLanguage))
+                // Let the device speech service detect the language actually spoken.
+                // These Android extras are ignored safely by older recognition services.
+                putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+                putExtra("android.speech.extra.LANGUAGE_SWITCHING_ENABLED", true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)

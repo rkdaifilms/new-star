@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -296,6 +297,28 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
         }
     }
 
+    /**
+     * Lightweight foreground fallback: Realtime normally updates immediately,
+     * while this refresh keeps the Inbox current if a device/network drops the
+     * Realtime socket or the project has not enabled messages in its publication.
+     */
+    fun refreshLatest() {
+        viewModelScope.launch {
+            try {
+                threads = repository.loadThreads()
+                val peer = activePeer
+                if (peer != null) {
+                    val conversation = repository.findOrCreateConversation(peer.id)
+                    messages = repository.loadMessages(conversation)
+                    repository.markRead(conversation)
+                }
+            } catch (e: Exception) {
+                // Keep the last successful Inbox state during temporary outages.
+                if (error.isBlank()) error = e.message ?: "Messages refresh नहीं हुए।"
+            }
+        }
+    }
+
     fun openConversation(peer: InboxProfile) {
         if (peer.id == "") return
         viewModelScope.launch {
@@ -430,7 +453,18 @@ fun NativeInboxScreen(
 ) {
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
     var tab by remember { mutableStateOf("Messages") }
+    val tabHistory = remember { mutableStateListOf<String>() }
     var draft by remember { mutableStateOf("") }
+    BackHandler(enabled = vm.activePeer != null || tabHistory.isNotEmpty() || tab != "Messages") {
+        if (vm.activePeer != null) {
+            vm.closeConversation()
+            draft = ""
+        } else if (tabHistory.isNotEmpty()) {
+            tab = tabHistory.removeAt(tabHistory.lastIndex)
+        } else if (tab != "Messages") {
+            tab = "Messages"
+        }
+    }
     var mediaLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -466,7 +500,16 @@ fun NativeInboxScreen(
     }
     DisposableEffect(vm) { onDispose { vm.close() } }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    // Realtime delivers new DMs immediately. This foreground-only fallback
+    // also refreshes the thread list and open conversation after a reconnect gap.
+    LaunchedEffect(vm) {
+        while (true) {
+            kotlinx.coroutines.delay(8_000)
+            vm.refreshLatest()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Inbox", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -479,7 +522,7 @@ fun NativeInboxScreen(
         if (vm.activePeer == null) {
             ScrollableTabRow(selectedTabIndex = listOf("Messages", "Followers", "Following", "Requests").indexOf(tab)) {
                 listOf("Messages", "Followers", "Following", "Requests").forEach { name ->
-                    Tab(selected = tab == name, onClick = { tab = name }, text = {
+                    Tab(selected = tab == name, onClick = { if (name != tab) { tabHistory.add(tab); tab = name } }, text = {
                         val count = when (name) {
                             "Followers" -> vm.followers.size
                             "Following" -> vm.following.size
@@ -548,15 +591,81 @@ fun NativeInboxScreen(
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(message.body)
                                 if (!message.mediaPath.isNullOrBlank()) {
-                                    var signed by remember(message.mediaPath) { mutableStateOf("") }
-                                    LaunchedEffect(message.mediaPath) {
-                                        try { signed = vm.signedMediaUrl(message.mediaPath) } catch (_: Exception) { signed = "" }
+                                    val mediaPath = message.mediaPath
+                                    var signed by remember(mediaPath) { mutableStateOf("") }
+                                    var mediaError by remember(mediaPath) { mutableStateOf(false) }
+                                    LaunchedEffect(mediaPath) {
+                                        try {
+                                            signed = vm.signedMediaUrl(mediaPath)
+                                            mediaError = signed.isBlank()
+                                        } catch (_: Exception) {
+                                            signed = ""
+                                            mediaError = true
+                                        }
                                     }
-                                    if (signed.isNotBlank()) TextButton(onClick = {
-                                        try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(signed))) }
-                                        catch (_: Exception) { }
-                                    }) { Text("Open secure attachment") }
-                                    else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
+                                    val openAttachment: () -> Unit = {
+                                        if (signed.isNotBlank()) {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        Uri.parse(signed)
+                                                    )
+                                                )
+                                            } catch (_: Exception) {
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "इस attachment को खोलने के लिए कोई compatible app उपलब्ध नहीं है।",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                    when {
+                                        signed.isBlank() && mediaError -> Text(
+                                            "Attachment उपलब्ध नहीं है। Refresh करके फिर कोशिश करें।",
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        signed.isBlank() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Text(
+                                                " Secure attachment लोड हो रहा है…",
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        NativeInboxAttachmentPolicy.isInlineImage(mediaPath) -> {
+                                            AsyncImage(
+                                                model = signed,
+                                                contentDescription = "Shared image attachment",
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .widthIn(max = 260.dp)
+                                                    .heightIn(max = 220.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable(onClick = openAttachment)
+                                            )
+                                            TextButton(onClick = openAttachment) {
+                                                Text("Open full image")
+                                            }
+                                        }
+                                        NativeInboxAttachmentPolicy.isInlineVideo(mediaPath) -> {
+                                            NativeInboxVideoAttachment(
+                                                videoUrl = signed,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .widthIn(max = 280.dp)
+                                                    .height(210.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                            )
+                                        }
+                                        else -> TextButton(onClick = openAttachment) {
+                                            Text(NativeInboxAttachmentPolicy.attachmentActionLabel(mediaPath))
+                                        }
+                                    }
                                 }
                                 Text(
                                     try { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date.from(java.time.Instant.parse(message.createdAt))) }

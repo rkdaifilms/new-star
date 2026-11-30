@@ -7,7 +7,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-nepal.netlify.app",
 ]);
 const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
-const MAX_DURATION_SECONDS = 3 * 60 * 60;
+const MAX_DURATION_SECONDS = 10 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-delta.vercel.app";
@@ -83,13 +83,18 @@ Deno.serve(async (req: Request) => {
     if (key) metadata.set(key, value);
   }
 
-  const durationEncoded = metadata.get("maxDurationSeconds");
+  const durationEncoded = metadata.get("maxDurationSeconds") || metadata.get("maxdurationseconds");
   const durationSeconds = durationEncoded ? Number(decodeMetadataValue(durationEncoded)) : NaN;
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
-    return json({ error: "Video duration must be between 1 second and 3 hours." }, 400, cors);
+    return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, cors);
   }
 
-  const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  // Cloudflare TUS metadata uses the lowercase maxdurationseconds key.
+  // Normalize the client key so Stream enforces the declared duration cap.
+  metadata.delete("maxDurationSeconds");
+  metadata.set("maxdurationseconds", btoa(String(durationSeconds)));
+  // Give slow or interrupted mobile connections a full day to finish/resume.
+  const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   metadata.set("expiry", btoa(expiry));
   metadata.set("requiresignedurls", "");
   const safeMetadata = [...metadata.entries()]

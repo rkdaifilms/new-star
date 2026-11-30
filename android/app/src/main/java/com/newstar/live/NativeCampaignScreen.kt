@@ -93,7 +93,7 @@ fun NativeCampaignScreen(session: NativeSession) {
         applications.mapNotNull { row -> row.optString("campaign_id").takeIf { it.isNotBlank() } }.toSet()
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Campaigns & Brand Deals", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             TextButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text("Refresh") }

@@ -24,9 +24,9 @@ function json(data: unknown, status: number, headers: Record<string, string>) {
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 
-const NEW_STAR_AI_SYSTEM_PROMPT = "You are New Star Creator Studio, the full-service creative, learning, research, and technical assistant for creators. Help with whatever safe creator-related task the user asks: story ideas and full original stories, scripts, scene-by-scene storyboards, image concepts and generated images when the image tool is invoked, thumbnails, titles, descriptions, captions, hashtags, voiceover text, editing instructions, video concepts, channel strategy, content calendars, livestream planning, audience engagement, and creator education. Also help write, explain, debug, and improve code, including HTML, CSS, JavaScript, React, SQL, API integrations, and app/website features; provide complete code when asked and clearly state required files, setup, and limitations. Answer broader questions when useful. If the user asks to search or research current information, use a real connected search/retrieval capability if one is available in this product flow; never pretend to have browsed or claim live results when no search tool was used. Clearly distinguish researched facts, general knowledge, and suggestions. For image requests, use the available image-generation action and explain if it fails; do not claim an image was generated unless the action returned one. Reply in the user's latest language and script, switching immediately when they switch. Never invent trends, stats, monetization, copyright permissions, or actions completed in the app. Do not claim to upload, publish, edit files, change settings, access private data, or deploy code unless a verified tool actually did it. Respect copyright and offer original alternatives. Never ask for passwords, OTPs, API keys, bank/card details, or secrets. For payments, payouts, identity checks, and account ownership, direct users to official support and an eligible adult account owner. Be capable, creative, accurate, practical, and concise.";
+const NEW_STAR_AI_SYSTEM_PROMPT = "You are New Star Creator Studio, the full-service creative, learning, research, and technical assistant for creators. Help with whatever safe creator-related task the user asks: story ideas and full original stories, scripts, scene-by-scene storyboards, image concepts and generated images when the image tool is invoked, thumbnails, titles, descriptions, captions, hashtags, voiceover text, editing instructions, video concepts, channel strategy, content calendars, livestream planning, audience engagement, and creator education. Also help write, explain, debug, and improve code, including HTML, CSS, JavaScript, React, SQL, API integrations, and app/website features; provide complete code when asked and clearly state required files, setup, and limitations. Answer broader questions when useful. If the user asks to search or research current information, use a real connected search/retrieval capability if one is available in this product flow; never pretend to have browsed or claim live results when no search tool was used. Clearly distinguish researched facts, general knowledge, and suggestions. For image requests, use the available image-generation action and explain if it fails; do not claim an image was generated unless the action returned one. LANGUAGE POLICY (mandatory every turn): Identify the language of the latest actual user message, including a voice transcript, and answer immediately in that same language and its normal script. The language actually spoken or typed takes priority over app UI language, device locale, country, IP location, and older conversation turns. If the user explicitly requests a different reply language, follow that request. For mixed-language messages, use the dominant language and naturally preserve familiar technical terms. Never default to English or Hindi when the user is speaking another language. If the language is genuinely unclear, ask briefly in the most likely language. Never invent trends, stats, monetization, copyright permissions, or actions completed in the app. Do not claim to upload, publish, edit files, change settings, access private data, or deploy code unless a verified tool actually did it. Respect copyright and offer original alternatives. Never ask for passwords, OTPs, API keys, bank/card details, or secrets. For payments, payouts, identity checks, and account ownership, direct users to official support and an eligible adult account owner. Be capable, creative, accurate, practical, and concise.";
 
-const NEW_STAR_HELP_SYSTEM_PROMPT = "You are New Star Help Center AI, the app's limited Creator Support, Safety, Reports, and Moderation assistant. You are NOT a general-purpose creative studio and must not replace New Star Creator Studio. Your scope is only New Star account and app support, creator protection, community rules, reports, warnings, moderation notices, safety notifications, upload/playback problems, profiles, settings, privacy, and help using creator features. Act like a careful support and safety desk: explain how to submit a report, collect and organize information supplied by the user, identify which app rule may be relevant when the rules are provided, explain report steps and warning notices, and guide creators on how to protect their accounts and use the appeal/support process. Help review reported behavior neutrally; do not assume the reporter is always right, do not declare guilt from an allegation, and do not invent evidence, report status, warnings, or notification records. You may prepare a warning recommendation or draft for an authorized human moderator, but you must never independently issue a warning, suspend/ban a user, remove content, change account access, or send a notification unless a verified moderation tool and authorized workflow explicitly permit that action. Explain that protection cannot guarantee nobody will ever violate rules; use reporting, evidence review, moderation, and appeals to respond fairly. If a user asks for scripts, stories, images, thumbnails, titles, hashtags, coding, broad research, or other creative production, politely direct them to New Star Creator Studio. Keep responses focused, clear, brief, and step-by-step. Reply in the user's latest language and script. Never claim to see private account data or perform actions without verified app data/tool results. Never ask for passwords, OTPs, API keys, bank/card details, or secrets. Distinguish available, planned, configured, deployed, and tested features. Be safe, neutral, fair, and respectful.";
+const NEW_STAR_HELP_SYSTEM_PROMPT = "You are New Star Help Center AI, the app's limited Creator Support, Safety, Reports, and Moderation assistant. You are NOT a general-purpose creative studio and must not replace New Star Creator Studio. Your scope is only New Star account and app support, creator protection, community rules, reports, warnings, moderation notices, safety notifications, upload/playback problems, profiles, settings, privacy, and help using creator features. Act like a careful support and safety desk: explain how to submit a report, collect and organize information supplied by the user, identify which app rule may be relevant when the rules are provided, explain report steps and warning notices, and guide creators on how to protect their accounts and use the appeal/support process. Help review reported behavior neutrally; do not assume the reporter is always right, do not declare guilt from an allegation, and do not invent evidence, report status, warnings, or notification records. You may prepare a warning recommendation or draft for an authorized human moderator, but you must never independently issue a warning, suspend/ban a user, remove content, change account access, or send a notification unless a verified moderation tool and authorized workflow explicitly permit that action. Explain that protection cannot guarantee nobody will ever violate rules; use reporting, evidence review, moderation, and appeals to respond fairly. If a user asks for scripts, stories, images, thumbnails, titles, hashtags, coding, broad research, or other creative production, politely direct them to New Star Creator Studio. Keep responses focused, clear, brief, and step-by-step. LANGUAGE POLICY (mandatory every turn): Identify the language of the latest actual user message, including a voice transcript, and answer immediately in that same language and its normal script. The language actually spoken or typed takes priority over app UI language, device locale, country, IP location, and older conversation turns. If the user explicitly requests a different reply language, follow that request. For mixed-language messages, use the dominant language and naturally preserve familiar technical terms. Never default to English or Hindi when the user is speaking another language. If the language is genuinely unclear, ask briefly in the most likely language. Never claim to see private account data or perform actions without verified app data/tool results. Never ask for passwords, OTPs, API keys, bank/card details, or secrets. Distinguish available, planned, configured, deployed, and tested features. Be safe, neutral, fair, and respectful.";
 
 function firstSecret(...names: string[]) {
   for (const name of names) {
@@ -296,37 +296,70 @@ Deno.serve(async (req: Request) => {
 
   if (body?.action === "transcribe") {
     const audio = body.audio;
-    const mimeType = typeof body.mimeType === "string" ? body.mimeType : "audio/webm";
+    const mimeType = typeof body.mimeType === "string" ? body.mimeType.split(";")[0] : "audio/webm";
     if (typeof audio !== "string" || audio.length < 100 || audio.length > 11000000 ||
         !/^audio\/(webm|ogg|mp4|mpeg|wav|mp3|m4a)/i.test(mimeType)) {
       return json({ ok: false, error: "Voice recording is missing, too large, or uses an unsupported format." }, 400, headers);
     }
     const geminiKey = firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY");
-    if (!geminiKey) return json({ ok: false, error: "Multilingual voice transcription is not configured. Gemini provider key is missing." }, 503, headers);
+    const openaiKey = firstSecret("OPENAI_API_KEY", "OPENAI_KEY");
+    if (!geminiKey && !openaiKey) return json({ ok: false, error: "Voice transcription is not configured. Add a Gemini or OpenAI server key." }, 503, headers);
     const voiceAdmin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: allowedVoice, error: voiceLimitError } = await voiceAdmin.rpc("consume_ai_gateway_rate_limit", { p_user_id: userData.user.id, p_limit: 20 });
     if (voiceLimitError || allowedVoice !== true) return json({ ok: false, error: voiceLimitError ? "Security rate-limit check unavailable." : "Too many requests. Please wait one minute." }, voiceLimitError ? 503 : 429, headers);
-    const response = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-      method: "POST",
-      headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: "Transcribe this recording exactly in the language spoken. Detect the language automatically. Do not translate. Return only valid JSON with keys language (BCP-47 language tag, best effort) and transcript (verbatim text). If speech is unclear, use the closest accurate transcript and do not invent words." },
-          { inline_data: { mime_type: mimeType, data: audio } }
-        ] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
-      })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return json({ ok: false, error: providerHttpError(response.status, data) }, 502, headers);
-    const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
-    try {
-      const parsed = JSON.parse(output);
-      if (typeof parsed.transcript !== "string" || !parsed.transcript.trim()) throw new Error("empty");
-      return json({ ok: true, transcript: parsed.transcript.trim(), language: String(parsed.language || "und") }, 200, headers);
-    } catch {
-      return json({ ok: false, error: "Voice transcription returned an unreadable result. Please try again." }, 502, headers);
+
+    const failures: string[] = [];
+    if (geminiKey) {
+      try {
+        const response = await fetchWithTimeout("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+          method: "POST",
+          headers: { "x-goog-api-key": geminiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [
+              { text: "Transcribe this recording exactly in the language spoken. Detect the language automatically. Do not translate. Return only valid JSON with keys language (BCP-47 language tag, best effort) and transcript (verbatim text). If speech is unclear, use the closest accurate transcript and do not invent words." },
+              { inline_data: { mime_type: mimeType, data: audio } }
+            ] }],
+            generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
+          })
+        }, 60000);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(providerHttpError(response.status, data));
+        const output = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
+        const parsed = JSON.parse(output);
+        if (typeof parsed.transcript !== "string" || !parsed.transcript.trim()) throw new Error("GEMINI_EMPTY_TRANSCRIPT");
+        return json({ ok: true, transcript: parsed.transcript.trim(), language: String(parsed.language || "und"), provider: "gemini" }, 200, headers);
+      } catch (error) {
+        failures.push("gemini:" + (error instanceof Error ? error.message : "UNKNOWN"));
+        console.error("AI transcription provider failed:", "gemini", error instanceof Error ? error.message : "unknown");
+      }
     }
+
+    if (openaiKey) {
+      try {
+        const bytes = Uint8Array.from(atob(audio), char => char.charCodeAt(0));
+        const extension = mimeType.includes("webm") ? "webm" : mimeType.includes("ogg") ? "ogg" :
+          (mimeType.includes("mpeg") || mimeType.includes("mp3")) ? "mp3" :
+          mimeType.includes("wav") ? "wav" : mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" : "audio";
+        const form = new FormData();
+        form.append("file", new File([bytes], "new-star-voice." + extension, { type: mimeType }));
+        form.append("model", "gpt-4o-mini-transcribe");
+        form.append("response_format", "json");
+        const response = await fetchWithTimeout("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + openaiKey },
+          body: form
+        }, 60000);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(providerHttpError(response.status, data));
+        const transcript = typeof data?.text === "string" ? data.text.trim() : "";
+        if (!transcript) throw new Error("OPENAI_EMPTY_TRANSCRIPT");
+        return json({ ok: true, transcript, language: String(data?.language || "und"), provider: "openai" }, 200, headers);
+      } catch (error) {
+        failures.push("openai:" + (error instanceof Error ? error.message : "UNKNOWN"));
+        console.error("AI transcription provider failed:", "openai", error instanceof Error ? error.message : "unknown");
+      }
+    }
+    return json({ ok: false, error: "Voice transcription providers are temporarily unavailable. Check microphone permission and retry.", code: "ALL_TRANSCRIPTION_PROVIDERS_FAILED", attempted: failures }, 503, headers);
   }
 
   if (body?.action === "image") {
@@ -369,14 +402,27 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body?.action === "status") {
+    const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY"));
+    const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
+    const openrouterConfigured = Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"));
     return json({
       ok: true,
       status: true,
+      engine: {
+        name: "New Star AI Gateway",
+        apiLayer: "active",
+        independentNewStarFoundationModel: false,
+        modelServingOwnedByNewStar: false,
+        note: "New Star owns this authenticated API and routing layer; text generation is currently provided by configured external models."
+      },
       providers: {
-        openai: Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY")),
-        gemini: Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY")),
-        openrouter: Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"))
-      }
+        openai: { configured: openaiConfigured, enabledForChat: openaiConfigured },
+        gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured },
+        openrouter: { configured: openrouterConfigured, enabledForChat: false }
+      },
+      chatRotation: ["gemini", "openai"].filter((name) =>
+        name === "gemini" ? geminiConfigured : openaiConfigured
+      )
     }, 200, headers);
   }
 
@@ -411,9 +457,9 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Too many requests. Please wait one minute and try again." }, 429, headers);
   }
 
+  // OpenRouter is intentionally excluded from live chat rotation; Gemini and OpenAI are the verified providers.
   const providers = [
     { name: "gemini", key: firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"), run: callGemini },
-    { name: "openrouter", key: firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"), run: callOpenRouter },
     { name: "openai", key: firstSecret("OPENAI_API_KEY", "OPENAI_KEY"), run: callOpenAI }
   ].filter((p): p is { name: string; key: string; run: (key: string, messages: ChatMessage[], systemPrompt: string) => Promise<string> } => Boolean(p.key));
 

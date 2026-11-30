@@ -31,7 +31,8 @@ private data class MonetizationProgress(
 fun NativeMonetizationScreen(
     session: NativeSession,
     onOpenWallet: () -> Unit,
-    onOpenFanSupport: () -> Unit
+    onOpenFanSupport: () -> Unit,
+    onOpenPromoteVideo: () -> Unit
 ) {
     val context = LocalContext.current
     var showReferralDialog by remember { mutableStateOf(false) }
@@ -92,6 +93,7 @@ fun NativeMonetizationScreen(
     val sponsorAccess = f?.optBoolean("sponsorship_access") == true
     val liveGiftAccess = f?.optBoolean("live_gifts_access") == true
     val videoGiftAccess = f?.optBoolean("video_gifts_access") == true
+    val adsAccess = f?.optBoolean("ads_monetization_access") == true
 
     @Composable
     fun ProgressLine(label: String, value: Double, target: Double, suffix: String) {
@@ -136,11 +138,12 @@ fun NativeMonetizationScreen(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Creator Growth Program", style = MaterialTheme.typography.titleLarge)
+                    Text("Creator Unlock Progress", style = MaterialTheme.typography.titleLarge)
                     if (p == null) {
                         Text("Progress अभी उपलब्ध नहीं है। Refresh करके फिर जाँचें।")
                     } else {
-                        ProgressLine("Genuine followers", p.followers.toDouble(), 5000.0, "followers")
+                        ProgressLine("Creator Program · Sponsorship · Campaigns", p.followers.toDouble(), 1000.0, "followers")
+                        ProgressLine("Ads Monetization dashboard unlock", p.followers.toDouble(), 5000.0, "followers")
                         ProgressLine("Public long-video watch time · last 60 days", p.watchHours, 1000.0, "hours")
                         ProgressLine("Qualified Shorts views · last 60 days", p.shortViews.toDouble(), 300000.0, "views")
                         Text(
@@ -159,22 +162,24 @@ fun NativeMonetizationScreen(
         }
         item {
             Text("Eligibility Rules", style = MaterialTheme.typography.titleLarge)
-            Text("1,000 genuine followers: LIVE, LIVE Gifts, LIVE Gaming, Sponsorship and Campaign access, subject to server feature checks.")
-            Text("5,000 genuine followers plus either 1,000 eligible public long-video watch hours OR 300,000 eligible public Shorts views in the last 60 days: video/ads monetization review route.")
+            Text("0 followers: LIVE, LIVE Gaming/Streaming and coin-based LIVE Gifts are available. 1,000 genuine followers: Creator/Update Program, Sponsorship and Campaigns unlock.")
+            Text("5,000 genuine followers: Ads Monetization dashboard unlocks. Actual ads earnings/approval still require performance, age/identity, contact and policy checks.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
-        item { HubRow("LIVE & LIVE Gaming", "Live creator access is controlled by verified account eligibility.", if (liveAccess) "Unlocked" else "Locked / not verified") }
-        item { HubRow("LIVE Gifts & Treasure Box", "Old catalogue is preview-only; secure send/claim route must be active.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
-        item { HubRow("Video Gifts", "Requires qualifying video route and monetization approval.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
-        item { HubRow("Campaigns", "Brand and artist campaigns; access is verified by server.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
-        item { HubRow("Creator Sponsorship & Brand Deals", "Create a sponsorship draft or apply to eligible campaigns.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
-        item { HubRow("Affiliate Marketing", "Not enabled in the original system.", "Coming soon") }
-        item { HubRow("Promote & Boost Video", "Checkout remains disabled until payment gateway and ad-delivery verification are connected.", "Unavailable") }
+        item { HubRow("LIVE & LIVE Gaming", "0 followers से LIVE host/join, LIVE Streaming और LIVE Gaming उपलब्ध। Coins खरीदकर LIVE या Gaming LIVE में gifts भेजना भी follower count से locked नहीं होगा.", if (liveAccess) "Unlocked" else "Access setup pending") }
+        item { HubRow("LIVE Gifts & Treasure Box", "Coin-based LIVE gifts are available from signup (0 followers), including gaming LIVE; wallet balance and secure transaction checks still apply.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
+        item { HubRow("Video Gifts", "Video Gifts remain subject to the separate approved video-monetization route; LIVE coin gifts are open from signup.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
+        item { HubRow("Creator / Update Program", "Unlocks at 1,000 genuine followers.", if ((p?.followers ?: 0L) >= 1000L) "Unlocked" else "1,000 followers needed") }
+        item { HubRow("Campaigns", "Brand and artist campaigns; unlock at 1,000 genuine followers.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
+        item { HubRow("Creator Sponsorship & Brand Deals", "Unlock at 1,000 genuine followers.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
+        item { HubRow("Ads Monetization", "Dashboard unlocks at 5,000 genuine followers; actual earnings remain subject to separate performance and verification approval.", if (adsAccess) "Unlocked" else "5,000 followers needed") }
+        item { HubRow("Affiliate & Referral Link", "Share your tracked invite link and view verified referral counts. Commission and payout features are not enabled.", "Invite link available") }
+        item { HubRow("Promote & Boost Video", "अपने published और copyright-cleared वीडियो का promotion draft बनाएँ। Paid boost payment verification के बाद ही चालू होगा।", "Open") { onOpenPromoteVideo() } }
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("New Star Referral Hub", style = MaterialTheme.typography.titleMedium)
+                    Text("New Star Affiliate & Referral Link", style = MaterialTheme.typography.titleMedium)
                     Text("आपके invite link से जुड़े verified signups: $referralCount")
                     if (referralStatsError.isNotBlank()) Text(referralStatsError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Text("कोई reward या payment स्वतः नहीं बनता।", style = MaterialTheme.typography.bodySmall)
@@ -185,7 +190,7 @@ fun NativeMonetizationScreen(
         item { HubRow("Creator Fan Support", "Free community support: view your real followers and creators you follow.", "Open") { onOpenFanSupport() } }
         item {
             Text("Revenue Share — Draft Only", style = MaterialTheme.typography.titleLarge)
-            Text("Video Gifts: 50% platform / 50% creator. LIVE Gifts: 50% / 50%. LIVE Gaming Gifts: 50% / 50%. Sponsorship: 20% / 80%. Ads proposal: 55% creator / 45% platform.")
+            Text("Creator Video Promotion: 100% platform/developer gross receipts (draft only; no payment or settlement is active). Video Gifts: 50% platform / 50% creator. LIVE Gifts (hosting and battles): 50% / 50%. LIVE Gaming Gifts: 50% / 50%. Sponsorship: 20% platform / 80% creator. Brand/artist campaigns: 25% platform / 75% creator. Affiliate / referrals: 20% platform / 80% creator. Ads proposal: 45% platform / 55% creator.")
             Text("ये draft percentages हैं, confirmed payouts नहीं। Secure ledger, provider approval और verified settlement के बिना इन्हें कमाई नहीं माना जाएगा.",
                 style = MaterialTheme.typography.bodySmall)
         }
@@ -203,7 +208,7 @@ fun NativeMonetizationScreen(
     if (showReferralDialog) {
         AlertDialog(
             onDismissRequest = { showReferralDialog = false },
-            title = { Text("New Star Referral Hub") },
+            title = { Text("New Star Affiliate & Referral Link") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("अपना invite link WhatsApp, Facebook, Telegram या किसी भी compatible app में share करें। इस link से कोई payment या earning अपने-आप नहीं बनती।")

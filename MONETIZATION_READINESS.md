@@ -4,6 +4,13 @@ Last reviewed: 2026-11-20
 
 This document records verified implementation state. It is not a claim that live payments, ads, or payouts are enabled.
 
+## Combined monetization threshold alignment (2026-11-29)
+
+- The monetization review gate now requires all three performance thresholds together: 5,000 genuine followers, 1,000 eligible public long-video watch hours, and 300,000 eligible public Shorts views within the same 60-day window.
+- The existing age/identity verification (18+) and verified email or phone requirements remain mandatory.
+- The native Android eligibility copy now matches the server-side rule. The application path is recorded as `combined_thresholds`.
+- This is eligibility accounting only. It does not activate ads, gift transactions, commission settlement, purchases, or payouts. Existing commission rules remain draft/retired until independently reviewed and approved by an eligible adult-managed business account and the corresponding secure server transaction paths are implemented and tested.
+
 ## Coin wallet and purchase flow
 
 - The wallet page reads balances from `public.wallet_ledger`; it does not let the browser edit balances.
@@ -31,7 +38,7 @@ Verified configuration:
 - `affiliate`: 2,000 basis points, draft.
 - `campaign`: 2,500 basis points, draft.
 - `sponsorship`: 2,000 basis points, draft.
-- `ads`: 5,500 basis points, draft.
+- `ads`: 4,500 basis points (45% platform / 55% creator), draft.
 
 Draft values are configuration only. They must not be treated as payable earnings or used to move money. The gift send routes remain unavailable until a secure server-authorized transaction is implemented and verified. Do not expose service-role functions to browsers or trust client-supplied sender IDs, recipient IDs, gift prices, or commission percentages.
 
@@ -62,6 +69,13 @@ PK matchmaking and score are separate from gifts. No paid entry, coin staking, w
 - A read-only database inventory found no sponsorship-specific earning ledger table or sponsorship commission function. The existing campaign tables record campaign/application/event data; they do not by themselves prove a creator payment or platform commission was calculated.
 - Therefore, the 20/80 value is configuration only. Do not display it as earned money, credit creator balances, or initiate a payout from a client-side calculation.
 - Before sponsorship accounting can be enabled, an eligible adult-managed business owner must approve the contract terms and an authorized server-side route must record the sponsor payment, agreed eligible cost deductions, platform fee, creator share, refunds/adjustments, and an auditable idempotency reference. This remains pending and must be tested without real funds first.
+
+
+## Secure video-gift eligibility and commission draft alignment (2026-11-29)
+
+- The secure `send_creator_gift_secure` database transaction now enforces both 1,000 eligible long-video watch hours and 300,000 eligible Shorts views within the same 60-day window, alongside the 5,000-follower, age/identity, verified-contact, and approval checks.
+- Commission basis points represent the platform share. The Ads proposal is 4,500 basis points (45% platform / 55% creator), not 5,500. Affiliate remains 2,000 basis points (20% platform).
+- Both Ads and Affiliate remain draft-only. No ad revenue or affiliate commissions are calculated, credited, or payable by this configuration update.
 
 ## Ads
 
@@ -95,3 +109,12 @@ Until the relevant checks pass, show a clear setup-pending state. Never display 
 - The current web monetization page contains status information for AdSense and AdMob, but this is not an ad SDK integration and does not generate impressions or earnings.
 - Do not insert a guessed App ID or test/production ad unit. Native AdMob integration remains pending until the eligible publisher account's approved App ID and ad-unit IDs are supplied through a secure project configuration path and test ads are verified.
 - The web wrapper must not attempt to use AdSense tags as a substitute for native AdMob inventory.
+
+## Creator self-serve video promotion (2026-11-30)
+
+- The native Creator Monetization Hub now opens a dedicated Promote & Boost Video screen.
+- Creators can search and select only their own public, published, copyright-cleared videos, choose an NPR draft budget and target country codes, and save an unpaid video_promotion draft.
+- A separate RLS insert policy permits authenticated creators to save these own-video promotion drafts without the 1,000-follower brand-campaign gate. The policy still requires ownership, public visibility, published processing status, and clear music-copyright status.
+- Saving a draft does not charge the creator, start a campaign, buy views, or guarantee reach, views, or likes. Payment and ad delivery remain disabled until a provider-verified checkout, campaign approval/delivery system, refunds, and reconciliation are implemented.
+- Requested revenue rule for self-serve video promotion: 100% of verified gross promotion receipts are assigned to the New Star platform/developer account; no creator revenue share applies to a creator purchasing promotion for their own video. This is a draft policy only. No developer merchant account, payment provider callback, or platform revenue settlement route is currently active. A future server-side payment verification route must calculate and ledger the full verified amount idempotently; clients must never set the paid amount or platform fee.
+- This 100% video-promotion rule does not change the separate draft splits for gifts, sponsorships, brand/artist campaigns, affiliate, or ads.

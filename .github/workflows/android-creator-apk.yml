@@ -2,8 +2,14 @@ name: New Star Creator Android APK
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
+      - 'tests/staged-feed-routing.test.mjs'
+  push:
+    branches: [main, 'feature/native-inbox-media-previews', 'feature/native-profile-video-playback', 'feature/native-video-url-batching', 'fix/native-video-publish-flow']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
@@ -31,6 +37,27 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      # Reuse one debug signing key across clean GitHub runners. Without this cache,
+      # every APK gets a different certificate and Android refuses in-place updates.
+      - name: Restore stable Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: new-star-android-debug-keystore-v1
+      - name: Create stable Android debug signing key when cache is empty
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
@@ -45,7 +72,7 @@ jobs:
           test -n "$AAPT"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Upload installable APK immediately after build
         if: success()
@@ -55,6 +82,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             new-star-android-apk-sha256.txt
+            new-star-android-signing-certificate.txt
           if-no-files-found: error
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
@@ -93,7 +121,25 @@ jobs:
             timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
           fi
           command -v adb
-          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          # GitHub-hosted runners may expose /dev/kvm without granting the
+          # runner user access. Enable the device before starting x86_64 AVD.
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+            ls -l /dev/kvm
+          else
+            echo "KVM device is unavailable on this runner."
+            exit 1
+          fi
+          # Keep avdmanager and emulator on the exact same AVD directory.
+          # Without ANDROID_AVD_HOME, some runner images create the AVD under
+          # a different SDK home and the emulator reports "Unknown AVD name".
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
+          test -s "$ANDROID_AVD_HOME/newstar-ci.ini"
+          test -s "$ANDROID_AVD_HOME/newstar-ci.avd/config.ini"
+          "$AVDMANAGER" list avd
           "$ANDROID_HOME/emulator/emulator" -avd newstar-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > android-test-results/emulator.log 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
@@ -139,8 +185,7 @@ jobs:
           echo "New Star stayed running for 35 seconds after launch."
       - name: Run JVM unit tests
         timeout-minutes: 12
-        if: always()
-        continue-on-error: true
+        if: ${{ !cancelled() }}
         run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
       - name: Upload Android emulator diagnostics
         if: always()
