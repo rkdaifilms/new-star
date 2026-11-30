@@ -1,9 +1,6 @@
 -- Put songs from the creator's current country first while keeping
 -- every other country searchable when the track is licensed in this territory.
-drop function if exists public.search_licensed_music(text, text[], text, integer);
-drop function if exists public.browse_licensed_music(text[], text, text, integer);
-
-create function public.search_licensed_music(
+create or replace function public.search_licensed_music(
   p_query text,
   p_language_tags text[] default '{}',
   p_country_code text default null,
@@ -48,7 +45,7 @@ as $$
   limit least(greatest(coalesce(p_limit,30),1),50);
 $$;
 
-create function public.browse_licensed_music(
+create or replace function public.browse_licensed_music(
   p_language_tags text[] default '{}',
   p_country_code text default null,
   p_sort text default 'trending',
@@ -89,8 +86,3 @@ as $$
     t.title asc
   limit least(greatest(coalesce(p_limit,30),1),50);
 $$;
-
-revoke all on function public.search_licensed_music(text,text[],text,integer) from public, anon;
-revoke all on function public.browse_licensed_music(text[],text,text,integer) from public, anon;
-grant execute on function public.search_licensed_music(text,text[],text,integer) to authenticated, service_role;
-grant execute on function public.browse_licensed_music(text[],text,text,integer) to authenticated, service_role;
