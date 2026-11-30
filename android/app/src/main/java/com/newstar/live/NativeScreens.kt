@@ -5578,8 +5578,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     "synthesis_failed", "failed" -> "Voice-over तैयार नहीं हो सका; वीडियो बिना voice-over बना है।"
                     else -> "Voice-over स्थिति: $voiceoverStatus"
                 }
-                messages = messages + NativeAiMessage("assistant", "New Star AI ने 15 सेकंड का वीडियो तैयार किया। $voiceoverMessage नीचे preview करें या Gallery में save करें।")
-                videoStatus = "15 सेकंड का वीडियो तैयार है · 480p"
+                messages = messages + NativeAiMessage("assistant", "New Star AI ने ${videoDuration.removeSuffix("s")} सेकंड का वीडियो तैयार किया। $voiceoverMessage नीचे preview करें या Gallery में save करें।")
+                videoStatus = "${videoDuration.removeSuffix("s")} सेकंड का वीडियो तैयार है · 480p"
                 error = ""
             } catch (e: Exception) {
                 error = e.message ?: "AI video generation असफल हुई।"
@@ -5605,7 +5605,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
 
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Text("New Star Creator Studio AI", style = MaterialTheme.typography.headlineSmall)
-        Text("AI chat · Images · 15-second video · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
+        Text("AI chat · Images · 6–15-second video · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         if (providerSummary.isNotBlank()) Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
