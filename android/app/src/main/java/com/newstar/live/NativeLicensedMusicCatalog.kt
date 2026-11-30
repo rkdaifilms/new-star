@@ -269,8 +269,19 @@ internal fun NativeLicensedMusicSearch(
                     )
                 }.getOrDefault(emptyList())
                 if (tracks.isEmpty()) {
-                    discoveryTracks = OpenverseAudioDiscovery.search(session, term).first
-                        .filter { !it.audioUrl.isNullOrBlank() }
+                    val fallbackTerms = when {
+                        term.contains("bhojpuri", ignoreCase = true) || term.contains("भोजपुरी") ->
+                            listOf(term, "Bhojpuri music")
+                        term.contains("hindi", ignoreCase = true) || term.contains("हिंदी") ->
+                            listOf(term, "Hindi music")
+                        else -> listOf(term)
+                    }.distinct()
+                    discoveryTracks = fallbackTerms.flatMap { fallbackTerm ->
+                        runCatching { OpenverseAudioDiscovery.search(session, fallbackTerm).first }
+                            .getOrDefault(emptyList())
+                    }.filter { !it.audioUrl.isNullOrBlank() }
+                        .distinctBy { it.id }
+                        .take(20)
                 }
             }
         } catch (failure: Exception) {
