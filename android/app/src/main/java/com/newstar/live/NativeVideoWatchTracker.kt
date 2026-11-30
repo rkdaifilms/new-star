@@ -27,13 +27,15 @@ import java.util.UUID
 internal class NativeVideoWatchTracker(
     private val session: NativeSession?,
     private val videoId: String,
-    private val player: ExoPlayer
+    private val player: ExoPlayer,
+    private val feedSurface: String? = null
 ) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var activeSessionId: String? = null
     private var heartbeatJob: Job? = null
     @Volatile private var closed = false
+    private var impressionRecorded = false
 
     init {
         // Player listeners and this constructor are created on the Android UI
@@ -76,6 +78,16 @@ internal class NativeVideoWatchTracker(
                 val initialPlayback = playbackSnapshot()
                 if (closed || !initialPlayback.first || activeSessionId != null) return@withLock
                 try {
+                    if (!impressionRecorded && feedSurface in setOf("short_feed", "long_feed")) {
+                        NativeSupabase.post(
+                            "/rest/v1/rpc/record_video_feed_impression",
+                            JSONObject()
+                                .put("p_video_id", videoId)
+                                .put("p_surface", feedSurface),
+                            current
+                        )
+                        impressionRecorded = true
+                    }
                     val response = NativeSupabase.post(
                         "/rest/v1/rpc/start_video_watch_session",
                         JSONObject()
