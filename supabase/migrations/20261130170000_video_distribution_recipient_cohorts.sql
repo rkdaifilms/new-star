@@ -275,6 +275,24 @@ begin
     and coalesce(v.processing_status,'published') = 'published'
     and coalesce(v.visibility,'public') = 'public'
     and coalesce(v.audience_type,'all') = 'all'
+    and not exists (
+      select 1 from public.profiles creator_profile
+      where creator_profile.user_id = v.user_id and creator_profile.is_private = true
+    )
+    and not exists (
+      select 1 from public.creator_public_profiles creator_public
+      where creator_public.user_id = v.user_id and creator_public.is_private = true
+    )
+    and exists (
+      select 1 from auth.users viewer_account
+      join public.profiles viewer_profile on viewer_profile.user_id = viewer_account.id::text
+      where viewer_account.id = v_viewer
+        and viewer_account.email_confirmed_at is not null
+        and viewer_account.deleted_at is null
+        and (viewer_account.banned_until is null or viewer_account.banned_until <= now())
+        and viewer_account.last_sign_in_at >= now() - interval '30 days'
+        and viewer_profile.is_private = false
+    )
     and (p_video_type is null or p_video_type = 'short')
     and (nullif(btrim(coalesce(p_category,'')),'') is null
          or lower(coalesce(v.category,'')) like '%' || lower(btrim(p_category)) || '%')
