@@ -64,15 +64,29 @@ with check (creator_id=(select auth.uid())::text);
 do $migration$
 declare
   v_def text;
-  v_old text := E'  if not (v_followers >= 5000 and v_watch_seconds >= 3600000\n      and v_short_views >= 300000 and v_age_verified\n      and v_contact_verified and v_approved) then\n    raise exception ''Creator is not eligible for LIVE gifts yet.'';\n  end if;';
-  v_new text := E'  -- LIVE coin gifting is available to every creator, including zero-follower creators.';
+  v_updated text;
 begin
-  select pg_get_functiondef('public.send_live_room_gift_secure(uuid,uuid,text,integer,uuid)'::regprocedure)
-    into v_def;
-  if position(v_old in v_def)>0 then
-    execute replace(v_def,v_old,v_new);
-  elsif position('LIVE coin gifting is available to every creator' in v_def)=0 then
-    raise exception 'Unexpected LIVE gift eligibility definition; refusing unsafe automatic rewrite';
+  select pg_get_functiondef(
+    'public.send_live_room_gift_secure(uuid,uuid,text,integer,uuid)'::regprocedure
+  ) into v_def;
+
+  -- Remove only the creator popularity/monetization gate. Keep wallet, room,
+  -- self-gift, private-profile, commission, idempotency and rate-limit checks.
+  v_updated := regexp_replace(
+    v_def,
+    'if not \\(v_followers >= 5000.*?end if;',
+    '  -- LIVE coin gifting is available to every creator, including zero-follower creators.',
+    'in'
+  );
+
+  if v_updated = v_def and position(
+    'LIVE coin gifting is available to every creator' in v_def
+  ) = 0 then
+    raise exception 'Could not safely locate the old LIVE gift eligibility gate; refusing migration';
+  end if;
+
+  if v_updated <> v_def then
+    execute v_updated;
   end if;
 end;
 $migration$;
