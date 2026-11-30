@@ -4366,47 +4366,34 @@ internal object NativeVideoUploader {
         if (streamId.isBlank()) {
             withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
             val uploadFile = requireNotNull(resolvedVideoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
-            val (upload, progressScope) = withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main) {
                 MuxUploadSdk.initialize(context.applicationContext)
-                val managedUpload = MuxUploadManager.findUploadByFile(uploadFile)
-                    ?: MuxUpload.Builder(Uri.parse(uploadUrl), uploadFile)
-                        .chunkSize(8 * 1024 * 1024)
-                        .retriesPerChunk(5)
-                        .build()
-                val callbackScope = kotlinx.coroutines.CoroutineScope(
-                    kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate
-                )
-                managedUpload.setProgressListener { progress ->
-                    val total = progress.totalBytes.takeIf { it > 0L } ?: size
-                    val sent = progress.bytesUploaded.coerceIn(0L, total)
-                    val percent = (5 + (sent * 90L / total)).toInt().coerceIn(5, 95)
-                    callbackScope.launch { onProgress(percent) }
-                }
-                // MuxUploadManager is main-thread confined; start it here so its
-                // persisted job can resume safely before the worker awaits completion.
-                managedUpload.start()
-                managedUpload to callbackScope
+                MuxUploadManager.findUploadByFile(uploadFile)?.pause()
             }
+            val progressScope = kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate
+            )
             try {
                 kotlinx.coroutines.coroutineScope {
-                    val scanMonitor = launch(Dispatchers.IO) {
-                        val uploadResult = async { upload.awaitSuccess() }
-                        while (!uploadResult.isCompleted) {
-                            checkScan()
-                            delay(750)
-                        }
-                        val result = uploadResult.await()
-                        if (result.isFailure) {
-                            throw result.exceptionOrNull() ?: IllegalStateException("Mux upload असफल हुआ।")
-                        }
+                    val transfer = async(Dispatchers.IO) {
+                        NativeMuxTusUploader.upload(
+                            uploadUrl = uploadUrl,
+                            file = uploadFile,
+                            totalBytes = size,
+                            onBytesUploaded = { sentBytes ->
+                                val percent = NativeMuxTusUploader.progressPercent(sentBytes, size)
+                                progressScope.launch { onProgress(percent) }
+                            },
+                            checkScan = checkScan
+                        )
                     }
-                    scanMonitor.join()
+                    while (!transfer.isCompleted) {
+                        checkScan()
+                        delay(750)
+                    }
+                    transfer.await()
                 }
-            } catch (error: Exception) {
-                withContext(Dispatchers.Main) { upload.pause() }
-                throw error
             } finally {
-                withContext(Dispatchers.Main) { upload.clearListeners() }
                 progressScope.cancel()
             }
             withContext(Dispatchers.Main) { onProgress(96); onStatus("Mux पर वीडियो पहुँच गया। Asset ID सत्यापित हो रही है…") }
