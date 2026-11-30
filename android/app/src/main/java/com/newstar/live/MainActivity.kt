@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
     private var queuedGamingSession: NativeSession? = null
     private var queuedGamingTitle: String? = null
     private var queuedGamingShareSystemAudio = false
+    private var queuedGamingMetadata = JSONObject()
     private var pendingGamingShareSystemAudio = false
     private var pendingGamingCaptureWidth = 1920
     private var pendingGamingCaptureHeight = 1080
@@ -114,10 +115,12 @@ class MainActivity : ComponentActivity() {
         val session = queuedGamingSession
         val title = queuedGamingTitle
         val shareSystemAudio = queuedGamingShareSystemAudio
+        val metadata = queuedGamingMetadata
         queuedGamingSession = null
         queuedGamingTitle = null
         queuedGamingShareSystemAudio = false
-        if (session != null && title != null) createGamingRoom(session, title, granted, shareSystemAudio)
+        queuedGamingMetadata = JSONObject()
+        if (session != null && title != null) createGamingRoom(session, title, granted, shareSystemAudio, metadata = metadata)
     }
 
     private val screenPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -370,15 +373,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun prepareGaming(session: NativeSession, title: String, shareSystemAudio: Boolean, captureWidth: Int) {
+    private fun prepareGaming(session: NativeSession, title: String, shareSystemAudio: Boolean, captureWidth: Int, metadata: JSONObject) {
         val safeWidth = if (captureWidth >= 1920) 1920 else 1280
         val safeHeight = if (safeWidth == 1920) 1080 else 720
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            createGamingRoom(session, title, true, shareSystemAudio, safeWidth, safeHeight)
+            createGamingRoom(session, title, true, shareSystemAudio, safeWidth, safeHeight, metadata)
         } else {
             queuedGamingSession = session
             queuedGamingTitle = title
             queuedGamingShareSystemAudio = shareSystemAudio
+            queuedGamingMetadata = JSONObject(metadata.toString())
             pendingGamingCaptureWidth = safeWidth
             pendingGamingCaptureHeight = safeHeight
             microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -391,7 +395,8 @@ class MainActivity : ComponentActivity() {
         micGranted: Boolean,
         shareSystemAudio: Boolean,
         captureWidth: Int = 1920,
-        captureHeight: Int = 1080
+        captureHeight: Int = 1080,
+        metadata: JSONObject = JSONObject()
     ) {
         lifecycleScope.launch {
             try {
@@ -399,7 +404,14 @@ class MainActivity : ComponentActivity() {
                     .put("action", "prepare")
                     .put("room_title", title)
                     .put("room_type", "gaming")
-                    .put("seat_capacity", 4), session)
+                    .put("seat_capacity", 4)
+                    .put("room_description", metadata.optString("room_description"))
+                    .put("hashtags", metadata.optString("hashtags"))
+                    .put("affiliate_url", metadata.optString("affiliate_url"))
+                    .put("location_name", metadata.optString("location_name"))
+                    .put("visibility", metadata.optString("visibility", "public"))
+                    .put("capture_width", captureWidth)
+                    .put("capture_height", captureHeight), session)
                 if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "Gaming room तैयार नहीं हुआ।"))
                 val roomId = response.getString("room_id")
                 pendingGamingSession = session
@@ -457,7 +469,7 @@ private fun NativeApp(
     referralId: String?,
     onGoogleSignIn: () -> Unit,
     gamingRoomId: String?,
-    onStartGaming: (NativeSession, String, Boolean, Int) -> Unit,
+    onStartGaming: (NativeSession, String, Boolean, Int, JSONObject) -> Unit,
     onStopGaming: (NativeSession) -> Unit
 ) {
     val context = LocalContext.current
