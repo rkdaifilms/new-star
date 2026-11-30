@@ -103,10 +103,18 @@ class GamingStreamService : Service() {
             if (intent.getBooleanExtra(INCLUDE_SYSTEM_AUDIO, false) && !includeSystemAudio) {
                 emit("audio_warning", "Game audio के लिए Android 10+ और RECORD_AUDIO permission जरूरी है। Screen LIVE जारी रहेगी।")
             }
-            val foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                // JavaAudioDeviceModule opens Android's audio input while game playback is mixed;
-            // declare the microphone FGS type even when mic samples are muted in the PCM callback.
-            if ((includeMic || includeSystemAudio) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            // WebRTC's audio device module owns the microphone AudioRecord used by
+            // the PCM mixer. Android 14+ requires the microphone foreground-service
+            // type whenever that recorder is active, even while mic samples are muted.
+            val audioForegroundType = if (
+                (includeMic || includeSystemAudio) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            ) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                0
+            }
+            val foregroundTypes =
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or audioForegroundType
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), foregroundTypes)
             Thread {
                 try { startStreaming(intent) }
