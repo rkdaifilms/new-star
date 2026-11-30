@@ -209,14 +209,18 @@ Deno.serve(async (req: Request) => {
       });
       const recognized = matches.length > 0;
       const scanStatus = recognized ? "match_found" : "no_match";
-      const publishAllowed = !recognized;
-      const scanSessionId = await recordScan(scanStatus, publishAllowed, recognized, recognized, matches);
+      // A fingerprint match is a review signal, not a verified legal takedown.
+      // Permit playback with a video-level restriction badge; keep monetization
+      // excluded until rights review. Signed provider claims may later mute/block.
+      const publishAllowed = true;
+      const holdUpload = false;
+      const scanSessionId = await recordScan(scanStatus, publishAllowed, holdUpload, recognized, matches);
       return reply({ ok: true, configured: true, scan_status: scanStatus, scan_session_id: scanSessionId,
         recognized, matched: recognized, matches,
-        hold_upload: recognized, publish_allowed: publishAllowed, requires_rights_review: recognized,
+        hold_upload: holdUpload, publish_allowed: publishAllowed, requires_rights_review: recognized,
         rights_attestation_required: true,
         note: recognized
-          ? "A reference recording was identified. Publishing is held for rights review; a fingerprint match alone is not a legal claim."
+          ? "A reference recording was identified. Playback is allowed with a copyright review badge; monetization is excluded pending rights review. A fingerprint match alone is not a legal claim."
           : "No reference match was returned. This is not copyright clearance; publishing may proceed only with the creator's rights declaration." }, 200, headers);
     }
     if (statusCode === 1001 || statusCode === 1000) {
