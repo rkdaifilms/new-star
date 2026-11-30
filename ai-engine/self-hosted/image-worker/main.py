@@ -69,9 +69,18 @@ class ImageRequest(BaseModel):
     mime_type: Optional[str] = Field(default=None, max_length=40)
 
 
+@app.on_event("startup")
+def preload_image_model():
+    # Load weights before readiness so the first creator request does not pay the cold-start download/load cost.
+    # The pipeline remains serialized because this worker shares one GPU model slot between generation and editing.
+    pipeline(for_edit=False)
+
+
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "new-star-private-image", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available()}
+    loaded = _pipeline is not None
+    cuda_ready = torch.cuda.is_available()
+    return {"ok": loaded and cuda_ready, "ready": loaded and cuda_ready, "service": "new-star-private-image", "model_loaded": loaded, "cuda": cuda_ready}
 
 
 @app.post("/v1/images/generations")
