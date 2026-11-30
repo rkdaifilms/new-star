@@ -3,6 +3,7 @@ package com.newstar.live
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import org.webrtc.PeerConnection
 
 data class NativeLiveCreator(
     val userId: String,
@@ -208,6 +209,33 @@ internal object NativeLiveRepository {
             throw IllegalStateException(result.optString("error", "SFU configuration status नहीं मिला।"))
         }
         return result
+    }
+
+    suspend fun getIceServers(session: NativeSession): List<PeerConnection.IceServer> {
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "turn-ice-servers"),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "Cloudflare ICE configuration लोड नहीं हुई।"))
+        }
+        val rows = result.optJSONArray("ice_servers") ?: JSONArray()
+        val servers = ArrayList<PeerConnection.IceServer>()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val rawUrls = row.optJSONArray("urls") ?: continue
+            val urls = (0 until rawUrls.length()).mapNotNull { rawUrls.optString(it).takeIf(String::isNotBlank) }
+            if (urls.isEmpty()) continue
+            val username = row.optString("username")
+            val credential = row.optString("credential")
+            val builder = PeerConnection.IceServer.builder(urls)
+            if (username.isNotBlank()) builder.setUsername(username)
+            if (credential.isNotBlank()) builder.setPassword(credential)
+            servers += builder.createIceServer()
+        }
+        require(servers.isNotEmpty()) { "Cloudflare ने कोई उपयोगी ICE server नहीं दिया।" }
+        return servers
     }
 
     suspend fun createSfuSession(roomId: String, role: String, session: NativeSession): String {
