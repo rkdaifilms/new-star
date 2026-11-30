@@ -8,6 +8,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+
 def timestep_embedding(timesteps: torch.Tensor, width: int) -> torch.Tensor:
     if timesteps.ndim != 1 or width < 2:
         raise ValueError("timesteps must be rank-1 and width must be >= 2")
@@ -17,6 +18,7 @@ def timestep_embedding(timesteps: torch.Tensor, width: int) -> torch.Tensor:
     angles = timesteps.float().unsqueeze(1) * frequencies.unsqueeze(0)
     embedding = torch.cat((torch.sin(angles), torch.cos(angles)), dim=1)
     return F.pad(embedding, (0, 1)) if width % 2 else embedding
+
 
 class VideoResidualBlock(nn.Module):
     def __init__(self, in_channels: int, out_channels: int, time_width: int):
@@ -40,6 +42,26 @@ class VideoResidualBlock(nn.Module):
         hidden = self.conv2(F.silu(self.norm2(hidden)))
         return (hidden + self.skip(x)) / math.sqrt(2.0)
 
+
+class TemporalAttention(nn.Module):
+    """Attend across frames independently at each bottleneck spatial location."""
+    def __init__(self, channels: int, heads: int = 4):
+        super().__init__()
+        if channels % heads:
+            raise ValueError("temporal attention channels must be divisible by heads")
+        self.norm = nn.LayerNorm(channels)
+        self.attention = nn.MultiheadAttention(channels, heads, batch_first=True)
+
+    def forward(self, video: torch.Tensor) -> torch.Tensor:
+        batch, channels, frames, height, width = video.shape
+        # Each spatial location becomes a short frame sequence.
+        sequence = video.permute(0, 3, 4, 2, 1).reshape(batch * height * width, frames, channels)
+        normalized = self.norm(sequence)
+        attended, _ = self.attention(normalized, normalized, normalized, need_weights=False)
+        sequence = sequence + attended
+        return sequence.reshape(batch, height, width, frames, channels).permute(0, 4, 3, 1, 2).contiguous()
+
+
 class NewStarVideoUNet(nn.Module):
     """Denoiser for clips shaped [B, 3, T, H, W]."""
     def __init__(self, base_channels: int = 32, time_width: int | None = None):
@@ -51,13 +73,13 @@ class NewStarVideoUNet(nn.Module):
             raise ValueError("time_width must be an integer >= 8")
         self.base_channels = base_channels
         self.time_mlp = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
-        # Prompt associations are learned from paired per-clip captions.
         self.text_embedding = nn.Embedding(257, base_channels, padding_idx=0)
         self.text_projection = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
         self.input = nn.Conv3d(3, base_channels, 3, padding=1)
         self.down1 = VideoResidualBlock(base_channels, base_channels, time_width)
         self.downsample = nn.Conv3d(base_channels, base_channels * 2, 3, stride=(1, 2, 2), padding=1)
         self.middle1 = VideoResidualBlock(base_channels * 2, base_channels * 2, time_width)
+        self.temporal_attention = TemporalAttention(base_channels * 2, heads=4)
         self.middle2 = VideoResidualBlock(base_channels * 2, base_channels * 2, time_width)
         self.upsample = nn.ConvTranspose3d(base_channels * 2, base_channels, kernel_size=(1, 4, 4), stride=(1, 2, 2), padding=(0, 1, 1))
         self.up = VideoResidualBlock(base_channels * 2, base_channels, time_width)
@@ -84,12 +106,14 @@ class NewStarVideoUNet(nn.Module):
             time = time + self.text_projection(pooled)
         skip = self.down1(self.input(noisy_video), time)
         hidden = self.middle1(self.downsample(skip), time)
+        hidden = self.temporal_attention(hidden)
         hidden = self.middle2(hidden, time)
         hidden = self.upsample(hidden)
         if hidden.shape != skip.shape:
             raise ValueError("input spatial dimensions must be divisible by 2")
         hidden = self.up(torch.cat((hidden, skip), dim=1), time)
         return self.output(F.silu(self.output_norm(hidden)))
+
 
 class VideoDiffusionSchedule:
     def __init__(self, steps: int = 100):
