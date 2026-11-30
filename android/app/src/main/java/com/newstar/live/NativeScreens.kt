@@ -4882,7 +4882,7 @@ fun NativeGamingScreen(
         }
 
         if (state.streaming && !roomId.isNullOrBlank()) {
-            NativeLiveShareButton(roomId, state.title, Modifier.fillMaxWidth())
+            NativeLiveShareButton(session, roomId, state.title, Modifier.fillMaxWidth())
             NativeLiveGiftPanel(session, roomId, "gaming")
         }
 
