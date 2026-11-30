@@ -116,7 +116,7 @@ object NativeVideoUploadPolicy {
         // Retrying the same immutable 401/403 four times only wastes mobile data.
         if (messages.any { message ->
                 message.contains("Cloudflare rejected the Stream API token", ignoreCase = true) ||
-                    Regex("""providerStatus["':\\s]*[:=]?\\s*(401|403)""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
+                    Regex("""providerStatus["':\s]*[:=]?\s*(401|403)""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
                     Regex("""Cloudflare.*(?:401|403)|(?:401|403).*Cloudflare""", RegexOption.IGNORE_CASE).containsMatchIn(message)
             }) return false
         return generateSequence(error) { it.cause }.any { cause ->
