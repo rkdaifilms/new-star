@@ -160,6 +160,27 @@ Deno.serve(async (req: Request) => {
       }, 200, headers);
     }
 
+    if (action === "cancel-upload") {
+      const id = String(body?.upload_id || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux upload ID." }, 400, headers);
+      const upload = await muxRequest("/video/v1/uploads/" + encodeURIComponent(id));
+      assertMuxOwner(upload?.new_asset_settings?.passthrough || upload?.passthrough, auth.user.id);
+      if (upload.status === "waiting") {
+        const cancelled = await muxRequest("/video/v1/uploads/" + encodeURIComponent(id) + "/cancel", "PUT");
+        return json({ ok: true, cancelled: cancelled?.status === "cancelled", status: cancelled?.status || "unknown" }, 200, headers);
+      }
+      return json({ ok: true, cancelled: false, status: upload.status || "unknown" }, 200, headers);
+    }
+
+    if (action === "delete-asset") {
+      const id = String(body?.asset_id || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux asset ID." }, 400, headers);
+      const asset = await muxRequest("/video/v1/assets/" + encodeURIComponent(id));
+      assertMuxOwner(asset?.passthrough, auth.user.id);
+      await muxRequest("/video/v1/assets/" + encodeURIComponent(id), "DELETE");
+      return json({ ok: true, deleted: true, asset_id: id }, 200, headers);
+    }
+
     if (action === "upload-status") {
       const id = String(body?.upload_id || "").trim();
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux upload ID." }, 400, headers);
