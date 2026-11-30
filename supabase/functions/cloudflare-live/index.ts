@@ -59,7 +59,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "turn-ice-servers") {
     const keyId = Deno.env.get("CLOUDFLARE_TURN_KEY_ID")?.trim() || "";
-    const keySecret = Deno.env.get("CLOUDFLARE_TURN_KEY_SECRET")?.trim().replace(/^Bearer\\s+/i, "").trim() || "";
+    const keySecret = Deno.env.get("CLOUDFLARE_TURN_KEY_SECRET")?.trim().replace(/^Bearer\s+/i, "").trim() || "";
     const stunOnly = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
     if (!keyId || !keySecret) {
       return json({
@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
         const urls = rawUrls.filter((value: unknown) =>
           typeof value === "string" &&
           /^(stun|stuns|turn|turns):/i.test(value) &&
-          !/:(53)(?:\\?|$)/.test(value)
+          !/:(53)(?:\?|$)/.test(value)
         );
         if (!urls.length) return [];
         const item: Record<string, unknown> = { urls };
