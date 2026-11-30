@@ -54,6 +54,16 @@ begin
     raise exception 'LIVE room is not available for discovery';
   end if;
 
+  if p_event_type = 'watch' and exists (
+    select 1 from public.live_discovery_events recent
+    where recent.room_id = p_room_id
+      and recent.viewer_id = v_user_id
+      and recent.event_type = 'watch'
+      and recent.created_at > now() - interval '10 seconds'
+  ) then
+    return true;
+  end if;
+
   insert into public.live_discovery_events(id, room_id, viewer_id, event_type, watch_seconds)
   values (p_event_id, p_room_id, v_user_id, p_event_type, coalesce(p_watch_seconds, 0))
   on conflict do nothing;
