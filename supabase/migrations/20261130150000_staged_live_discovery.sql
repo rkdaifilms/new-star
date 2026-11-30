@@ -56,7 +56,7 @@ begin
 
   insert into public.live_discovery_events(id, room_id, viewer_id, event_type, watch_seconds)
   values (p_event_id, p_room_id, v_user_id, p_event_type, coalesce(p_watch_seconds, 0))
-  on conflict (id) do nothing;
+  on conflict do nothing;
 
   return true;
 end;
@@ -135,16 +135,22 @@ as $$
       and coalesce(r.visibility, 'public') = 'public'
       and r.creator_id <> auth.uid()::text
   )
-  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(e) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[] order by (e.avg_watch_seconds * 1.0) + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0) - (e.negative_viewers::numeric / greatest(e.impression_count, 1) * 250.0) desc, e.started_at desc), '[]'::jsonb))
-  from eligible e
-  where e.impression_count < e.distribution_cap
-    and not exists (
-      select 1 from public.live_discovery_events seen
-      where seen.room_id = e.id
-        and seen.viewer_id = auth.uid()
-        and seen.event_type = 'impression'
-    )
-  limit greatest(1, least(coalesce(p_limit, 50), 50));
+  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(selected) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[] order by selected.score desc, selected.started_at desc), '[]'::jsonb))
+  from (
+    select e.*, (e.avg_watch_seconds * 1.0)
+      + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0)
+      - (e.negative_viewers::numeric / greatest(e.impression_count, 1) * 250.0) as score
+    from eligible e
+    where e.impression_count < e.distribution_cap
+      and not exists (
+        select 1 from public.live_discovery_events seen
+        where seen.room_id = e.id
+          and seen.viewer_id = auth.uid()
+          and seen.event_type = 'impression'
+      )
+    order by score desc, e.started_at desc
+    limit greatest(1, least(coalesce(p_limit, 50), 50))
+  ) selected;
 $$;
 
 revoke all on function public.get_live_discovery_rooms(integer) from public, anon;
