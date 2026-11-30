@@ -32,8 +32,8 @@ export async function privateVideoStart(
 ): Promise<PrivateVideoStartResult> {
   const base = privateVideoBase(baseUrl);
   if (!base || apiKey.trim().length < 32) return { ok: false, status: 503, error: "Private video worker HTTPS endpoint or API key is not configured." };
-  if (!["16:9", "9:16"].includes(aspectRatio) || resolution !== "480p" || duration !== "6s") {
-    return { ok: false, status: 422, error: "The private video worker currently supports 480p output and 6-second clips only." };
+  if (!["16:9", "9:16"].includes(aspectRatio) || resolution !== "480p" || duration !== "6s" && duration !== "15s") {
+    return { ok: false, status: 422, error: "The private video worker currently supports 480p output and 6- or 15-second clips." };
   }
   try {
     const response = await fetchWithTimeout(base + "/v1/videos/generations", {
