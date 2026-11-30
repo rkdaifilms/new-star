@@ -1,6 +1,9 @@
+import base64
+import binascii
 import json
 import os
 import queue
+import subprocess
 import threading
 import time
 import uuid
@@ -159,6 +162,40 @@ def render(job_id: str) -> None:
                     break
         if written_frames != target_frames:
             raise RuntimeError("Video model did not produce the required output frame count")
+        voiceover_status = "not_requested"
+        voiceover_name = job.get("voiceover_file")
+        if voiceover_name:
+            voiceover_status = "failed"
+            audio_path = JOB_DIR / voiceover_name
+            muxed_output = JOB_DIR / (job_id + ".voice.mp4")
+            try:
+                completed = subprocess.run(
+                    [
+                        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(output), "-i", str(audio_path),
+                        "-map", "0:v:0", "-map", "1:a:0",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+                        "-af", "apad", "-t", str(duration_seconds), "-shortest",
+                        "-movflags", "+faststart", str(muxed_output),
+                    ],
+                    capture_output=True,
+                    timeout=180,
+                    check=False,
+                )
+                if completed.returncode == 0 and valid_mp4_output(muxed_output):
+                    os.replace(muxed_output, output)
+                    voiceover_status = "attached"
+            except (OSError, subprocess.TimeoutExpired):
+                voiceover_status = "failed"
+            finally:
+                try:
+                    audio_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                try:
+                    muxed_output.unlink(missing_ok=True)
+                except OSError:
+                    pass
         size = output.stat().st_size
         if not valid_mp4_output(output):
             raise RuntimeError("Generated video is not a valid MP4 or exceeds the 50 MiB output limit")
@@ -170,6 +207,7 @@ def render(job_id: str) -> None:
                 "duration_seconds": duration_seconds,
                 "frame_count": target_frames,
                 "fps": output_fps,
+                "voiceover_status": voiceover_status,
                 "progress": 100,
                 "updated_at": int(time.time()),
             })
@@ -221,6 +259,8 @@ class VideoRequest(BaseModel):
     aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16)$")
     resolution: str = Field(default="480p", pattern="^480p$")
     duration: str = Field(default="15s", pattern="^(6s|15s)$")
+    voiceover_audio: Optional[str] = Field(default=None, max_length=28_000_000)
+    voiceover_mime_type: Optional[str] = Field(default=None, max_length=40)
 
 
 @app.get("/health")
@@ -235,6 +275,18 @@ def create_video(request: VideoRequest, authorization: Optional[str] = Header(de
         raise HTTPException(status_code=503, detail="A CUDA GPU is required by the private video worker")
     job_id = str(uuid.uuid4())
     JOB_DIR.mkdir(parents=True, exist_ok=True)
+    voiceover_file = None
+    if request.voiceover_audio:
+        if request.voiceover_mime_type != "audio/wav" or len(request.voiceover_audio) < 100 or len(request.voiceover_audio) > 28_000_000:
+            raise HTTPException(status_code=400, detail="Voice-over must be a valid WAV file within the size limit")
+        try:
+            audio_bytes = base64.b64decode(request.voiceover_audio, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Voice-over audio is not valid base64") from exc
+        if len(audio_bytes) < 44 or len(audio_bytes) > 20 * 1024 * 1024 or audio_bytes[:4] != b"RIFF" or audio_bytes[8:12] != b"WAVE":
+            raise HTTPException(status_code=400, detail="Voice-over audio is not a valid WAV file")
+        voiceover_file = job_id + ".voice.wav"
+        (JOB_DIR / voiceover_file).write_bytes(audio_bytes)
     with _jobs_lock:
         _jobs[job_id] = {
             "id": job_id,
@@ -246,6 +298,8 @@ def create_video(request: VideoRequest, authorization: Optional[str] = Header(de
             "segments_total": 3 if request.duration == "15s" else 1,
             "segments_completed": 0,
             "progress": 0,
+            "voiceover_file": voiceover_file,
+            "voiceover_status": "queued" if voiceover_file else "not_requested",
             "model": MODEL_ID,
             "created_at": int(time.time()),
             "updated_at": int(time.time()),
@@ -254,11 +308,13 @@ def create_video(request: VideoRequest, authorization: Optional[str] = Header(de
     try:
         _queue.put_nowait(job_id)
     except queue.Full:
+        if voiceover_file:
+            (JOB_DIR / voiceover_file).unlink(missing_ok=True)
         with _jobs_lock:
             _jobs[job_id].update({"status": "failed", "failure_code": "VIDEO_QUEUE_FULL", "updated_at": int(time.time())})
             persist(job_id)
         raise HTTPException(status_code=429, detail="Private video generation queue is full; try again later")
-    return {"ok": True, "job_id": job_id, "status": "queued", "model": MODEL_ID}
+    return {"ok": True, "job_id": job_id, "status": "queued", "model": MODEL_ID, "voiceover_status": "queued" if voiceover_file else "not_requested"}
 
 
 @app.get("/v1/videos/jobs/{job_id}")
@@ -277,7 +333,7 @@ def get_video_job(job_id: str, authorization: Optional[str] = Header(default=Non
                 _jobs[job_id] = job
         if job is None:
             raise HTTPException(status_code=404, detail="Video job not found")
-        return {key: value for key, value in job.items() if key not in {"prompt", "error"}}
+        return {key: value for key, value in job.items() if key not in {"prompt", "error", "voiceover_file"}}
 
 
 @app.get("/v1/videos/jobs/{job_id}/output")
