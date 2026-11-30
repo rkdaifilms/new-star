@@ -48,8 +48,14 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+  // Dashboard secrets are sometimes pasted with surrounding whitespace or a
+  // "Bearer " prefix. Normalize those harmless formatting differences before
+  // sending the token upstream; never log or return the token itself.
+  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
+    ?.trim()
+    .replace(/^Bearer\\s+/i, "")
+    .trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !accountId || !streamToken) {
     return json({ error: "Video upload service is not configured yet." }, 503, cors);
@@ -123,7 +129,13 @@ Deno.serve(async (req: Request) => {
   if (!upstream.ok) {
     const detail = await upstream.text();
     console.error("Cloudflare TUS initialization failed:", upstream.status, detail.slice(0, 1000));
-    return json({ error: "Cloudflare could not create the upload session.", providerStatus: upstream.status }, 502, cors);
+    const authFailure = upstream.status === 401 || upstream.status === 403;
+    return json({
+      error: authFailure
+        ? "Cloudflare rejected the Stream API token. Check that CLOUDFLARE_STREAM_TOKEN is a valid API token with Stream Write permission for CLOUDFLARE_ACCOUNT_ID."
+        : "Cloudflare could not create the upload session.",
+      providerStatus: upstream.status,
+    }, 502, cors);
   }
 
   const location = upstream.headers.get("Location");
