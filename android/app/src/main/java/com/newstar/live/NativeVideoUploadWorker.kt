@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 object NativeVideoUploadWork {
     private const val CHANNEL_ID = "new_star_video_upload"
@@ -174,8 +175,13 @@ class NativeVideoUploadWorker(
 
         var latestProgress = 0
         var latestMessage = "Upload शुरू हो रहा है…"
+        val copyrightStatus = AtomicReference("Copyright Scan शुरू हो रहा है…")
         setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, 0, latestMessage))
-        setProgress(workDataOf("progress" to 0, "message" to latestMessage))
+        setProgress(workDataOf(
+            "progress" to 0,
+            "message" to latestMessage,
+            "copyright_status" to copyrightStatus.get()
+        ))
 
         return try {
             coroutineScope {
@@ -184,7 +190,15 @@ class NativeVideoUploadWorker(
                     NativeCopyrightScan.scan(
                         applicationContext, uri, session,
                         rightsAttested = true,
-                        licensedMusicTrackId = licensedMusicTrackId
+                        licensedMusicTrackId = licensedMusicTrackId,
+                        onStatus = { scanMessage ->
+                            copyrightStatus.set(scanMessage)
+                            setProgress(workDataOf(
+                                "progress" to latestProgress,
+                                "message" to latestMessage,
+                                "copyright_status" to scanMessage
+                            ))
+                        }
                     )
                 }
                 suspend fun requireClearScanSession(): String {
@@ -222,7 +236,11 @@ class NativeVideoUploadWorker(
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
-                    setProgress(workDataOf("progress" to latestProgress, "message" to latestMessage))
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to latestMessage,
+                        "copyright_status" to copyrightStatus.get()
+                    ))
                     setForeground(
                         NativeVideoUploadWork.foregroundInfo(
                             applicationContext,
@@ -233,7 +251,11 @@ class NativeVideoUploadWorker(
                 },
                 onStatus = { message ->
                     latestMessage = message
-                    setProgress(workDataOf("progress" to latestProgress, "message" to message.take(500)))
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to message.take(500),
+                        "copyright_status" to copyrightStatus.get()
+                    ))
                     setForeground(
                         NativeVideoUploadWork.foregroundInfo(
                             applicationContext,
@@ -252,7 +274,11 @@ class NativeVideoUploadWorker(
             if (NativeVideoUploadPolicy.shouldRetry(error, runAttemptCount)) {
                 Result.retry()
             } else {
-                Result.failure(workDataOf("error" to message.take(1500), "progress" to latestProgress))
+                Result.failure(workDataOf(
+                    "error" to message.take(1500),
+                    "progress" to latestProgress,
+                    "copyright_status" to copyrightStatus.get()
+                ))
             }
         }
     }
