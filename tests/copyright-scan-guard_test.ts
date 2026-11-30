@@ -33,7 +33,7 @@ Deno.test("fingerprint matches publish with a video-level badge while provider e
   for (const required of [
     'scanStatus = recognized ? "match_found" : "no_match"',
     "hold_upload: holdUpload",
-    "playback is allowed with a copyright review badge",
+    "Playback is allowed with a copyright review badge",
     'recordScan("inconclusive", false, true, false)',
     'recordScan("scan_error", false, true, false)',
     'recordScan("unavailable", false, true, false)',
