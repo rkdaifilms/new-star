@@ -30,8 +30,8 @@ class NativeMuxChunkUploaderTest {
     @Test
     fun contentRangeUsesInclusiveEndAndWholeFileLength() {
         assertEquals(
-            "bytes 0-8388607/16777216",
-            NativeMuxChunkUploader.contentRange(0L, 8L * 1024L * 1024L - 1L, 16L * 1024L * 1024L)
+            "bytes 0-2097151/4194304",
+            NativeMuxChunkUploader.contentRange(0L, 2L * 1024L * 1024L - 1L, 4L * 1024L * 1024L)
         )
     }
 
