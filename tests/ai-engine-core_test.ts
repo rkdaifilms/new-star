@@ -604,9 +604,20 @@ Deno.test("private image worker is wired only for self-hosted text-to-image", as
   const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
   const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/image-worker/main.py", import.meta.url));
   const compose = await Deno.readTextFile(new URL("../ai-engine/self-hosted/compose.yaml", import.meta.url));
-  if (!gateway.includes("privateImageGeneration(") || !gateway.includes("NEW_STAR_IMAGE_BASE_URL") || !gateway.includes("NEW_STAR_PRIVATE_IMAGE_UNAVAILABLE")) throw new Error("Self-hosted image action must call the private worker and fail closed");
-  if (!worker.includes("/v1/images/generations") || !worker.includes("require_auth") || !worker.includes("torch.cuda.is_available")) throw new Error("Image worker must expose authenticated GPU-backed generation");
+  if (!gateway.includes("privateImageGeneration(") || !gateway.includes("NEW_STAR_IMAGE_BASE_URL") || !gateway.includes("NEW_STAR_PRIVATE_IMAGE_UNAVAILABLE") || !gateway.includes("sourceImage, sourceMimeType")) throw new Error("Self-hosted image action must route text-to-image and image editing to the private worker");
+  if (!worker.includes("/v1/images/generations") || !worker.includes("require_auth") || !worker.includes("torch.cuda.is_available") || !worker.includes("AutoPipelineForImage2Image") || !worker.includes("strength=0.65")) throw new Error("Image worker must expose authenticated text-to-image and image-to-image generation");
   if (!compose.includes('profiles: ["image"]') || !compose.includes('127.0.0.1:8091:8091')) throw new Error("Image worker must be optional and bound to loopback");
+});
+
+
+Deno.test("private image editing routes source images to New Star's local image-to-image model", async () => {
+  const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
+  const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-image.ts", import.meta.url));
+  const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/image-worker/main.py", import.meta.url));
+  if (!gateway.includes("sourceImage, sourceMimeType") || !adapter.includes("image: sourceImage || undefined") ||
+      !worker.includes("AutoPipelineForImage2Image") || !worker.includes("ImageOps.fit")) {
+    throw new Error("Private image editing must preserve the uploaded image and use New Star's local image-to-image worker");
+  }
 });
 
 
