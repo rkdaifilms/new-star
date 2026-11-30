@@ -294,6 +294,21 @@ class NativeVideoUploadWorker(
                     )
                 }
             )
+            // Gallery providers that cannot persist URI access are copied into
+            // app-private storage. Remove that duplicate only after the complete
+            // upload and publish flow has returned successfully.
+            if (uri.scheme == "file") {
+                runCatching {
+                    val uploadRoot = java.io.File(applicationContext.filesDir, "video-upload-source").canonicalFile
+                    val sourceFile = uri.path?.let { java.io.File(it).canonicalFile }
+                    if (sourceFile != null && sourceFile.parentFile == uploadRoot &&
+                        sourceFile.name.startsWith("upload-")) {
+                        sourceFile.delete()
+                    }
+                }.onFailure {
+                    android.util.Log.w("NewStarUpload", "Could not remove completed private gallery copy", it)
+                }
+            }
             Result.success(workDataOf("progress" to 100, "message" to latestMessage))
             }
         } catch (cancelled: CancellationException) {
