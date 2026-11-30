@@ -191,7 +191,9 @@ class NativeVideoUploadWorker(
             val licensedMusicTrackId = inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID)
             // Start fingerprinting and the resumable Cloudflare byte transfer together.
             // The uploader checks this deferred result between chunks and again before
-            // creating the database row, so a match can never become a public video.
+            // creating the database row. A confirmed match may publish only when the
+            // server explicitly allows it; the video-level copyright badge and
+            // monetization restrictions are applied by the publish policy.
             val scanDeferred = async(Dispatchers.IO) {
                 NativeCopyrightScan.scan(
                     applicationContext,
@@ -216,7 +218,7 @@ class NativeVideoUploadWorker(
                     }
                 )
             }
-            suspend fun requireClearScanSession(): String {
+            suspend fun requirePublishableScanSession(): String {
                 val scanOutcome = try {
                     scanDeferred.await()
                 } catch (cancelled: CancellationException) {
@@ -260,7 +262,7 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 licensedMusicTrackId,
                 uploadFormat = inputData.getString(NativeVideoUploadWork.KEY_UPLOAD_FORMAT) ?: "long",
-                checkScan = { if (scanDeferred.isCompleted) requireClearScanSession() },
+                checkScan = { if (scanDeferred.isCompleted) requirePublishableScanSession() },
                 beforeFinalize = { requireClearScanSession() },
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
