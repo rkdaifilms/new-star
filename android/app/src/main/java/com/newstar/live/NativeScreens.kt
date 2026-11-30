@@ -3840,6 +3840,32 @@ private object NativeUploadDraftStore {
 }
 
 internal object NativeVideoUploader {
+    /**
+     * Remove only the exact Cloudflare asset created for this authenticated
+     * creator's matching local draft. The server independently verifies the
+     * Stream creator field and confirms no app video row references the asset.
+     */
+    suspend fun cleanupOrphanedCopyrightUpload(
+        context: Context,
+        session: NativeSession,
+        uri: Uri
+    ): Boolean = withContext(Dispatchers.IO) {
+        val draft = NativeUploadDraftStore.load(context, session.userId) ?: return@withContext false
+        if (draft.optString("user_id") != session.userId ||
+            draft.optString("uri") != uri.toString() ||
+            draft.optString("video_id").isNotBlank()) return@withContext false
+        val streamId = draft.optString("stream_id")
+        if (!streamId.matches(Regex("^[0-9a-fA-F]{32}$"))) return@withContext false
+        val response = NativeSupabase.invokeFunction(
+            "cloudflare-tus-cleanup",
+            JSONObject().put("stream_media_id", streamId),
+            session
+        )
+        val deleted = response.optBoolean("deleted", false)
+        if (deleted) NativeUploadDraftStore.clear(context, session.userId)
+        deleted
+    }
+
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
