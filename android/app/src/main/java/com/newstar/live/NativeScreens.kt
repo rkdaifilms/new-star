@@ -2799,7 +2799,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(uploadScrollState).padding(16.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(uploadScrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3362,7 +3362,7 @@ fun NativeUploadScreen(session: NativeSession) {
             placeholder = { Text("अपने वीडियो का Title लिखें") },
             supportingText = { Text("${title.length}/${NativeVideoUploadPolicy.MAX_TITLE_LENGTH}") },
             singleLine = true,
-            enabled = metadataFieldsEnabled,
+            enabled = true, // Always allow metadata entry; a stale WorkManager job must not lock the editor.
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.copy(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Next
             ),
@@ -3383,7 +3383,7 @@ fun NativeUploadScreen(session: NativeSession) {
             supportingText = { Text("${description.length}/${NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH}") },
             minLines = 3,
             maxLines = 6,
-            enabled = metadataFieldsEnabled,
+            enabled = true, // Always allow metadata entry; a stale WorkManager job must not lock the editor.
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.copy(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Default
             ),
