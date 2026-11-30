@@ -36,9 +36,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
-import com.mux.video.upload.api.MuxUpload
-import com.mux.video.upload.api.MuxUploadManager
-import com.mux.video.upload.MuxUploadSdk
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -4366,10 +4363,6 @@ internal object NativeVideoUploader {
         if (streamId.isBlank()) {
             withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
             val uploadFile = requireNotNull(resolvedVideoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
-            withContext(Dispatchers.Main) {
-                MuxUploadSdk.initialize(context.applicationContext)
-                MuxUploadManager.findUploadByFile(uploadFile)?.pause()
-            }
             val progressScope = kotlinx.coroutines.CoroutineScope(
                 kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate
             )
