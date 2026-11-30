@@ -144,7 +144,7 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
     "music_copyright_status='quarantined'",
     "music_copyright_status='needs_replacement'",
     "creator_monetization_excluded=true",
-    "coalesce(v.creator_monetization_excluded, false) = false"
+    "coalesce(v.creator_monetization_excluded,false)=false"
   ]) {
     if (!migration.includes(required)) throw new Error("Video-level copyright migration policy missing: " + required);
   }
