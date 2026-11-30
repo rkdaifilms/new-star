@@ -22,6 +22,10 @@ class VideoModelTests(unittest.TestCase):
         image_conditioned.square().mean().backward()
         self.assertIsNotNone(reference.grad)
         self.assertTrue(torch.isfinite(reference.grad).all())
+        empty_prompt = model(video, times, torch.zeros(2, 128, dtype=torch.long))
+        self.assertTrue(torch.isfinite(empty_prompt).all())
+        with self.assertRaises(ValueError):
+            model(video, times, torch.zeros(2, 129, dtype=torch.long))
 
     def test_reference_image_rejects_wrong_batch(self):
         model=NewStarVideoUNet(base_channels=8)
