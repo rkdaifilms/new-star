@@ -97,9 +97,12 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
     }
 
     val basePalette = nativePalettes[selected] ?: nativePalettes.getValue("dark")
+    // High contrast strengthens readable foreground/background contrast without
+    // replacing the user's selected theme accent. Upload text fields use primary,
+    // so keeping accent here makes typed text follow the same Settings theme color.
     val palette = if (highContrast) {
-        if (selected == "light") basePalette.copy(foreground = "#000000", muted = "#222222", accent = "#000000")
-        else basePalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff", accent = "#ffffff")
+        if (selected == "light") basePalette.copy(foreground = "#000000", muted = "#222222")
+        else basePalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff")
     } else basePalette
     val colors = if (selected == "light") {
         lightColorScheme(
