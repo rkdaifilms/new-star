@@ -390,10 +390,12 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             val id = Uri.encode(session.userId)
             val rows = NativeSupabase.get("/rest/v1/profiles?select=user_id,username,full_name,avatar_url,bio,is_private,creator_location_visibility,creator_location_name,creator_location_latitude,creator_location_longitude,creator_mapbox_place_id&user_id=eq.$id", session)
             profile = rows.optJSONObject(0)
-            fullName = profile?.optString("full_name").orEmpty()
-            username = profile?.optString("username").orEmpty()
-            bio = profile?.optString("bio").orEmpty()
-            avatarUrl = profile?.optString("avatar_url").orEmpty()
+            fun profileText(key: String): String = profile?.optString(key).orEmpty()
+                .takeUnless { it.isBlank() || it == "null" || it == "undefined" }.orEmpty()
+            fullName = profileText("full_name")
+            username = profileText("username")
+            bio = profileText("bio")
+            avatarUrl = profileText("avatar_url")
             isPrivate = profile?.optBoolean("is_private") ?: false
             locationVisibility = profile?.optString("creator_location_visibility").takeUnless { it.isNullOrBlank() || it == "null" } ?: "hidden"
             locationQuery = profile?.optString("creator_location_name").orEmpty()
@@ -580,17 +582,21 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             Column(
                 Modifier.fillMaxWidth()
                     .padding(top = 4.dp)
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .background(androidx.compose.ui.graphics.Color(0xFF1B1B23), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(fullName.ifBlank { username.ifBlank { session.email } },
+                Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
+                    color = androidx.compose.ui.graphics.Color.White,
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("@${username.ifBlank { "creator" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("@${username.ifBlank { "creator" }}", color = androidx.compose.ui.graphics.Color(0xFFD0D0DA))
                 if (bio.isNotBlank()) Text(bio, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFFF0F0F4),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                val creatorLocation = profile?.optString("creator_location_name").orEmpty()
+                val creatorLocation = profile?.optString("creator_location_name")
+                    ?.takeUnless { it.isBlank() || it == "null" || it == "undefined" }.orEmpty()
                 if (creatorLocation.isNotBlank() && locationVisibility == "public") {
-                    Text("📍 $creatorLocation", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text("📍 $creatorLocation", color = androidx.compose.ui.graphics.Color(0xFFD0D0DA),
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -608,8 +614,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         Text("Following", style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Button(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit Profile") }
+                    OutlinedButton(onClick = { onNavigate("Inbox") }) { Text("💬 Chat / Inbox") }
                 }
             }
             if (editing) {
@@ -823,47 +831,8 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
                 }
             } else {
-                if (education.isNotBlank()) {
-                    Text("Education", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    Text(education, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (publicEmail && contactEmail.isNotBlank()) Text("Email · " + contactEmail,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (publicPhone && socialLinks["phone"].orEmpty().isNotBlank()) Text("Phone · " + socialLinks["phone"],
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val visibleSocialLinks = listOf(
-                    "website" to "Website", "facebook" to "Facebook",
-                    "instagram" to "Instagram", "youtube" to "YouTube",
-                    "tiktok" to "TikTok", "whatsapp" to "WhatsApp",
-                    "phone" to "Phone"
-                ).filter { (key, _) -> socialLinks[key].orEmpty().isNotBlank() }
-                if (visibleSocialLinks.isNotEmpty()) {
-                    Text("Social links", style = MaterialTheme.typography.titleSmall)
-                    visibleSocialLinks.forEach { (key, label) ->
-                        TextButton(onClick = {
-                            val raw = socialLinks[key].orEmpty().trim()
-                            val destination = when (key) {
-                                "phone" -> "tel:" + raw.filter { it.isDigit() || it == '+' }
-                                "whatsapp" -> {
-                                    val number = raw.filter { it.isDigit() }
-                                    if (number.isNotBlank()) "https://wa.me/$number"
-                                    else if (raw.startsWith("https://") || raw.startsWith("http://")) raw else ""
-                                }
-                                else -> if (raw.startsWith("https://") || raw.startsWith("http://")) raw
-                                    else if (key == "website" && raw.isNotBlank()) "https://$raw" else ""
-                            }
-                            if (destination.isBlank()) {
-                                error = "इस $label लिंक का सही URL या नंबर उपलब्ध नहीं है।"
-                            } else {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination)))
-                                } catch (e: Exception) {
-                                    error = e.message ?: "$label लिंक नहीं खुल सका।"
-                                }
-                            }
-                        }) { Text("$label · ${socialLinks[key]}") }
-                    }
-                }
+                // Public profile stays focused on creator identity and videos.
+                // Contact/social fields remain editable but are not dumped as raw text below the bio.
             }
             Text("My Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
