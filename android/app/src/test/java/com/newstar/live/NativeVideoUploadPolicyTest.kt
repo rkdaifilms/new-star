@@ -16,22 +16,24 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
+    fun durationRoundingNeverAllowsFractionsPastShortOrThreeHourLimits() {
         assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
         assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
         assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
         assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
+        assertEquals(10800L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_000L))
+        assertEquals(10801L, NativeVideoUploadPolicy.durationSecondsCeiling(10_800_001L))
     }
 
     @Test
-    fun galleryDurationValidationAllowsTenMinutesButRejectsAnythingLonger() {
-        NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
-        NativeVideoUploadPolicy.requireUploadFormatDuration(600L, "long")
+    fun galleryDurationValidationAllowsThreeHoursButRejectsAnythingLonger() {
+        NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
+        NativeVideoUploadPolicy.requireUploadFormatDuration(10_800L, "long")
         try {
-            NativeVideoUploadPolicy.requireSupportedDuration(601L, "gallery")
-            throw AssertionError("Expected gallery duration over ten minutes to be rejected")
+            NativeVideoUploadPolicy.requireSupportedDuration(10_801L, "gallery")
+            throw AssertionError("Expected gallery duration over three hours to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Expected: the server and uploader both cap videos at ten minutes.
+            // Expected: the server and uploader both cap gallery videos at three hours.
         }
     }
 
@@ -54,9 +56,9 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun cameraAndGalleryVideosAreBothLimitedToTenMinutes() {
+    fun cameraVideosRemainLimitedToTenMinutesWhileGallerySupportsThreeHours() {
         NativeVideoUploadPolicy.requireSupportedDuration(600L, "camera")
-        NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
+        NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
         try {
             NativeVideoUploadPolicy.requireSupportedDuration(601L, "camera")
             throw AssertionError("Expected camera recording over ten minutes to be rejected")
@@ -83,7 +85,7 @@ class NativeVideoUploadPolicyTest {
         assertEquals("9:16", NativeVideoUploadPolicy.aspectRatioSetting("short"))
         assertEquals("16:9", NativeVideoUploadPolicy.aspectRatioSetting("long"))
         NativeVideoUploadPolicy.requireUploadFormatDuration(60, "short")
-        NativeVideoUploadPolicy.requireUploadFormatDuration(600, "long")
+        NativeVideoUploadPolicy.requireUploadFormatDuration(10_800, "long")
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -97,8 +99,8 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun videosOverTenMinutesAreRejected() {
-        NativeVideoUploadPolicy.videoType(601, 1080, 1920)
+    fun videosOverThreeHoursAreRejected() {
+        NativeVideoUploadPolicy.videoType(10_801, 1080, 1920)
     }
 
     @Test(expected = IllegalArgumentException::class)
