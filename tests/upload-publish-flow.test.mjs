@@ -44,3 +44,25 @@ test("manual copyright panel and dead manual check are not exposed", () => {
   assert.doesNotMatch(html, /id="copyrightPanel"/);
   assert.doesNotMatch(html, /id="copyrightButton"/);
 });
+
+const nativeScreens = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url), "utf8");
+const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
+
+test("native Android upload survives gallery providers without persistable URI grants", () => {
+  assert.match(nativeScreens, /takePersistableUriPermission/);
+  assert.match(nativeScreens, /video-upload-source/);
+  assert.match(nativeScreens, /Uri\.fromFile\(copy\)/);
+  assert.match(nativeScreens, /fileUriSize/);
+});
+
+test("native Android TUS upload uses JWT auth without impersonating a web Origin", () => {
+  assert.match(nativeScreens, /Native Android upload is JWT-authenticated/);
+  assert.doesNotMatch(nativeScreens, /setRequestProperty\("Origin"/);
+  assert.match(tusProxy, /if \(origin && !ALLOWED_ORIGINS\.has\(origin\)\)/);
+  assert.match(tusProxy, /Valid login required/);
+});
+
+test("native creator profile keeps video type filters compact", () => {
+  assert.match(nativeScreens, /Text\("Videos"/);
+  assert.match(nativeScreens, /"All Videos" to "All", "Short Videos" to "Shorts", "Long Videos" to "Long"/);
+});
