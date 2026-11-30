@@ -609,7 +609,7 @@ Deno.test("private image worker is wired only for self-hosted text-to-image", as
 
 Deno.test("private video adapter accepts only protected HTTPS and supported job settings", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
-  if (!source.includes('endpoint.protocol !== "https:"') || !source.includes('resolution !== "480p"') || !source.includes('duration !== "6s"')) {
+  if (!source.includes('endpoint.protocol !== "https:"') || !source.includes('resolution !== "480p"') || !source.includes('duration !== "6s" && duration !== "15s"')) {
     throw new Error("Private video adapter must validate HTTPS and enforce supported generation settings");
   }
   for (const required of ["redirect: \"error\"", "/v1/videos/generations", "/v1/videos/jobs/", "video/mp4", "50 * 1024 * 1024"]) {
@@ -620,7 +620,7 @@ Deno.test("private video adapter accepts only protected HTTPS and supported job 
 Deno.test("private video worker persists jobs and rejects unauthenticated or unsupported requests", async () => {
   const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/video-worker/main.py", import.meta.url));
   const compose = await Deno.readTextFile(new URL("../ai-engine/self-hosted/compose.yaml", import.meta.url));
-  for (const required of ["require_auth", "CogVideoXPipeline", "/v1/videos/generations", "/v1/videos/jobs/{job_id}", "restore_jobs", "VIDEO_WORKER_RESTARTED", "torch.cuda.is_available", "FRAME_COUNT = 49"]) {
+  for (const required of ["require_auth", "CogVideoXPipeline", "/v1/videos/generations", "/v1/videos/jobs/{job_id}", "restore_jobs", "VIDEO_WORKER_RESTARTED", "torch.cuda.is_available", "FRAME_COUNT = 49", "target_frames = 123 if duration_seconds == 15 else FRAME_COUNT", "segment_count = 3 if duration_seconds == 15 else 1"]) {
     if (!worker.includes(required)) throw new Error("Private video worker is missing " + required);
   }
   if (!compose.includes('profiles: ["video"]') || !compose.includes('127.0.0.1:8092:8092') || !compose.includes("new-star-video-jobs:")) {
@@ -630,7 +630,7 @@ Deno.test("private video worker persists jobs and rejects unauthenticated or uns
 
 Deno.test("Creator Studio exposes only the private worker's supported video settings", async () => {
   const html = await Deno.readTextFile(new URL("../new-star-ai.html", import.meta.url));
-  if (!html.includes('value="480p"') || !html.includes('value="6s"') || html.includes('value="15s"')) {
+  if (!html.includes('value="480p"') || !html.includes('value="6s"') || !html.includes('value="15s" selected')) {
     throw new Error("Video controls must not advertise unsupported private worker resolutions or durations");
   }
 });
@@ -844,6 +844,25 @@ Deno.test("private video encodes its 49 CogVideoX frames as an exact six-second 
       !worker.includes("num_frames=FRAME_COUNT") ||
       !worker.includes("fps=FPS")) {
     throw new Error("Private video output timing must encode all 49 model frames into exactly six seconds");
+  }
+});
+
+
+Deno.test("private video worker assembles a fifteen-second output from three generated segments", async () => {
+  const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/video-worker/main.py", import.meta.url));
+  const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
+  const html = await Deno.readTextFile(new URL("../new-star-ai.html", import.meta.url));
+  for (const required of [
+    'duration_seconds = 15 if job.get("duration") == "15s" else 6',
+    "segment_count = 3 if duration_seconds == 15 else 1",
+    "target_frames = 123 if duration_seconds == 15 else FRAME_COUNT",
+    '"segments_completed"',
+    '"duration_seconds": duration_seconds'
+  ]) {
+    if (!worker.includes(required)) throw new Error("15-second video assembly is missing " + required);
+  }
+  if (!adapter.includes('duration !== "6s" && duration !== "15s"') || !html.includes('value="15s" selected')) {
+    throw new Error("15-second video must be accepted by the private adapter and selected in Creator Studio");
   }
 });
 
