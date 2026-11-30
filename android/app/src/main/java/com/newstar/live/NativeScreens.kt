@@ -1250,7 +1250,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             }
         )
     }
-    }
 }
 
 @Composable
