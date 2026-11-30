@@ -40,7 +40,7 @@ begin
   end if;
   if p_event_id is null or p_room_id is null
      or p_event_type is null
-     or p_event_type not in ('impression','enter','return','watch','like','comment','share','follow','hide','report')
+     or p_event_type not in ('impression','enter','watch','like','comment','share','follow','hide','report')
      or coalesce(p_watch_seconds, 0) < 0 or coalesce(p_watch_seconds, 0) > 30
      or (p_event_type <> 'watch' and coalesce(p_watch_seconds, 0) <> 0) then
     raise exception 'Invalid LIVE discovery event';
@@ -57,6 +57,14 @@ begin
 
   if p_event_type = 'enter' then
     if exists (
+      select 1 from public.live_discovery_events recent_visit
+      where recent_visit.room_id = p_room_id
+        and recent_visit.viewer_id = v_user_id
+        and recent_visit.event_type in ('enter', 'return')
+        and recent_visit.created_at > now() - interval '60 seconds'
+    ) then
+      return true;
+    elsif exists (
       select 1 from public.live_discovery_events previous_visit
       where previous_visit.room_id = p_room_id
         and previous_visit.viewer_id = v_user_id
