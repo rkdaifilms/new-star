@@ -61,6 +61,16 @@ class NativeMusicSearchPolicyTest {
         assertEquals(null, request.countryCode)
     }
 
+
+    @Test
+    fun musicCountryPrefersSavedCountryThenCurrentNetworkThenSimThenLocale() {
+        assertEquals("NP", NativeMusicSearchPolicy.resolveCountryCode("np", "IN", "BD", "US"))
+        assertEquals("IN", NativeMusicSearchPolicy.resolveCountryCode(null, "in", "BD", "US"))
+        assertEquals("BD", NativeMusicSearchPolicy.resolveCountryCode(null, null, "bd", "US"))
+        assertEquals("US", NativeMusicSearchPolicy.resolveCountryCode(null, null, null, "us"))
+        assertEquals(null, NativeMusicSearchPolicy.resolveCountryCode("India", null, null, ""))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun blankSearchIsRejected() {
         NativeMusicSearchPolicy.buildRequest("   ", "en", "en-US", "US")
