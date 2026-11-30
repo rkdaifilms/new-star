@@ -24,8 +24,14 @@ def main():
     parser.add_argument("--device", default="auto")
     parser.add_argument("--seed", type=int, default=1337)
     args = parser.parse_args()
-    if min(args.steps, args.batch_size, args.frames, args.channels) < 1 or args.size < 8:
-        parser.error("steps, batch-size, frames and channels must be positive; size >= 8")
+    if min(args.steps, args.batch_size) < 1 or args.frames < 2 or args.channels < 8 or args.size < 8 or args.size % 2:
+        parser.error("steps/batch-size >= 1, frames >= 2, channels >= 8, and even size >= 8 are required")
+    if args.diffusion_steps < 2:
+        parser.error("diffusion-steps must be >= 2")
+    if args.device not in ("auto", "cpu", "cuda"):
+        parser.error("device must be auto, cpu, or cuda")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA was requested but is not available")
     if not 0 < args.lr < 1:
         parser.error("lr must be between 0 and 1")
     device = "cuda" if args.device == "auto" and torch.cuda.is_available() else ("cpu" if args.device == "auto" else args.device)
