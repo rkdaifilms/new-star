@@ -7,6 +7,14 @@ from PIL import Image
 import torch
 from torch.utils.data import Dataset
 
+def encode_caption(text: str, max_tokens: int = 128) -> torch.Tensor:
+    """Encode UTF-8 bytes as token IDs 1..256; zero is padding/null prompt."""
+    values = list(text.encode("utf-8")[:max_tokens])
+    result = torch.zeros(max_tokens, dtype=torch.long)
+    if values:
+        result[:len(values)] = torch.tensor(values, dtype=torch.long) + 1
+    return result
+
 class FrameFolderDataset(Dataset):
     def __init__(self, root: str | Path, frames: int = 8, size: int = 32,
                  manifest: str | Path | None = None):
@@ -53,7 +61,9 @@ class FrameFolderDataset(Dataset):
                 tensor = torch.frombuffer(bytearray(image.tobytes()), dtype=torch.uint8)
                 tensor = tensor.view(self.size, self.size, 3).permute(2, 0, 1)
                 images.append(tensor.float().div(127.5).sub(1.0))
-        return torch.stack(images, dim=1)
+        caption_file = paths[0].parent / "caption.txt"
+        caption = caption_file.read_text(encoding="utf-8").strip() if caption_file.is_file() else ""
+        return torch.stack(images, dim=1), encode_caption(caption)
 
 def audit_dataset(dataset: FrameFolderDataset) -> dict:
     entries = []
