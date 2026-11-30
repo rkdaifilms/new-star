@@ -309,8 +309,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleReferralIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (!uri.scheme.equals("https", ignoreCase = true) ||
-            !uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)) return
+        if (!uri.scheme.equals("com.newstar.live", ignoreCase = true) ||
+            !uri.host.equals("referral", ignoreCase = true)) return
         val candidate = uri.getQueryParameter("ref") ?: return
         if (candidate.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
             referralId.value = candidate
@@ -320,24 +320,19 @@ class MainActivity : ComponentActivity() {
 
     private fun handleSharedVideoIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)
         val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
             uri.host.equals("video", ignoreCase = true)
-        if (!isHttpsLink && !isAppLink) return
-        val candidate = uri.getQueryParameter("video") ?: if (isAppLink) uri.lastPathSegment else null
+        if (!isAppLink) return
+        val candidate = uri.getQueryParameter("video") ?: uri.lastPathSegment
         val safeId = candidate?.takeIf { it.length in 1..128 && it.matches(Regex("[A-Za-z0-9_-]+")) }
         if (safeId != null) sharedVideoId.value = safeId
     }
 
     private fun handleSharedLiveRoomIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true) &&
-            uri.path.equals("/live.html", ignoreCase = true)
         val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
             uri.host.equals("live", ignoreCase = true)
-        if (!isHttpsLink && !isAppLink) return
+        if (!isAppLink) return
         val candidate = uri.getQueryParameter("room_id")
         val safeId = candidate?.takeIf {
             it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))
@@ -3102,7 +3097,7 @@ internal fun NativeVideoCard(
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
-        Uri.Builder().scheme("https").authority("new-star-delta.vercel.app")
+        Uri.Builder().scheme("com.newstar.live").authority("video")
             .appendQueryParameter("video", video.id).build().toString()
     }
     var liked by remember(video.id, session?.userId) { mutableStateOf(false) }
