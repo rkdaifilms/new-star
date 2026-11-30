@@ -205,6 +205,25 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun permanentMuxUploadHttpErrorsAreNotRetriedAcrossWorkManagerAttempts() {
+        for (status in listOf(400, 401, 403, 404, 410, 413, 415, 422)) {
+            assertFalse(
+                "Mux HTTP $status must not restart a large upload",
+                NativeVideoUploadPolicy.shouldRetry(
+                    IOException("Upload request failed: $status/Rejected"),
+                    0
+                )
+            )
+        }
+        assertTrue(NativeVideoUploadPolicy.shouldRetry(
+            IOException("Upload request failed: 429/Too Many Requests"), 0
+        ))
+        assertTrue(NativeVideoUploadPolicy.shouldRetry(
+            IOException("Upload request failed: 503/Service Unavailable"), 0
+        ))
+    }
+
+    @Test
     fun invalidAttemptCountsAreNotRetried() {
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IOException("network down"), -1))
     }
