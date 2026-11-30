@@ -48,6 +48,8 @@ test("manual copyright panel and dead manual check are not exposed", () => {
 const nativeScreens = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url), "utf8");
 const muxFunction = readFileSync(new URL("../supabase/functions/mux-video/index.ts", import.meta.url), "utf8");
 const tusUploader = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeMuxTusUploader.kt", import.meta.url), "utf8");
+const musicPicker = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeLicensedMusicCatalog.kt", import.meta.url), "utf8");
+const musicMigration = readFileSync(new URL("../supabase/migrations/20261130160000_rank_music_by_current_country.sql", import.meta.url), "utf8");
 const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
 const liveFunction = readFileSync(new URL("../supabase/functions/cloudflare-live/index.ts", import.meta.url), "utf8");
 
@@ -75,6 +77,16 @@ test("native Android video upload uses resumable TUS chunks with authenticated M
   assert.ok(!gradle.includes("com.mux.video:upload"));
   assert.doesNotMatch(nativeScreens, /cloudflare-tus-proxy/);
 });
+
+test("native music picker is a minimal country-aware search with no decorative catalog controls", () => {
+  assert.match(musicPicker, /placeholder = \\{ Text\\("Search music"\\) \\}/);
+  assert.match(musicPicker, /resolveMusicCountryCode/);
+  assert.doesNotMatch(musicPicker, /Comedy|Funny|Meme|New Releases|Global Music Search|Free audio discovery/);
+  assert.match(musicMigration, /territory_codes/);
+  assert.match(musicMigration, /case when upper\\(coalesce\\(t.country_code/);
+  assert.match(musicMigration, /p.country = any/);
+});
+
 test("native creator profile keeps video type filters compact", () => {
   assert.match(nativeScreens, /Text\("Videos"/);
   assert.match(nativeScreens, /"All Videos" to "All", "Short Videos" to "Shorts", "Long Videos" to "Long"/);
