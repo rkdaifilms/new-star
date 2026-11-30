@@ -29,7 +29,7 @@ create index if not exists live_rooms_public_active_started_idx
 -- SELECT policy cannot expose private room metadata through PostgREST.
 create or replace function public.can_view_live_room(
   p_room_id uuid,
-  p_creator_id uuid,
+  p_creator_id text,
   p_visibility text
 ) returns boolean
 language sql
@@ -39,17 +39,17 @@ set search_path = public, pg_temp
 as $$
   select
     coalesce(p_visibility, 'public') = 'public'
-    or p_creator_id = auth.uid()
+    or p_creator_id = auth.uid()::text
     or exists (
       select 1
       from public.live_room_participants participant
       where participant.room_id = p_room_id
-        and participant.user_id = auth.uid()
+        and participant.user_id = auth.uid()::text
         and participant.status = 'admitted'
     );
 $$;
 
-revoke all on function public.can_view_live_room(uuid, uuid, text) from public;
+revoke all on function public.can_view_live_room(uuid, text, text) from public;
 grant execute on function public.can_view_live_room(uuid, uuid, text) to anon, authenticated;
 
 alter table public.live_rooms enable row level security;
