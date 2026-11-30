@@ -274,8 +274,24 @@ class NativeVideoUploadWorker(
             if (NativeVideoUploadPolicy.shouldRetry(error, runAttemptCount)) {
                 Result.retry()
             } else {
+                val cleanupMessage = if (
+                    message.contains("Copyright match", ignoreCase = true) ||
+                    message.contains("Copyright जाँच", ignoreCase = true) ||
+                    message.contains("Copyright scan session", ignoreCase = true)
+                ) {
+                    runCatching {
+                        if (NativeVideoUploader.cleanupOrphanedCopyrightUpload(applicationContext, session, uri)) {
+                            " सुरक्षित रूप से सत्यापित अधूरा Cloudflare upload साफ किया गया।"
+                        } else {
+                            " Cloudflare cleanup की पुष्टि नहीं हुई; स्थानीय recovery draft सुरक्षित रखा गया।"
+                        }
+                    }.getOrElse {
+                        android.util.Log.w("NewStarUpload", "Could not clean up copyright-blocked orphan upload", it)
+                        " Cloudflare cleanup अभी सत्यापित नहीं हो सका; recovery draft सुरक्षित रखा गया।"
+                    }
+                } else ""
                 Result.failure(workDataOf(
-                    "error" to message.take(1500),
+                    "error" to (message + cleanupMessage).take(1500),
                     "progress" to latestProgress,
                     "copyright_status" to copyrightStatus.get()
                 ))
