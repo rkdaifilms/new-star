@@ -3453,6 +3453,11 @@ fun NativeUploadScreen(session: NativeSession) {
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        Text(
+            "Publish दबाकर आप पुष्टि करते हैं कि आपके पास इस वीडियो और इसके audio के उपयोग के अधिकार हैं।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Button(
             enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording,
             onClick = { startPublish() },
