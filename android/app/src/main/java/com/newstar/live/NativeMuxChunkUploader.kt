@@ -18,16 +18,16 @@ import java.util.concurrent.TimeUnit
  * more chunks remain), not the TUS PATCH protocol.
  */
 internal object NativeMuxChunkUploader {
-    private const val CHUNK_BYTES = 8L * 1024L * 1024L
+    private const val CHUNK_BYTES = 2L * 1024L * 1024L
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
-    private const val MAX_ATTEMPTS_PER_CHUNK = 6
+    private const val MAX_ATTEMPTS_PER_CHUNK = 3
     private val retryableStatuses = setOf(408, 429, 500, 502, 503, 504)
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
-        .writeTimeout(180, TimeUnit.SECONDS)
-        .callTimeout(4, TimeUnit.MINUTES)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(75, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
@@ -68,7 +68,8 @@ internal object NativeMuxChunkUploader {
         contentType: String,
         initialOffset: Long,
         onBytesUploaded: (Long) -> Unit,
-        onChunkCompleted: (Long) -> Unit
+        onChunkCompleted: (Long) -> Unit,
+        onStatus: (String) -> Unit = {}
     ) {
         require(uploadUrl.startsWith("https://")) { "Mux upload URL सुरक्षित HTTPS नहीं है।" }
         require(file.isFile && file.length() == totalBytes && totalBytes > 0L) {
@@ -90,6 +91,7 @@ internal object NativeMuxChunkUploader {
             var lastFailure: Exception? = null
 
             while (attempt < MAX_ATTEMPTS_PER_CHUNK && !completedChunk) {
+                onStatus(if (attempt == 0) "Mux से कनेक्शन बन रहा है…" else "नेटवर्क रुकावट मिली; chunk retry हो रहा है…")
                 try {
                     val body = FileChunkBody(file, offset, chunkLength, contentType) { sentInChunk ->
                         onBytesUploaded((offset + sentInChunk).coerceAtMost(totalBytes))
