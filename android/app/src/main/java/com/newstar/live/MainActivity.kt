@@ -1108,7 +1108,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
             )
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(rooms) { room ->
+            items(items = rooms, key = { it.optString("id") }) { room ->
                 val roomId = room.optString("id")
                 LaunchedEffect(roomId, session.userId) {
                     if (roomId.isNotBlank()) {
