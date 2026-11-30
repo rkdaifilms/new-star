@@ -596,7 +596,7 @@ internal object NativeLiveRepository {
         watchSeconds: Int = 0
     ) {
         require(roomId.isNotBlank())
-        require(eventType in setOf("impression", "enter", "return", "watch", "like", "comment", "share", "follow", "hide", "report"))
+        require(eventType in setOf("impression", "enter", "watch", "like", "comment", "share", "follow", "hide", "report"))
         require(watchSeconds in 0..30 && (eventType == "watch" || watchSeconds == 0))
         NativeSupabase.post(
             "/rest/v1/rpc/record_live_discovery_event",
