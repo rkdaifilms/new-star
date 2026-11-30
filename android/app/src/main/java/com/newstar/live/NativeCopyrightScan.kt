@@ -46,7 +46,13 @@ internal object NativeCopyrightScan {
         }
         val response = NativeSupabase.invokeFunction("copyright-scan", requestBody, session)
         val status = response.optString("scan_status", "inconclusive")
-        onStatus(if (status == "no_match") "Copyright Scan: शुरुआती जाँच पूरी" else "Copyright Scan: review जरूरी")
+        onStatus(
+            when (status) {
+                "no_match" -> "Copyright Scan: शुरुआती जाँच पूरी"
+                "match_found" -> "Copyright match: वीडियो चलेगा · लाल badge · Monetization बंद"
+                else -> "Copyright Scan: review जरूरी"
+            }
+        )
         val allowed = response.optBoolean("publish_allowed", false)
         val hold = response.optBoolean("hold_upload", true)
         val note = response.optString("note").ifBlank {
