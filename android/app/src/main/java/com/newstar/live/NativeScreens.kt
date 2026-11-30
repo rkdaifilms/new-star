@@ -60,6 +60,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.detectTransformGestures
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntOffset
@@ -220,6 +221,8 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var pendingAvatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var avatarSourceDialog by remember { mutableStateOf(false) }
+    var avatarCameraUri by remember { mutableStateOf<Uri?>(null) }
     var avatarZoom by remember { mutableFloatStateOf(1f) }
     var avatarCropX by remember { mutableFloatStateOf(0f) }
     var avatarCropY by remember { mutableFloatStateOf(0f) }
@@ -352,6 +355,38 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 avatarCropY = 0f
             } catch (e: Exception) { error = e.message ?: "Avatar फोटो नहीं खुली।" }
             finally { photoBusy = false }
+        }
+    }
+
+    val avatarCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+        val capturedUri = avatarCameraUri
+        if (captured && capturedUri != null) scope.launch {
+            photoBusy = true
+            error = ""
+            try {
+                val decoded = withContext(Dispatchers.IO) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(capturedUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "कैमरे की फोटो पढ़ी नहीं जा सकी।" }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    context.contentResolver.openInputStream(capturedUri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: error("कैमरे की फोटो नहीं खुली।")
+                }
+                pendingAvatarBitmap = decoded
+                avatarZoom = 1f
+                avatarCropX = 0f
+                avatarCropY = 0f
+            } catch (e: Exception) {
+                error = e.message ?: "कैमरे की फोटो नहीं खुली।"
+            } finally {
+                photoBusy = false
+                avatarCameraUri = null
+            }
+        } else if (!captured) {
+            capturedUri?.let { context.contentResolver.delete(it, null, null) }
+            avatarCameraUri = null
         }
     }
 
@@ -520,11 +555,11 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), RoundedCornerShape(20.dp))
                     .onSizeChanged { coverPreviewSize = it }
                     .pointerInput(coverPreviewSize, editing) {
-                        if (editing) detectDragGestures { change, dragAmount ->
-                            change.consume()
+                        if (editing) detectTransformGestures { _, pan, zoomChange, _ ->
                             if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                coverScale = (coverScale * zoomChange).coerceIn(1f, 3.5f)
+                                coverX = (coverX + pan.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                coverY = (coverY + pan.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
                             }
                         }
                     }
@@ -552,9 +587,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), CircleShape)
                 ) { Text("✎", color = androidx.compose.ui.graphics.Color.White) }
             }
-            Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.offset(y = (-48).dp)
-                    .size(118.dp)
+            Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.offset(y = (-42).dp)
+                    .size(112.dp)
                     .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                     .padding(2.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
@@ -573,38 +608,29 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         }
                     }
                     IconButton(
-                        onClick = { avatarPicker.launch(arrayOf("image/*")) },
-                        modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                        onClick = { avatarSourceDialog = true },
+                        modifier = Modifier.align(Alignment.BottomEnd).size(28.dp)
                             .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary) }
+                    ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp) }
                 }
-                Text(
-                    "Teacher",
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
             }
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 44.dp)) {
                         Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
                             color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                            maxLines = 1)
                         Text("@${username.ifBlank { "creator" }}",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                     IconButton(
                         onClick = { editing = !editing },
-                        modifier = Modifier.padding(start = 4.dp).size(32.dp)
+                        modifier = Modifier.align(Alignment.CenterEnd).size(36.dp)
                             .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                     ) {
                         Text(if (editing) "✓" else "✎", fontSize = 16.sp,
@@ -648,14 +674,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
                     .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें.",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
+                Text("कवर फोटो को दो उँगलियों से pinch करके zoom करें और खिसकाकर सही जगह सेट करें।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
                     Button(enabled = !coverSaveBusy, onClick = {
@@ -924,6 +945,48 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
         }
     }
 
+    if (avatarSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { avatarSourceDialog = false },
+            title = { Text("Profile photo") },
+            text = { Text("फोटो कहाँ से चुननी है?") },
+            confirmButton = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = !photoBusy,
+                        onClick = {
+                            avatarSourceDialog = false
+                            avatarPicker.launch(arrayOf("image/*"))
+                        }
+                    ) { Text("Gallery") }
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = !photoBusy,
+                        onClick = {
+                            avatarSourceDialog = false
+                            try {
+                                val values = ContentValues().apply {
+                                    put(MediaStore.Images.Media.DISPLAY_NAME, "new-star-profile-${System.currentTimeMillis()}.jpg")
+                                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                }
+                                val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                    ?: throw IllegalStateException("Camera photo के लिए जगह नहीं बन सकी।")
+                                avatarCameraUri = uri
+                                avatarCamera.launch(uri)
+                            } catch (e: Exception) {
+                                error = e.message ?: "Camera नहीं खुल सका।"
+                            }
+                        }
+                    ) { Text("Camera") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { avatarSourceDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     pendingAvatarBitmap?.let { sourceBitmap ->
         Dialog(
             onDismissRequest = { if (!avatarCropBusy) pendingAvatarBitmap = null },
@@ -945,29 +1008,34 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("Profile Photo Crop", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("फोटो को Zoom करके सही जगह सेट करें।", style = MaterialTheme.typography.bodySmall,
+                    Text("दो उँगलियों से pinch करके zoom करें और एक उँगली से फोटो खिसकाएँ।",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Image(
-                        bitmap = sourceBitmap.asImageBitmap(),
-                        contentDescription = "Profile photo crop preview",
-                        modifier = Modifier.size(224.dp).clip(CircleShape)
-                            .graphicsLayer {
+                    Box(
+                        Modifier.size(224.dp).clip(CircleShape)
+                            .pointerInput(sourceBitmap) {
+                                detectTransformGestures { _, pan, zoomChange, _ ->
+                                    avatarZoom = (avatarZoom * zoomChange).coerceIn(1f, 3.5f)
+                                    val travel = 55.dp.toPx() * avatarZoom
+                                    if (travel > 0f) {
+                                        avatarCropX = (avatarCropX + pan.x / travel).coerceIn(-1f, 1f)
+                                        avatarCropY = (avatarCropY + pan.y / travel).coerceIn(-1f, 1f)
+                                    }
+                                }
+                            }
+                    ) {
+                        Image(
+                            bitmap = sourceBitmap.asImageBitmap(),
+                            contentDescription = "Profile photo crop preview",
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
                                 scaleX = avatarZoom
                                 scaleY = avatarZoom
                                 translationX = avatarCropX * 55.dp.toPx()
                                 translationY = avatarCropY * 55.dp.toPx()
                             },
-                        contentScale = ContentScale.Crop
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Zoom")
-                        Text("${"%.1f".format(avatarZoom)}×")
+                            contentScale = ContentScale.Crop
+                        )
                     }
-                    Slider(value = avatarZoom, onValueChange = { avatarZoom = it }, valueRange = 1f..3.5f)
-                    Text("Horizontal framing")
-                    Slider(value = avatarCropX, onValueChange = { avatarCropX = it }, valueRange = -1f..1f)
-                    Text("Vertical framing")
-                    Slider(value = avatarCropY, onValueChange = { avatarCropY = it }, valueRange = -1f..1f)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
