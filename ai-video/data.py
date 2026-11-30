@@ -30,7 +30,10 @@ class FrameFolderDataset(Dataset):
         for folder in sorted(p for p in self.root.iterdir() if p.is_dir()):
             paths = sorted(p for p in folder.iterdir()
                            if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+            caption_file = folder / "caption.txt"
             if len(paths) >= frames:
+                if not caption_file.is_file() or not caption_file.read_text(encoding="utf-8").strip():
+                    raise ValueError(f"clip folder {folder.name} must include a non-empty caption.txt")
                 self.clips.append(paths)
         if not self.clips:
             raise ValueError("no clip folders with enough image frames were found")
