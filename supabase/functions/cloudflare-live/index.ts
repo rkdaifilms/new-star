@@ -51,11 +51,66 @@ Deno.serve(async (req: Request) => {
   let body: { action?: string; room_title?: string; room_description?: string; hashtags?: string; affiliate_url?: string; location_name?: string; visibility?: string; capture_width?: number; capture_height?: number; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "battle-like", "battle-finish", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["turn-ice-servers", "prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "battle-like", "battle-finish", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
   if (!supportedActions.includes(String(action))) return json({ error: "This LIVE interaction is not enabled on the server yet." }, 501, headers);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const creatorId = auth.user.id;
+
+  if (action === "turn-ice-servers") {
+    const keyId = Deno.env.get("CLOUDFLARE_TURN_KEY_ID")?.trim() || "";
+    const keySecret = Deno.env.get("CLOUDFLARE_TURN_KEY_SECRET")?.trim().replace(/^Bearer\\s+/i, "").trim() || "";
+    const stunOnly = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
+    if (!keyId || !keySecret) {
+      return json({
+        ok: true,
+        configured: false,
+        ice_servers: stunOnly,
+        message: "Cloudflare TURN credentials are not configured; using STUN fallback."
+      }, 200, headers);
+    }
+    if (!/^[a-f0-9]{32}$/i.test(keyId) || keySecret.length < 32) {
+      return json({ error: "Cloudflare TURN key configuration is invalid." }, 503, headers);
+    }
+    try {
+      const response = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${keySecret}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ ttl: 21600 }),
+        }
+      );
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(payload?.iceServers)) {
+        console.error("Cloudflare TURN credential generation failed:", response.status, payload);
+        return json({ error: "Cloudflare TURN credentials could not be generated." }, 502, headers);
+      }
+      const iceServers = payload.iceServers.flatMap((server: any) => {
+        const rawUrls = Array.isArray(server?.urls) ? server.urls : typeof server?.urls === "string" ? [server.urls] : [];
+        const urls = rawUrls.filter((value: unknown) =>
+          typeof value === "string" &&
+          /^(stun|stuns|turn|turns):/i.test(value) &&
+          !/:(53)(?:\\?|$)/.test(value)
+        );
+        if (!urls.length) return [];
+        const item: Record<string, unknown> = { urls };
+        if (typeof server.username === "string" && server.username.length > 0) item.username = server.username;
+        if (typeof server.credential === "string" && server.credential.length > 0) item.credential = server.credential;
+        return [item];
+      });
+      if (!iceServers.length) {
+        return json({ error: "Cloudflare returned no usable ICE servers." }, 502, headers);
+      }
+      return json({ ok: true, configured: true, ice_servers: iceServers }, 200, headers);
+    } catch (error) {
+      console.error("Cloudflare TURN request failed:", error);
+      return json({ error: "Could not reach Cloudflare TURN service." }, 502, headers);
+    }
+  }
 
   async function getActiveRoom(roomId: string) {
     if (!roomId) return { data: null, error: new Error("Room ID is required.") };
