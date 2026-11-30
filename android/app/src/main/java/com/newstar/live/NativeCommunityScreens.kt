@@ -442,7 +442,7 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                 }
 
 
-                NativeLiveShareButton(roomId!!, title, androidx.compose.ui.Modifier.fillMaxWidth())
+                NativeLiveShareButton(session, roomId!!, title, androidx.compose.ui.Modifier.fillMaxWidth())
                 NativeLiveGiftPanel(session, roomId!!, "live")
                 NativeLiveBattlePanel(session, roomId!!, "live")
 
