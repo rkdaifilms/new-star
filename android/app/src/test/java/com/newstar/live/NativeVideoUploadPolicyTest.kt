@@ -26,6 +26,7 @@ class NativeVideoUploadPolicyTest {
     @Test
     fun galleryDurationValidationAllowsTenMinutesAndThreeHoursButRejectsAnythingLonger() {
         NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
+        NativeVideoUploadPolicy.requireUploadFormatDuration(600L, "long")
         NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
         try {
             NativeVideoUploadPolicy.requireSupportedDuration(10_801L, "gallery")
