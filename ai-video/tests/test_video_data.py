@@ -7,8 +7,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data import FrameFolderDataset, audit_dataset
 
+
 class VideoDatasetTests(unittest.TestCase):
-    def test_loads_frames_caption_and_audit_hashes(self):
+    def test_loads_frames_caption_reference_and_audit_hashes(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)/"clips"
             clip=root/"clip-1"
@@ -24,9 +25,11 @@ class VideoDatasetTests(unittest.TestCase):
                 "permission_basis":"created for automated unit tests"
             }),encoding="utf-8")
             dataset=FrameFolderDataset(root,frames=2,size=8,manifest=manifest)
-            frames,tokens=dataset[0]
+            frames,tokens,reference=dataset[0]
             self.assertEqual(tuple(frames.shape),(3,2,8,8))
             self.assertEqual(tokens.shape[0],128)
+            self.assertEqual(tuple(reference.shape),(3,8,8))
+            self.assertTrue(torch_equal(reference,frames[:,0]))
             audit=audit_dataset(dataset)
             self.assertEqual(audit["clip_count"],1)
             self.assertEqual(len(audit["captions"]),1)
@@ -35,6 +38,12 @@ class VideoDatasetTests(unittest.TestCase):
     def test_rejects_missing_dataset(self):
         with self.assertRaises(ValueError):
             FrameFolderDataset("/path/that/does/not/exist")
+
+
+def torch_equal(left, right):
+    import torch
+    return torch.equal(left, right)
+
 
 if __name__=="__main__":
     unittest.main()
