@@ -842,7 +842,8 @@ Deno.test("private video encodes its 49 CogVideoX frames as an exact six-second 
   if (!worker.includes("FRAME_COUNT = 49") ||
       !worker.includes("FPS = FRAME_COUNT / 6.0") ||
       !worker.includes("num_frames=FRAME_COUNT") ||
-      !worker.includes("fps=FPS")) {
+      !worker.includes("output_fps = FPS if duration_seconds == 6 else target_frames / duration_seconds") ||
+      !worker.includes("fps=output_fps")) {
     throw new Error("Private video output timing must encode all 49 model frames into exactly six seconds");
   }
 });
