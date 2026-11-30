@@ -250,6 +250,7 @@ internal fun NativeLicensedMusicSearch(
         delay(if (term.isBlank()) 0L else 450L)
         loading = true
         error = ""
+        tracks = emptyList()
         discoveryTracks = emptyList()
         try {
             val hints = NativeMusicSearchPolicy.languageHints(
