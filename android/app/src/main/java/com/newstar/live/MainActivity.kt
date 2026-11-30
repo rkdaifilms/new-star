@@ -1053,11 +1053,17 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
         try {
             val roomFocusFilter = focusedRoomId?.takeIf { it.isNotBlank() }
                 ?.let { "&id=eq.${Uri.encode(it)}" }.orEmpty()
-            val rows = NativeSupabase.get(
-                "/rest/v1/live_rooms?select=id,creator_id,room_title,room_description,hashtags,affiliate_url,location_name,visibility,capture_width,capture_height,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true&visibility=eq.public$roomFocusFilter&order=started_at.desc&limit=50",
-                session
-            )
-            val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            val loaded = if (focusedRoomId.isNullOrBlank()) {
+                val rows = NativeLiveRepository.getDiscoveryRooms(session, 50)
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            } else {
+                val roomFocusFilter = "&id=eq.${Uri.encode(focusedRoomId)}"
+                val rows = NativeSupabase.get(
+                    "/rest/v1/live_rooms?select=id,creator_id,room_title,room_description,hashtags,affiliate_url,location_name,visibility,capture_width,capture_height,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true&visibility=eq.public$roomFocusFilter&limit=1",
+                    session
+                )
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            }
             rooms = loaded
             val creatorIds = loaded.map { it.optString("creator_id") }.filter { it.isNotBlank() }.distinct()
             creatorProfiles = if (creatorIds.isEmpty()) emptyMap() else {
@@ -1105,6 +1111,14 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(rooms) { room ->
+                val roomId = room.optString("id")
+                LaunchedEffect(roomId, session.userId) {
+                    if (roomId.isNotBlank()) {
+                        runCatching {
+                            NativeLiveRepository.recordDiscoveryEvent(roomId, "impression", session)
+                        }
+                    }
+                }
                 val playback = room.optString("stream_playback_url")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
