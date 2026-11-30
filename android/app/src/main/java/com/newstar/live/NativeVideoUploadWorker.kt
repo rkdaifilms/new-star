@@ -227,7 +227,8 @@ class NativeVideoUploadWorker(
                         scanError
                     )
                 }
-                if (!scanOutcome.publishAllowed || scanOutcome.holdUpload || scanOutcome.scanStatus != "no_match") {
+                if (!scanOutcome.publishAllowed || scanOutcome.holdUpload ||
+                    scanOutcome.scanStatus !in setOf("no_match", "match_found")) {
                     val reason = if (scanOutcome.scanStatus == "match_found") {
                         "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
                     } else {
@@ -237,7 +238,11 @@ class NativeVideoUploadWorker(
                 }
                 val scanSessionId = scanOutcome.scanSessionId
                     ?: throw IllegalStateException("Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।")
-                copyrightStatus.set("Copyright Scan: सुरक्षित · Upload पूरा हो रहा है")
+                copyrightStatus.set(
+                    if (scanOutcome.scanStatus == "match_found")
+                        "Copyright match: वीडियो चलेगा · लाल Copyright badge · Monetization बंद"
+                    else "Copyright Scan: शुरुआती जाँच पूरी · Upload पूरा हो रहा है"
+                )
                 return scanSessionId
             }
             NativeVideoUploader.upload(
