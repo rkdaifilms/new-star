@@ -64,7 +64,7 @@ def main():
                 print(json.dumps({"step": step, "loss": losses[-1]}), flush=True)
             if step >= args.steps:
                 break
-    payload = {"format": "new-star-video-ddpm-v0", "config": {
+    payload = {"format": "new-star-video-ddpm-v1", "config": {
         "channels": args.channels, "frames": args.frames, "size": args.size,
         "diffusion_steps": schedule.steps}, "state_dict": model.cpu().state_dict(),
         "losses": losses, "dataset_audit": audit, "seed": args.seed}
