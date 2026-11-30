@@ -157,36 +157,24 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun expiredTusSessionsAreDetectedForNotFoundAndGone() {
-        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (404).")))
-        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (410).")))
-    }
-
-    @Test
-    fun nonExpiredTusFailuresDoNotResetTheUpload() {
-        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (403).")))
-        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IOException("network timeout")))
-    }
-
-    @Test
-    fun transientCloudflareAndAuthErrorsAreRetried() {
-        assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("Cloudflare offset mismatch"), 1))
+    fun transientProviderAndAuthErrorsAreRetried() {
+        assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("Mux transient offset mismatch"), 1))
         assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("JWT token expired 401"), 2))
         assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("resume check failed"), 2))
     }
 
     @Test
-    fun permanentValidationAndCloudflareCredentialErrorsAreNotRetried() {
+    fun permanentValidationAndProviderCredentialErrorsAreNotRetried() {
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalArgumentException("Unsupported video format"), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("Login account missing"), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
-            "Upload session failed: Cloudflare rejected the Stream API token; providerStatus: 401"
+            "Upload session failed: Mux rejected the upload credentials; providerStatus: 401"
         ), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
-            "Cloudflare upstream returned 403"
+            "Mux upload returned 403"
         ), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
-            "Cloudflare ने upload रोक दिया (400): invalid Upload-Metadata"
+            "Mux ने upload रोक दिया (400): invalid Upload-Metadata"
         ), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
             "Cloudflare ने upload रोक दिया (413): request body too large"
