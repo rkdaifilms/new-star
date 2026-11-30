@@ -4531,7 +4531,8 @@ private object NativeFeed {
             row.optString("user_id"),
             avatar,
             row.optString("music_copyright_status", "clear"),
-                row.optString("music_copyright_playback_policy", "review")
+                row.optString("music_copyright_playback_policy", "review"),
+            row.optBoolean("music_copyright_strike")
         )
     }
 
