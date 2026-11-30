@@ -62,7 +62,7 @@ test("native Android video upload uses resumable TUS chunks with authenticated M
   assert.match(nativeScreens, /NativeMuxTusUploader\\.upload/);
   assert.match(tusUploader, /Tus-Resumable/);
   assert.match(tusUploader, /Upload-Offset/);
-  assert.match(tusUploader, /application\\/offset\\+octet-stream/);
+  assert.ok(tusUploader.includes("application/offset+octet-stream"));
   assert.match(tusUploader, /queryOffset/);
   assert.match(nativeScreens, /"action", "create-upload"/);
   assert.match(nativeScreens, /"action", "upload-status"/);
