@@ -519,24 +519,15 @@ async function loadFeed(){
  $("loading").style.display="flex";$("empty").style.display="none";
  if(!db){$("loading").style.display="none";showEmpty("Supabase client नहीं मिला।");return;}
  try{
-  let rpcData=null,rpcError=null;
-  try{
-   const category=["Comedy","Music","Gaming","Tech","Vlogs"].includes(currentCategory)?currentCategory:null;
-   const result=await db.rpc("get_recommended_video_feed",{p_limit:50,p_offset:0,p_video_type:null,p_category:category});
-   rpcData=result.data;rpcError=result.error;
-  }catch(error){rpcError=error;}
-  // An RPC can succeed but return an empty list. In that case, query the
-  // public videos table directly instead of leaving the feed blank.
+  const category=["Comedy","Music","Gaming","Tech","Vlogs"].includes(currentCategory)?currentCategory:null;
+  // Use the staged recommendation RPC. Never fall back to a raw videos-table
+  // query: that would bypass privacy, ranking, and the 200-impression stage gate.
+  const {data:rpcData,error:rpcError}=await db.rpc("get_recommended_video_feed_v2",{
+   p_limit:50,p_offset:0,p_video_type:null,p_category:category,p_search:null
+  });
+  if(rpcError)throw new Error("Recommended feed unavailable: "+(rpcError.message||"Feed policy check failed."));
   const rpcVideos=Array.isArray(rpcData)?rpcData.filter(v=>v&&v.id&&typeof v.video_url==="string"&&v.video_url.trim()):[];
-  if(!rpcError&&rpcVideos.length){
-   videos=rpcVideos.map(v=>({...v,video_url:v.video_url.trim(),likes_count:Number(v.likes_count||0),views_count:Number(v.views_count||0)}));
-  }else{
-   if(rpcError)console.warn("Recommended feed RPC failed; using direct query:",rpcError.message||rpcError);
-   else console.info("Recommended feed RPC returned no playable video rows; using direct query.");
-   const direct=await loadDirectPublicFeed();
-   videos=direct.filter(v=>v&&v.id&&typeof v.video_url==="string"&&v.video_url.trim())
-    .map(v=>({...v,video_url:v.video_url.trim(),likes_count:Number(v.likes_count||0),views_count:Number(v.views_count||0)}));
-  }
+  videos=rpcVideos.map(v=>({...v,video_url:v.video_url.trim(),likes_count:Number(v.likes_count||0),views_count:Number(v.views_count||0)}));
   if(!videos.length)throw new Error("कोई playable public video नहीं मिला। वीडियो का Storage URL और publish status जाँचें।");
   videos=await resolveFeedVideoUrls(videos);
   await hydrateFeedVideoMetadata();
@@ -859,7 +850,17 @@ function renderVideo(){
   $("meta").textContent=numberFormat(currentVideo.views_count)+" views · "+mode+" · "+ratioLabel+" · "+width+"×"+height;
  };
  attachNewStarVideoSource(player,currentVideo.video_url);
- player.onplay=()=>{if(currentVideo&&String(currentVideo.id)===renderingId)startWatchSession(renderingId);};
+ player.onplay=()=>{
+  if(!currentVideo||String(currentVideo.id)!==renderingId||document.visibilityState!=="visible")return;
+  const duration=Number(currentVideo.duration_seconds)||0;
+  const isShort=currentVideo.video_type==="short"||(currentVideo.video_type!=="long"&&duration>0&&duration<=60);
+  const surface=isShort?"short_feed":"long_feed";
+  // Count a unique impression only after the video actually starts playing.
+  // The RPC is idempotent per viewer/video/surface and never increments views.
+  if(currentUser&&db)db.rpc("record_video_feed_impression",{p_video_id:renderingId,p_surface:surface})
+   .then(({error})=>{if(error)console.warn("Feed impression:",error.message);});
+  startWatchSession(renderingId);
+ };
  player.onpause=()=>{stopWatchSession();};
  player.play().catch(()=>{$("playHint").style.display="block";});
  player.onended=()=>{stopWatchSession();};
