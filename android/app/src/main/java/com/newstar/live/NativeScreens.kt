@@ -147,6 +147,42 @@ fun NativeAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val mime = context.contentResolver.getType(uri)?.substringBefore(";")?.lowercase()
+                        ?: throw IllegalStateException("चुनी गई image का format नहीं पहचाना गया।")
+                    require(mime in setOf("image/png", "image/jpeg", "image/webp")) {
+                        "PNG, JPEG या WebP image चुनें।"
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("चुनी गई image पढ़ी नहीं जा सकी।")
+                        input.use { stream ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 6 * 1024 * 1024) { "Image 6 MB से छोटी होनी चाहिए।" }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    }
+                    require(bytes.size > 100) { "चुनी गई image खाली है।" }
+                    editImageBytes = bytes
+                    editImageMime = mime
+                    error = ""
+                } catch (e: Exception) {
+                    error = e.message ?: "Image attach नहीं हो सकी।"
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
@@ -5204,6 +5240,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var generatedImage by remember { mutableStateOf<Bitmap?>(null) }
     var generatedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var generatedImageMime by remember { mutableStateOf("image/png") }
+    var editImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var editImageMime by remember { mutableStateOf("image/jpeg") }
     var imageRatio by remember { mutableStateOf("16:9") }
     var imageSize by remember { mutableStateOf("1K") }
     var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -5714,9 +5752,11 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             ) { Text(if (busy) "Working…" else "Ask AI") }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
-                enabled = !busy && !recording && prompt.isNotBlank() && (!privateOnly || privateImageReady),
+                enabled = !busy && !recording && (prompt.isNotBlank() || editImageBytes != null) && (!privateOnly || privateImageReady),
                 onClick = {
                     val text = prompt.trim()
+                    val sourceBytes = editImageBytes
+                    val imagePrompt = text.ifBlank { "Transform this image into a polished animated cartoon illustration. Preserve the main subject and composition." }
                     busy = true
                     error = ""
                     generatedImage?.recycle()
@@ -5724,11 +5764,20 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     generatedImageBytes = null
                     scope.launch {
                         try {
-                            require(text.length <= 1800) { "Image prompt 1,800 characters से छोटा रखें।" }
+                            require(imagePrompt.length <= 1800) { "Image prompt 1,800 characters से छोटा रखें।" }
+                            val request = JSONObject()
+                                .put("action", "image")
+                                .put("prompt", imagePrompt)
+                                .put("aspectRatio", imageRatio)
+                                .put("imageSize", imageSize)
+                                .put("language", currentAppLanguage())
+                            if (sourceBytes != null) {
+                                request.put("image", Base64.encodeToString(sourceBytes, Base64.NO_WRAP))
+                                    .put("mimeType", editImageMime)
+                            }
                             val response = NativeSupabase.invokeFunction(
                                 "ai-gateway",
-                                JSONObject().put("action", "image").put("prompt", text)
-                                    .put("aspectRatio", imageRatio).put("imageSize", imageSize).put("language", currentAppLanguage()),
+                                request,
                                 session
                             )
                             if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "Image generation failed"))
@@ -5757,6 +5806,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             generatedImage = preview
                             generatedImageBytes = bytes
                             generatedImageMime = mime
+                            editImageBytes = null
                             prompt = ""
                         } catch (e: Exception) {
                             error = e.message ?: "Image generation असफल हुई।"
@@ -5764,6 +5814,14 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     }
                 }
             ) { Text("Create Image") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            OutlinedButton(enabled = !busy && !recording, onClick = { sourceImagePicker.launch("image/*") }) {
+                Text(if (editImageBytes == null) "Choose image to edit / cartoon" else "Source image selected")
+            }
+            if (editImageBytes != null) {
+                TextButton(enabled = !busy, onClick = { editImageBytes = null }) { Text("Remove") }
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Video ratio", style = MaterialTheme.typography.labelMedium)
