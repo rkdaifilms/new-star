@@ -73,7 +73,7 @@ internal object NativeMusicSearchPolicy {
         localeCountry: String?
     ): String? {
         val validCountries = Locale.getISOCountries().toSet()
-        return listOf(savedCountry, networkCountry, simCountry, localeCountry)
+        return listOf(networkCountry, simCountry, savedCountry, localeCountry)
             .firstNotNullOfOrNull { candidate ->
                 candidate?.trim()?.uppercase(Locale.ROOT)?.takeIf { it in validCountries }
             }
