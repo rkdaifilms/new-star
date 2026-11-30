@@ -139,3 +139,17 @@ test("dormant pending recipients expire and can recover when that viewer returns
   assert.match(recoveryMigration, /status in \('pending','delivered','expired'\)/);
   assert.match(recoveryMigration, /r\.status = 'pending'/);
 });
+
+
+const androidManifest = await readFile(new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
+const androidMain = await readFile(new URL("../android/app/src/main/java/com/newstar/live/MainActivity.kt", import.meta.url), "utf8");
+
+test("native Android share and referral navigation do not depend on website hosting", () => {
+  assert.doesNotMatch(androidManifest, /vercel|netlify/i);
+  assert.doesNotMatch(androidMain, /new-star-delta\.vercel\.app|netlify\.app/i);
+  assert.match(androidManifest, /android:scheme="com\.newstar\.live" android:host="video"/);
+  assert.match(androidManifest, /android:scheme="com\.newstar\.live" android:host="live"/);
+  assert.match(androidManifest, /android:scheme="com\.newstar\.live" android:host="referral"/);
+  assert.match(androidMain, /Uri\.Builder\(\)\.scheme\("com\.newstar\.live"\)\.authority\("video"\)/);
+  assert.match(androidMain, /uri\.host\.equals\("referral", ignoreCase = true\)/);
+});
