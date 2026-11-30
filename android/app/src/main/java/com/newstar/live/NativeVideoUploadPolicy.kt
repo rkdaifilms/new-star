@@ -48,14 +48,16 @@ object NativeVideoUploadPolicy {
         return durationMillis / 1000L + if (durationMillis % 1000L == 0L) 0L else 1L
     }
 
-    fun videoType(durationSeconds: Long, width: Int, height: Int): String {
+    fun videoType(durationSeconds: Long, width: Int, height: Int, rotationDegrees: Int = 0): String {
         require(durationSeconds in 1..MAX_VIDEO_DURATION_SECONDS.toLong()) {
             "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
         }
         require(width > 0 && height > 0) { "वीडियो का aspect ratio पढ़ा नहीं जा सका।" }
-        // A video is a Short only when it is both <= 60 seconds and portrait.
-        // Landscape/square clips are Long even when they are shorter than 60 seconds.
-        return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS && height > width) "short" else "long"
+        // MediaMetadataRetriever may report encoded dimensions before rotation.
+        // Swap them for 90°/270° videos so portrait phone recordings classify correctly.
+        val quarterTurn = Math.floorMod(rotationDegrees, 180) != 0
+        val isPortrait = if (quarterTurn) width > height else height > width
+        return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS && isPortrait) "short" else "long"
     }
 
     fun normalizeUploadFormat(format: String): String {
