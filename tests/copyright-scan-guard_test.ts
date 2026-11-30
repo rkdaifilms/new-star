@@ -118,9 +118,9 @@ Deno.test("native video selection resets old copyright approval and carries the 
   for (const required of [
     "NativeCopyrightScan.scan(",
     "async(Dispatchers.IO)",
-    "requireClearScanSession()",
+    "requirePublishableScanSession()",
     "checkScan = {",
-    "beforeFinalize = { requireClearScanSession() }"
+    "beforeFinalize = { requirePublishableScanSession() }"
   ]) {
     if (!worker.includes(required)) throw new Error("Parallel native scan/upload wiring missing: " + required);
   }
