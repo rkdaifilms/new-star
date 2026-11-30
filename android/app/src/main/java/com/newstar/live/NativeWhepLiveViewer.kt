@@ -137,12 +137,12 @@ internal class NativeWhepViewer private constructor(
                 override fun onIceConnectionReceivingChange(receiving: Boolean) {}
                 override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
                 override fun onIceCandidate(candidate: IceCandidate) {}
-                override fun onIceCandidatesRemoved(candidates: Array<IceCandidate>) {}
+                override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
                 override fun onAddStream(stream: MediaStream) {}
                 override fun onRemoveStream(stream: MediaStream) {}
                 override fun onDataChannel(channel: DataChannel) {}
                 override fun onRenegotiationNeeded() {}
-                override fun onAddTrack(receiver: RtpReceiver, streams: Array<MediaStream>) {
+                override fun onAddTrack(receiver: RtpReceiver, streams: Array<out MediaStream>) {
                     receiver.track()?.let { viewer?.onTrack(it) }
                 }
                 override fun onTrack(transceiver: RtpTransceiver) {
