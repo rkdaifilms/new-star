@@ -30,7 +30,7 @@ create or replace function public.record_live_discovery_event(
 ) returns boolean
 language plpgsql
 security definer
-set search_path = public, auth, pg_temp
+set search_path = ''
 as $$
 declare
   v_user_id uuid := auth.uid();
@@ -39,6 +39,7 @@ begin
     raise exception 'Authentication required';
   end if;
   if p_event_id is null or p_room_id is null
+     or p_event_type is null
      or p_event_type not in ('impression','watch','like','comment','share','follow','hide','report')
      or coalesce(p_watch_seconds, 0) < 0 or coalesce(p_watch_seconds, 0) > 30
      or (p_event_type <> 'watch' and coalesce(p_watch_seconds, 0) <> 0) then
