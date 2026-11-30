@@ -94,7 +94,7 @@ test("recipient cohort migration uses unique eligible recipients and playback-co
 const explicitFormatMigration = await readFile(new URL("../supabase/migrations/20261130173000_respect_explicit_video_type_in_feed.sql", import.meta.url), "utf8");
 
 test("explicit Long/Short selection takes priority over duration in both feed RPCs", () => {
-  assert.equal((explicitFormatMigration.match(/when v\.video_type in \('short','long'\) then v\.video_type/g) || []).length, 4);
+  assert.equal((explicitFormatMigration.match(/when v\.video_type in \('short','long'\) then v\.video_type/g) || []).length, 5);
   assert.doesNotMatch(explicitFormatMigration, /duration_seconds\s+is\s+not\s+null\s+then\s+case\s+when\s+v\.duration_seconds\s*<=\s*60/i);
   assert.match(explicitFormatMigration, /create or replace function public\.get_recommended_video_feed_v2/i);
   assert.match(explicitFormatMigration, /create or replace function public\.record_video_feed_impression/i);
