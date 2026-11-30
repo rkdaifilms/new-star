@@ -18,7 +18,8 @@ Deno.test("copyright scan never treats no fingerprint match as proof of copyrigh
   const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   for (const required of [
     'scanStatus = recognized ? "match_found" : "no_match"',
-    "publishAllowed = !recognized",
+    "publishAllowed = true",
+    "const holdUpload = false",
     "This is not copyright clearance",
     "rights_attestation_required: true",
     "publish_allowed: false"
@@ -27,11 +28,12 @@ Deno.test("copyright scan never treats no fingerprint match as proof of copyrigh
   }
 });
 
-Deno.test("copyright fingerprint matches and provider errors both hold publication for rights review", async () => {
+Deno.test("fingerprint matches publish with a video-level badge while provider errors remain private", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   for (const required of [
     'scanStatus = recognized ? "match_found" : "no_match"',
-    "hold_upload: recognized",
+    "hold_upload: holdUpload",
+    "playback is allowed with a copyright review badge",
     'recordScan("inconclusive", false, true, false)',
     'recordScan("scan_error", false, true, false)',
     'recordScan("unavailable", false, true, false)',
@@ -56,7 +58,7 @@ Deno.test("copyright scan sessions are private, one-time, and required for every
     "new.licensed_music_track_id is not distinct from old.licensed_music_track_id",
     "if new.licensed_music_track_id is not null then",
     "auth.uid()::text is distinct from new.user_id",
-    "v_scan.scan_status <> 'no_match'",
+    "v_scan.scan_status not in ('no_match','match_found')",
     "v_scan.expires_at <= now()",
     "v_scan.consumed_at is not null",
     "set consumed_at = now(), video_id = new.id",
@@ -70,12 +72,12 @@ Deno.test("copyright scan sessions are private, one-time, and required for every
   }
 });
 
-Deno.test("copyright scanner records auditable sessions and never authorizes unavailable or matched audio", async () => {
+Deno.test("copyright scanner records auditable sessions and permits only reviewed fingerprint matches", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
   for (const required of [
     'admin.from("music_copyright_scan_sessions").insert',
     'recordScan("unavailable", false, true, false)',
-    'recordScan(scanStatus, publishAllowed, recognized, recognized, matches)',
+    'recordScan(scanStatus, publishAllowed, holdUpload, recognized, matches)',
     'recordScan("no_match", true, false, false)',
     'recordScan("inconclusive", false, true, false)',
     'payload.rights_attested !== true',
@@ -146,6 +148,22 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
     "coalesce(v.creator_monetization_excluded,false)=false"
   ]) {
     if (!migration.includes(required)) throw new Error("Video-level copyright migration policy missing: " + required);
+  }
+
+  for (const required of [
+    "new.music_copyright_status := 'quarantined'",
+    "new.creator_monetization_excluded := true",
+    "v_scan.scan_status not in ('no_match','match_found')",
+    "p_status in ('passed','match_found')",
+    "music_copyright_strike = false",
+    "creator_monetization_excluded = (p_status='match_found')"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Fingerprint-match playback policy missing: " + required);
+  }
+
+  const worker = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
+  if (!worker.includes("video is published with a copyright review badge")) {
+    throw new Error("Cloudflare fingerprint-match playback explanation missing");
   }
 
   const webhook = await Deno.readTextFile(new URL("../supabase/functions/music-copyright-webhook/index.ts", import.meta.url));
