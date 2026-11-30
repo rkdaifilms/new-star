@@ -154,7 +154,13 @@ internal class NativeWhepViewer private constructor(
             } finally { c.disconnect() }
         }
 
-        suspend fun start(context: Context, endpoint: String): NativeWhepViewer = withContext(Dispatchers.IO) {
+        suspend fun start(
+            context: Context,
+            endpoint: String,
+            iceServers: List<PeerConnection.IceServer> = listOf(
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
+            )
+        ): NativeWhepViewer = withContext(Dispatchers.IO) {
             require(endpoint.startsWith("https://")) { "Cloudflare WHEP playback URL अमान्य है।" }
             init(context)
             val egl = EglBase.create()
@@ -180,9 +186,8 @@ internal class NativeWhepViewer private constructor(
                 override fun onConnectionChange(s: PeerConnection.PeerConnectionState) { viewer?.updatePeerState(s) }
                 override fun onStandardizedIceConnectionChange(s: PeerConnection.IceConnectionState) {}
             }
-            val config = PeerConnection.RTCConfiguration(
-                listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
-            ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
+            val config = PeerConnection.RTCConfiguration(iceServers)
+                .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
             val peer = factory.createPeerConnection(config, observer)
                 ?: run { factory.dispose(); egl.release(); error("WebRTC peer connection नहीं बन पाया।") }
             val viewer = NativeWhepViewer(factory, egl, peer, endpoint)
