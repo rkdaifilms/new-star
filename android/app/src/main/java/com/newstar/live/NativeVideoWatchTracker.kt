@@ -79,14 +79,21 @@ internal class NativeVideoWatchTracker(
                 if (closed || !initialPlayback.first || activeSessionId != null) return@withLock
                 try {
                     if (!impressionRecorded && feedSurface in setOf("short_feed", "long_feed")) {
-                        NativeSupabase.post(
-                            "/rest/v1/rpc/record_video_feed_impression",
-                            JSONObject()
-                                .put("p_video_id", videoId)
-                                .put("p_surface", feedSurface),
-                            current
-                        )
-                        impressionRecorded = true
+                        try {
+                            NativeSupabase.post(
+                                "/rest/v1/rpc/record_video_feed_impression",
+                                JSONObject()
+                                    .put("p_video_id", videoId)
+                                    .put("p_surface", feedSurface),
+                                current
+                            )
+                            impressionRecorded = true
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            // Do not let a transient analytics failure suppress the real watch session.
+                            // A later playback start can retry the idempotent impression RPC.
+                        }
                     }
                     val response = NativeSupabase.post(
                         "/rest/v1/rpc/start_video_watch_session",
