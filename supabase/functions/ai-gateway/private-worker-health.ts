@@ -8,6 +8,7 @@ export type PrivateWorkerHealth = {
   modelLoaded: boolean | null;
   service: string | null;
   reason?: string;
+  supportedLanguages?: string[];
 };
 
 function safeBaseUrl(value: string): string | null {
@@ -57,6 +58,9 @@ export async function probePrivateWorker(
       healthy: true,
       modelLoaded,
       service: typeof data.service === "string" ? data.service.slice(0, 80) : null,
+      supportedLanguages: Array.isArray(data.supported_languages)
+        ? data.supported_languages.filter((value: unknown): value is string => typeof value === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i.test(value)).slice(0, 100)
+        : [],
     };
   } catch (error) {
     return {
