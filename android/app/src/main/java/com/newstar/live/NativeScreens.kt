@@ -4368,6 +4368,9 @@ internal object NativeVideoUploader {
                             onChunkCompleted = { nextOffset ->
                                 draft.put("offset", nextOffset)
                                 NativeUploadDraftStore.save(context, session.userId, draft)
+                            },
+                            onStatus = { message ->
+                                progressScope.launch { onStatus(message) }
                             }
                         )
                     }
