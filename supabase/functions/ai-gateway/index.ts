@@ -1448,7 +1448,7 @@ Deno.serve(async (req: Request) => {
           developerApiKeys: { supported: true, configured: true },
           speechGeneration: { supported: true, configured: speech.configured, reachable: speech.reachable, healthy: speech.healthy, reason: "Only installed and licensed Piper language voices can generate speech" },
           speechTranscription: { supported: true, configured: speech.configured, reachable: speech.reachable, healthy: speech.healthy, modelLoaded: speech.modelLoaded },
-          videoGeneration: { supported: true, configured: video.configured, reachable: video.reachable, healthy: video.healthy, reason: "Private GPU video worker currently produces 480p, 6-second clips" },
+          videoGeneration: { supported: true, configured: video.configured, reachable: video.reachable, healthy: video.healthy, reason: "Private GPU video worker produces 480p, 6-second clips or 15-second clips assembled from three generated segments" },
           webSearch: { supported: true, configured: search.configured, reachable: search.reachable, healthy: search.healthy, reason: "Only pages crawled into the private index are searchable" }
         },
         health: {
