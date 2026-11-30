@@ -4646,7 +4646,7 @@ fun NativeGamingScreen(
                 }
             }
         }
-        Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। सूची में फोन के installed और launchable ऐप दिखते हैं; हर ऐप गेम नहीं होता। LIVE eligibility server पर जाँची जाएगी。")
+        Text("New Star Live Gaming फोन की स्क्रीन और गेम ऑडियो प्रसारित करता है। सूची में फोन के installed और launchable ऐप दिखते हैं; हर ऐप गेम नहीं होता। LIVE eligibility server पर जाँची जाएगी।")
         Card(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
