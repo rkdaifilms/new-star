@@ -47,13 +47,13 @@ internal class NativeWhepViewer private constructor(
 
     private fun onTrack(track: MediaStreamTrack) {
         when (track.kind()) {
-            MediaStreamTrack.MEDIA_TYPE_VIDEO -> {
+            "video" -> {
                 val next = track as? VideoTrack ?: return
                 video?.let { old -> renderer?.let(old::removeSink) }
                 video = next
                 renderer?.let(next::addSink)
             }
-            MediaStreamTrack.MEDIA_TYPE_AUDIO -> (track as? AudioTrack)?.setEnabled(true)
+            "audio" -> (track as? AudioTrack)?.setEnabled(true)
         }
     }
 
