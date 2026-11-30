@@ -20,17 +20,40 @@ a{color:inherit}.wrap{max-width:1180px;margin:auto;padding:24px 18px 60px}.top{d
 <div class="card"><div class="metric" id="testedMetric">—</div><div class="metric-label">Private modules configured (not generation-tested)</div></div>
 </section>
 <section class="section" id="modules"><h2>Engine modules</h2><div class="modules">
-<article class="card module"><div class="module-head"><h3>Chat & language detection</h3><span class="status">Needs live test</span></div><p>Gateway routing and same-language response. In private mode, a configured and reachable New Star model is required.</p><a class="btn" href="new-star-ai.html">Test chat ↗</a></article>
-<article class="card module"><div class="module-head"><h3>Voice · speech to text</h3><span class="status">Needs live test</span></div><p>The browser records audio, but private speech recognition is not deployed. Self-hosted mode reports transcription unavailable.</p><a class="btn" href="new-star-ai.html">Test microphone ↗</a></article>
-<article class="card module"><div class="module-head"><h3>Voice · text to speech</h3><span class="status">Needs live test</span></div><p>Private speech synthesis is not deployed. Self-hosted mode blocks external speech providers.</p><a class="btn" href="new-star-ai.html">Test speech ↗</a></article>
-<article class="card module"><div class="module-head"><h3>Image generation</h3><span class="status">Needs live test</span></div><p>Private image generation worker is not deployed. Self-hosted mode blocks external image providers.</p><a class="btn" href="new-star-ai.html">Test image ↗</a></article>
-<article class="card module"><div class="module-head"><h3>Video generation</h3><span class="status">Not verified</span></div><p>Private video model and GPU job worker are not deployed. Self-hosted mode blocks external video generation and polling.</p><a class="btn" href="new-star-ai.html">Open video tools ↗</a></article>
+<article class="card module"><div class="module-head"><h3>Chat & language detection</h3><span class="status">Needs live test</span></div><p>Private GGUF model through llama.cpp. QLoRA fine-tuning scaffolding exists; no New Star foundation weights have been trained or deployed.</p><a class="btn" href="new-star-ai.html">Test chat ↗</a></article>
+<article class="card module"><div class="module-head"><h3>Voice · speech to text</h3><span class="status">Needs live test</span></div><p>Faster-Whisper transcription with automatic language detection. The worker is coded; the GPU host and model must be deployed before live inference.</p><a class="btn" href="new-star-ai.html">Test microphone ↗</a></article>
+<article class="card module"><div class="module-head"><h3>Voice · text to speech</h3><span class="status">Needs live test</span></div><p>Piper text-to-speech uses only installed voice files. The health endpoint reports the exact configured languages; missing language voices are not silently substituted.</p><a class="btn" href="new-star-ai.html">Test speech ↗</a></article>
+<article class="card module"><div class="module-head"><h3>Image generation</h3><span class="status">Needs live test</span></div><p>SDXL Turbo text-to-image plus private image-to-image editing for PNG/JPEG/WebP. Current output is 1K; 2K/4K are not enabled.</p><a class="btn" href="new-star-ai.html">Test image ↗</a></article>
+<article class="card module"><div class="module-head"><h3>Video generation</h3><span class="status">Not verified</span></div><p>CogVideoX-2b worker code supports 480p 6s and 15s jobs; 15s is assembled from three model passes. A private Piper voice-over is attached when that language voice is installed. GPU inference is not yet verified.</p><a class="btn" href="new-star-ai.html">Open video tools ↗</a></article>
 <article class="card module"><div class="module-head"><h3>Search & research</h3><span class="status">Needs live test</span></div><p>A private crawler and search index are not deployed. Self-hosted mode only accepts a configured New Star Search endpoint.</p><a class="btn" href="new-star-ai.html">Test search ↗</a></article>
 <article class="card module"><div class="module-head"><h3>Provider routing</h3><span class="status">Configuration gated</span></div><p>Private mode must not contact OpenAI, Gemini or OpenRouter. Normal provider mode is a separate configuration.</p><button class="btn" id="checkBtn">Check gateway ↻</button></article>
 <article class="card module"><div class="module-head"><h3>New Star hosted model</h3><span class="status">Not deployed</span></div><p>Hosted-model adapter blueprint exists. No independently trained and deployed New Star foundation weights are confirmed.</p><span class="pill">GPU host · model weights · API key pending</span></article>
 <article class="card module"><div class="module-head"><h3>API & authentication</h3><span class="status">Auth required</span></div><p>The gateway validates a signed-in user session before returning provider status or processing requests.</p><a class="btn" href="new-star-ai.html">Open AI app ↗</a></article>
 <article class="card module" id="visionModule"><div class="module-head"><h3>Vision · image understanding</h3><span class="status" id="visionStatus">Needs live test</span></div><p id="visionDescription">Private vision worker configuration is required for image analysis in self-hosted mode.</p><a class="btn" href="new-star-ai.html">Test image understanding ↗</a></article>
 </div></section>
+<section class="section" id="model-stack">
+ <div class="card">
+  <h2>Implemented model pipeline and limits</h2>
+  <div class="checkline"><span>Chat / coding / stories</span><strong>Operator-configured GGUF via llama.cpp</strong></div>
+  <div class="checkline"><span>Fine-tuning path</span><strong>QLoRA for Qwen2.5-3B-Instruct base</strong></div>
+  <div class="checkline"><span>Image generation / cartoon edit</span><strong>SDXL Turbo · 1K · text + image-to-image</strong></div>
+  <div class="checkline"><span>Video generation</span><strong>CogVideoX-2b · 480p · 6s / 15s</strong></div>
+  <div class="checkline"><span>Speech recognition</span><strong>Faster-Whisper · automatic language detection</strong></div>
+  <div class="checkline"><span>Voice-over / spoken replies</span><strong>Piper · only installed language voices</strong></div>
+  <div class="checkline"><span>Search / vision</span><strong>Separate private workers and indexes</strong></div>
+  <p class="muted" style="margin:12px 0 0">These are separate model workers behind New Star's private API, not one single model. Source code and CI passing do not prove that GPU weights are downloaded or that live image/video generation has passed.</p>
+ </div>
+</section>
+<section class="section" id="deployment-gaps">
+ <div class="card">
+  <h2>Still required before creators can use the private engine</h2>
+  <div class="checkline"><span>GPU host + persistent model cache</span><strong>Not deployed</strong></div>
+  <div class="checkline"><span>Private HTTPS worker endpoints + unique keys</span><strong>Not deployed</strong></div>
+  <div class="checkline"><span>Supabase voice-over status migration</span><strong>Not applied</strong></div>
+  <div class="checkline"><span>Real GPU image / video / voice inference tests</span><strong>Not run</strong></div>
+  <div class="checkline"><span>New Star foundation model training from scratch</span><strong>Not started</strong></div>
+ </div>
+</section>
 <section class="section checks"><div class="card"><h2>Runtime diagnostics</h2><div class="checkline"><span>Gateway endpoint</span><strong id="gatewayState">Not checked</strong></div><div class="checkline"><span>Provider secret status</span><strong>Requires sign-in</strong></div><div class="checkline"><span>Generation end-to-end</span><strong>Not yet tested</strong></div><div class="checkline"><span>Standalone foundation model</span><strong>Not deployed</strong></div><div class="checkline"><span>Last check</span><strong id="lastCheck">—</strong></div><button class="btn primary" id="runCheck" style="margin-top:14px">Run gateway check</button><pre id="output" aria-live="polite">Press “Run gateway check” to test whether the deployed Edge Function responds. This check does not generate content or reveal API secrets.</pre></div>
 <div class="card"><h2>How to test the real features</h2><div class="notice">Use your signed-in New Star account in the AI app. This dashboard does not ask you to paste passwords, API keys or access tokens.</div><div class="checkline"><span>1. Chat</span><a href="new-star-ai.html">Open chat ↗</a></div><div class="checkline"><span>2. Image / voice / search / video</span><a href="new-star-ai.html">Open AI Engine ↗</a></div><div class="checkline"><span>3. Video generation</span><span>Record actual result</span></div><div class="checkline"><span>4. Report a failure</span><span>Copy the error shown in the AI Engine</span></div></div></section>
 <footer class="foot">New Star AI Engine · Control Room · This is a diagnostics surface, not a claim that every listed capability is production-ready. Provider keys stay server-side.</footer>
