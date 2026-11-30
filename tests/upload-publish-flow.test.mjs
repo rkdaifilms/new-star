@@ -59,7 +59,7 @@ test("native Android upload survives gallery providers without persistable URI g
 });
 
 test("native Android video upload uses resumable TUS chunks with authenticated Mux Direct Upload creation", () => {
-  assert.match(nativeScreens, /NativeMuxTusUploader\\.upload/);
+  assert.ok(nativeScreens.includes("NativeMuxTusUploader.upload"));
   assert.match(tusUploader, /Tus-Resumable/);
   assert.match(tusUploader, /Upload-Offset/);
   assert.ok(tusUploader.includes("application/offset+octet-stream"));
@@ -68,7 +68,7 @@ test("native Android video upload uses resumable TUS chunks with authenticated M
   assert.match(nativeScreens, /"action", "upload-status"/);
   assert.match(nativeScreens, /video_provider", "mux"/);
   assert.match(nativeScreens, /video-url/);
-  assert.doesNotMatch(nativeScreens, /MuxUpload\\.Builder/);
+  assert.ok(!nativeScreens.includes("MuxUpload.Builder"));
   assert.doesNotMatch(nativeScreens, /cloudflare-tus-proxy/);
 });
 test("native creator profile keeps video type filters compact", () => {
