@@ -2749,6 +2749,8 @@ fun NativeUploadScreen(session: NativeSession) {
         if (uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
         try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
         catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
+        try { NativeVideoUploadPolicy.requireUploadFormatDuration(sourceDurationSeconds.toLong(), uploadFormat) }
+        catch (error: Exception) { status = error.message ?: "Video format और duration मेल नहीं खाते।"; return }
         if (pendingAudioEdits) {
             status = "पहले ⋮ > Edit में Apply edits करें।"
             editing = true
