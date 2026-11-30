@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     private var pendingGamingSession: NativeSession? = null
     private var pendingGamingRoomId: String? = null
     private var pendingGamingWhip: String? = null
+    private var pendingGamingIceServersJson: String? = null
     private var activeGamingRoomId: String? = null
     private val activeGamingRoomState = mutableStateOf<String?>(null)
     private var activeGamingSession: NativeSession? = null
@@ -137,12 +138,14 @@ class MainActivity : ComponentActivity() {
         val session = pendingGamingSession
         val roomId = pendingGamingRoomId
         val whip = pendingGamingWhip
+        val iceServersJson = pendingGamingIceServersJson
         val shareSystemAudio = pendingGamingShareSystemAudio
         val captureWidth = pendingGamingCaptureWidth
         val captureHeight = pendingGamingCaptureHeight
         pendingGamingSession = null
         pendingGamingRoomId = null
         pendingGamingWhip = null
+        pendingGamingIceServersJson = null
         pendingGamingShareSystemAudio = false
         if (result.resultCode == Activity.RESULT_OK && result.data != null && session != null && roomId != null && whip != null) {
             val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -151,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 putExtra(GamingStreamService.RESULT_CODE, result.resultCode)
                 putExtra(GamingStreamService.RESULT_DATA, result.data)
                 putExtra(GamingStreamService.WHIP_URL, whip)
+                putExtra(GamingStreamService.ICE_SERVERS_JSON, iceServersJson)
                 putExtra(GamingStreamService.INCLUDE_MIC, micGranted)
                 putExtra(GamingStreamService.INCLUDE_SYSTEM_AUDIO, shareSystemAudio && micGranted)
                 putExtra(GamingStreamService.CAPTURE_WIDTH, captureWidth)
@@ -423,6 +427,14 @@ class MainActivity : ComponentActivity() {
                 pendingGamingSession = session
                 pendingGamingRoomId = roomId
                 pendingGamingWhip = response.getString("whip_url")
+                val iceServers = NativeLiveRepository.getIceServers(session)
+                pendingGamingIceServersJson = JSONArray().apply {
+                    iceServers.forEach { server ->
+                        put(JSONObject().put("urls", JSONArray(server.urls))
+                            .put("username", server.username)
+                            .put("credential", server.password))
+                    }
+                }.toString()
                 pendingGamingShareSystemAudio = shareSystemAudio && micGranted &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
                 pendingGamingCaptureWidth = captureWidth
