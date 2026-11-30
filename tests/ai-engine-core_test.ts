@@ -537,6 +537,9 @@ Deno.test("Creator Studio UI does not advertise removed external video dependenc
   if (!html.includes("In private-only mode, replies use only the configured New Star model")) {
     throw new Error("Chat capability card must state private-only inference routing");
   }
+  if (!html.includes("Private Search uses only New Star's own indexed pages")) {
+    throw new Error("Private search capability card must identify the New Star private index");
+  }
   if (!html.includes("never falls back to an external search provider")) {
     throw new Error("Search capability card must describe private-mode provider isolation");
   }
