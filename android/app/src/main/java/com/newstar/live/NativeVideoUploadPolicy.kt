@@ -117,7 +117,12 @@ object NativeVideoUploadPolicy {
         if (messages.any { message ->
                 message.contains("Cloudflare rejected the Stream API token", ignoreCase = true) ||
                     Regex("""providerStatus["':\s]*[:=]?\s*(401|403)""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
-                    Regex("""Cloudflare.*(?:401|403)|(?:401|403).*Cloudflare""", RegexOption.IGNORE_CASE).containsMatchIn(message)
+                    Regex("""Cloudflare.*(?:401|403)|(?:401|403).*Cloudflare""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
+                    // These TUS PATCH responses indicate a permanent request/file
+                    // validation failure. Repeating a multi-gigabyte upload cannot
+                    // repair malformed metadata or an unsupported payload.
+                    Regex("""Cloudflare ने upload रोक दिया \((400|413|415|422)\)""", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(message)
             }) return false
         return generateSequence(error) { it.cause }.any { cause ->
             val message = cause.message.orEmpty()
