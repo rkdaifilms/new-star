@@ -472,24 +472,12 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
         finally { loading = false }
     }
 
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
-        MaterialTheme.colorScheme.surface,
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f),
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-    )))) {
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.size(250.dp).offset(x = 190.dp, y = 110.dp)
-            .background(Brush.radialGradient(listOf(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                androidx.compose.ui.graphics.Color.Transparent
-            )), CircleShape))
-        Box(Modifier.size(210.dp).offset(x = (-90).dp, y = 390.dp)
-            .background(Brush.radialGradient(listOf(
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.13f),
-                androidx.compose.ui.graphics.Color.Transparent
-            )), CircleShape))
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text("Profile", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -589,13 +577,12 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary) }
                 }
             }
-            Column(Modifier.fillMaxWidth()
-                .padding(top = 8.dp)
-                .shadow(12.dp, RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f), RoundedCornerShape(24.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(fullName.ifBlank { username.ifBlank { session.email } },
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("@${username.ifBlank { "creator" }}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -623,9 +610,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit Profile") }
-                    OutlinedButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) {
-                        Text("Refresh")
-                    }
                 }
             }
             if (editing) {
@@ -839,7 +823,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
                 }
             } else {
-                Text(bio)
                 if (education.isNotBlank()) {
                     Text("Education", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                     Text(education, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -895,15 +878,15 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 Text("इस श्रेणी में अभी कोई वीडियो नहीं है।", modifier = Modifier.padding(vertical = 28.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                filteredVideos.chunked(3).forEach { rowItems ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                filteredVideos.chunked(2).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowItems.forEach { item ->
                             val profileVideoId = item.optString("id")
                             val videoIndex = filteredVideos.indexOfFirst { it.optString("id") == profileVideoId }
                             val isShort = item.optString("video_type").equals("short", true)
                             Box(
                                 Modifier.weight(1f).aspectRatio(if (isShort) 9f / 16f else 16f / 9f)
-                                    .clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                     .clickable(enabled = item.optString("playback_url").startsWith("https://")) {
                                         activeProfileVideoIndex = videoIndex
                                     }
@@ -941,7 +924,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                                 ) { Text("⋮", color = androidx.compose.ui.graphics.Color.White) }
                             }
                         }
-                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(2 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
