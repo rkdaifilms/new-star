@@ -56,11 +56,16 @@ test("native Android upload survives gallery providers without persistable URI g
   assert.match(nativeScreens, /fileUriSize/);
 });
 
-test("native Android TUS upload uses JWT auth without impersonating a web Origin", () => {
-  assert.match(nativeScreens, /Native Android upload is JWT-authenticated/);
-  assert.doesNotMatch(nativeScreens, /setRequestProperty\("Origin"/);
-  assert.match(tusProxy, /if \(origin && !ALLOWED_ORIGINS\.has\(origin\)\)/);
-  assert.match(tusProxy, /Valid login required/);
+test("native Android video upload uses the Mux SDK with authenticated Direct Upload creation", () => {
+  assert.match(nativeScreens, /MuxUploadSdk\.initialize/);
+  assert.match(nativeScreens, /MuxUploadManager\.findUploadByFile/);
+  assert.match(nativeScreens, /MuxUpload\.Builder/);
+  assert.match(nativeScreens, /retriesPerChunk\(5\)/);
+  assert.match(nativeScreens, /"action", "create-upload"/);
+  assert.match(nativeScreens, /"action", "upload-status"/);
+  assert.match(nativeScreens, /video_provider", "mux"/);
+  assert.match(nativeScreens, /video-url/);
+  assert.doesNotMatch(nativeScreens, /cloudflare-tus-proxy/);
 });
 
 test("native creator profile keeps video type filters compact", () => {
