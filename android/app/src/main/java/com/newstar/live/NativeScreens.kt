@@ -5569,7 +5569,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         Text(item.content)
                         if (item.role == "assistant") {
                             TextButton(
-                                enabled = !speaking && !busy,
+                                enabled = !speaking && !busy && (!privateOnly || privateSpeechReady),
                                 onClick = { speakReply(item.content) }
                             ) { Text("🔊 Read aloud") }
                         }
