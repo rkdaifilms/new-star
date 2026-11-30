@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         gamingStatusReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val state = intent?.getStringExtra("status").orEmpty()
@@ -846,7 +847,7 @@ private fun NativeApp(
             onBack = { blockedFeaturePage = null; navigateBack() }
         )
     } else {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
                 TextButton(onClick = { navigateBack() }) { Text("← Back") }
                 Spacer(Modifier.weight(1f))
@@ -2738,6 +2739,7 @@ private fun NativeHome(
     }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
             if (!shortsFullScreen) {
             TopAppBar(
