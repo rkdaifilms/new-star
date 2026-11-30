@@ -140,7 +140,7 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
     "music_copyright_playback_policy text not null default 'review'",
     "music_copyright_strike boolean not null default false",
     "creator_monetization_excluded boolean not null default false",
-    "music_copyright_playback_policy='allow' then visibility",
+    "music_copyright_playback_policy in ('allow','mute') then visibility",
     "then 'quarantined' else 'needs_replacement' end",
     "creator_monetization_excluded=true",
     "coalesce(v.creator_monetization_excluded,false)=false"
