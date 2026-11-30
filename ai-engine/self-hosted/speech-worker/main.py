@@ -70,7 +70,20 @@ class SpeechRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "new-star-private-speech", "stt_model_loaded": _model is not None}
+    try:
+        configured = voice_map()
+        ready_languages = sorted(
+            language for language, path in configured.items()
+            if path.is_file() and Path(str(path) + ".json").is_file()
+        )
+    except Exception:
+        ready_languages = []
+    return {
+        "ok": True,
+        "service": "new-star-private-speech",
+        "stt_model_loaded": _model is not None,
+        "supported_languages": ready_languages,
+    }
 
 
 @app.post("/v1/audio/transcriptions")
