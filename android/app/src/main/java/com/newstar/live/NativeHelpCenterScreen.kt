@@ -24,12 +24,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.ImeAction
@@ -132,6 +134,14 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     val vm: NativeHelpCenterViewModel = viewModel(key = "help-center-${session.userId}")
     val state = vm.uiState
     var draft by remember(session.userId) { mutableStateOf("") }
+    var showTicketForm by remember(session.userId) { mutableStateOf(false) }
+    var ticketCategory by remember(session.userId) { mutableStateOf("bug") }
+    var ticketSubject by remember(session.userId) { mutableStateOf("") }
+    var ticketDetails by remember(session.userId) { mutableStateOf("") }
+    var ticketBusy by remember(session.userId) { mutableStateOf(false) }
+    var ticketMessage by remember(session.userId) { mutableStateOf("") }
+    var ticketRows by remember(session.userId) { mutableStateOf<List<String>>(emptyList()) }
+    val scope = rememberCoroutineScope()
     val messageListState = rememberLazyListState()
 
     fun sendDraft() {
@@ -160,8 +170,79 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = { vm.clearConversation(); draft = "" }, enabled = !state.isLoading) {
-                Text("New chat")
+            Column {
+                TextButton(onClick = { vm.clearConversation(); draft = "" }, enabled = !state.isLoading) {
+                    Text("New chat")
+                }
+                OutlinedButton(onClick = { showTicketForm = !showTicketForm; ticketMessage = "" }) {
+                    Text(if (showTicketForm) "Close report" else "Report a problem")
+                }
+            }
+        }
+        if (showTicketForm) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Report an app problem", style = MaterialTheme.typography.titleMedium)
+                    Text("अपनी समस्या चुनें। आपकी request support queue में जाएगी और status बदलने पर notification मिलेगा। Password, OTP या payment details न लिखें।",
+                        style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("bug" to "Bug", "login" to "Login", "upload" to "Upload", "playback" to "Video", "profile" to "Profile", "live" to "Live").forEach { (value,label) ->
+                            AssistChip(onClick = { ticketCategory = value }, label = { Text(if (ticketCategory == value) "✓ $label" else label) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = ticketSubject, onValueChange = { if (it.length <= 140) ticketSubject = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("समस्या का छोटा शीर्षक") }, singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = ticketDetails, onValueChange = { if (it.length <= 4000) ticketDetails = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("क्या हुआ? विस्तार से लिखें") },
+                        minLines = 3, maxLines = 5
+                    )
+                    Button(
+                        onClick = {
+                            if (!ticketBusy) scope.launch {
+                                ticketBusy = true; ticketMessage = ""
+                                try {
+                                    val result = NativeSupabase.invokeFunction(
+                                        "support-desk",
+                                        JSONObject().put("action", "create_ticket").put("category", ticketCategory)
+                                            .put("subject", ticketSubject.trim()).put("description", ticketDetails.trim()),
+                                        session
+                                    )
+                                    if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error").ifBlank { "Request भेजी नहीं जा सकी।" })
+                                    val id = result.optJSONObject("ticket")?.optString("id").orEmpty()
+                                    ticketMessage = "आपकी request दर्ज हो गई। Ticket ID: $id"
+                                    ticketSubject = ""; ticketDetails = ""
+                                } catch (error: Exception) {
+                                    ticketMessage = error.message ?: "Support request भेजने में समस्या हुई।"
+                                } finally { ticketBusy = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !ticketBusy && ticketSubject.trim().length >= 4 && ticketDetails.trim().length >= 10
+                    ) { Text(if (ticketBusy) "भेजा जा रहा है…" else "Submit support request") }
+                    OutlinedButton(
+                        onClick = {
+                            if (!ticketBusy) scope.launch {
+                                ticketBusy = true; ticketMessage = ""
+                                try {
+                                    val result = NativeSupabase.invokeFunction("support-desk", JSONObject().put("action", "list_my_tickets"), session)
+                                    if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error").ifBlank { "Tickets लोड नहीं हुए।" })
+                                    val rows = result.optJSONArray("tickets")
+                                    ticketRows = if (rows == null) emptyList() else (0 until rows.length()).mapNotNull { i ->
+                                        rows.optJSONObject(i)?.let { "#${it.optString("id")} · ${it.optString("subject")} — ${it.optString("status")}" }
+                                    }
+                                    if (ticketRows.isEmpty()) ticketMessage = "आपकी कोई पुरानी support request नहीं है।"
+                                } catch (error: Exception) { ticketMessage = error.message ?: "Tickets लोड नहीं हुए।" }
+                                finally { ticketBusy = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(), enabled = !ticketBusy
+                    ) { Text("My support requests") }
+                    if (ticketMessage.isNotBlank()) Text(ticketMessage, color = MaterialTheme.colorScheme.primary)
+                    ticketRows.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
             }
         }
         Card(
@@ -239,12 +320,27 @@ fun NativeHelpCenterScreen(session: NativeSession) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { sendDraft() })
         )
-        Button(
-            onClick = { sendDraft() },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isLoading && draft.isNotBlank()
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text(if (state.isLoading) "Please wait…" else "Send to Help Center")
+            NativeInboxVoiceInputButton(
+                enabled = !state.isLoading,
+                onRecognized = { recognized ->
+                    val existing = draft.trim()
+                    draft = listOf(existing, recognized.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                }
+            )
+            Button(
+                onClick = { sendDraft() },
+                modifier = Modifier.weight(1f),
+                enabled = !state.isLoading && draft.isNotBlank()
+            ) {
+                Text(if (state.isLoading) "Please wait…" else "Send to Help Center")
+            }
         }
     }
 }

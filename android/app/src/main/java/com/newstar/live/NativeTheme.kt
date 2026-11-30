@@ -1,10 +1,15 @@
 package com.newstar.live
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color as AndroidColor
+import android.view.View
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -12,7 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalContext
 
@@ -53,6 +60,12 @@ private val nativePalettes = mapOf(
 )
 
 private fun nativeColor(value: String): Color = Color(AndroidColor.parseColor(value))
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun safeNativeTextScale(value: String?): Float {
     val parsed = value?.toFloatOrNull()
@@ -112,6 +125,24 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
         )
     }
     val density = LocalDensity.current
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.findActivity()?.window
+        if (window != null) {
+            val systemBackground = nativeColor(palette.background).toArgb()
+            window.statusBarColor = systemBackground
+            window.navigationBarColor = systemBackground
+            window.decorView.systemUiVisibility = if (selected == "light") {
+                window.decorView.systemUiVisibility or
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else {
+                window.decorView.systemUiVisibility and
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and
+                    View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            }
+        }
+    }
     CompositionLocalProvider(LocalDensity provides Density(density.density, safeNativeTextScale(textScale.toString()))) {
         MaterialTheme(colorScheme = colors, content = content)
     }

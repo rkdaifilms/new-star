@@ -18,9 +18,13 @@ import androidx.work.WorkerParameters
 import androidx.work.ExistingWorkPolicy
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 object NativeVideoUploadWork {
     private const val CHANNEL_ID = "new_star_video_upload"
@@ -40,9 +44,11 @@ object NativeVideoUploadWork {
         mediaKind: String,
         affiliateLink: String,
         location: String?,
-        locationVisibility: String
+        locationVisibility: String,
+        licensedMusicTrackId: String? = null,
+        copyrightScanId: String? = null
     ): UUID {
-        val data = Data.Builder()
+        val dataBuilder = Data.Builder()
             .putString(KEY_URI, uri.toString())
             .putString(KEY_USER_ID, userId)
             .putString(KEY_TITLE, NativeVideoUploadPolicy.bounded(title, NativeVideoUploadPolicy.MAX_TITLE_LENGTH))
@@ -54,7 +60,9 @@ object NativeVideoUploadWork {
             .putString(KEY_AFFILIATE, NativeVideoUploadPolicy.bounded(affiliateLink, NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH))
             .putString(KEY_LOCATION, location?.let { NativeVideoUploadPolicy.bounded(it, NativeVideoUploadPolicy.MAX_LOCATION_LENGTH) })
             .putString(KEY_LOCATION_VISIBILITY, locationVisibility)
-            .build()
+            .putString(KEY_LICENSED_MUSIC_TRACK_ID, licensedMusicTrackId)
+        putCopyrightScanId(dataBuilder, copyrightScanId)
+        val data = dataBuilder.build()
         val request = OneTimeWorkRequestBuilder<NativeVideoUploadWorker>()
             .setInputData(data)
             .setConstraints(
@@ -134,6 +142,12 @@ object NativeVideoUploadWork {
     internal const val KEY_AFFILIATE = "affiliate_link"
     internal const val KEY_LOCATION = "location_json"
     internal const val KEY_LOCATION_VISIBILITY = "location_visibility"
+    internal const val KEY_LICENSED_MUSIC_TRACK_ID = "licensed_music_track_id"
+    internal const val KEY_COPYRIGHT_SCAN_ID = "copyright_scan_id"
+
+    internal fun putCopyrightScanId(builder: Data.Builder, scanId: String?) {
+        builder.putString(KEY_COPYRIGHT_SCAN_ID, scanId)
+    }
     private const val NOTIFICATION_ID = 7318
 }
 
@@ -161,11 +175,47 @@ class NativeVideoUploadWorker(
 
         var latestProgress = 0
         var latestMessage = "Upload शुरू हो रहा है…"
+        val copyrightStatus = AtomicReference("Copyright Scan शुरू हो रहा है…")
         setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, 0, latestMessage))
-        setProgress(workDataOf("progress" to 0, "message" to latestMessage))
+        setProgress(workDataOf(
+            "progress" to 0,
+            "message" to latestMessage,
+            "copyright_status" to copyrightStatus.get()
+        ))
 
         return try {
-            NativeVideoUploader.upload(
+            coroutineScope {
+                val licensedMusicTrackId = inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID)
+                val copyrightScan = async(Dispatchers.IO) {
+                    NativeCopyrightScan.scan(
+                        applicationContext, uri, session,
+                        rightsAttested = true,
+                        licensedMusicTrackId = licensedMusicTrackId,
+                        onStatus = { scanMessage ->
+                            copyrightStatus.set(scanMessage)
+                            setProgress(workDataOf(
+                                "progress" to latestProgress,
+                                "message" to latestMessage,
+                                "copyright_status" to scanMessage
+                            ))
+                        }
+                    )
+                }
+                suspend fun requireClearScanSession(): String {
+                    val outcome = copyrightScan.await()
+                    if (!outcome.publishAllowed || outcome.holdUpload || outcome.scanStatus != "no_match") {
+                        val reason = if (outcome.scanStatus == "match_found") {
+                            "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
+                        } else {
+                            "Copyright जाँच पूरी नहीं हुई। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा।"
+                        }
+                        throw IllegalStateException(reason)
+                    }
+                    return outcome.scanSessionId ?: throw IllegalStateException(
+                        "Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।"
+                    )
+                }
+                NativeVideoUploader.upload(
                 applicationContext,
                 uri,
                 session,
@@ -178,10 +228,19 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_AFFILIATE).orEmpty(),
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
+                licensedMusicTrackId,
+                checkScan = {
+                    if (copyrightScan.isCompleted) requireClearScanSession()
+                },
+                beforeFinalize = { requireClearScanSession() },
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
-                    setProgress(workDataOf("progress" to latestProgress, "message" to latestMessage))
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to latestMessage,
+                        "copyright_status" to copyrightStatus.get()
+                    ))
                     setForeground(
                         NativeVideoUploadWork.foregroundInfo(
                             applicationContext,
@@ -192,7 +251,11 @@ class NativeVideoUploadWorker(
                 },
                 onStatus = { message ->
                     latestMessage = message
-                    setProgress(workDataOf("progress" to latestProgress, "message" to message.take(500)))
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to message.take(500),
+                        "copyright_status" to copyrightStatus.get()
+                    ))
                     setForeground(
                         NativeVideoUploadWork.foregroundInfo(
                             applicationContext,
@@ -201,7 +264,8 @@ class NativeVideoUploadWorker(
                         )
                     )
                 }
-            )
+                )
+            }
             Result.success(workDataOf("progress" to 100, "message" to latestMessage))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -210,7 +274,27 @@ class NativeVideoUploadWorker(
             if (NativeVideoUploadPolicy.shouldRetry(error, runAttemptCount)) {
                 Result.retry()
             } else {
-                Result.failure(workDataOf("error" to message.take(1500), "progress" to latestProgress))
+                val cleanupMessage = if (
+                    message.contains("Copyright match", ignoreCase = true) ||
+                    message.contains("Copyright जाँच", ignoreCase = true) ||
+                    message.contains("Copyright scan session", ignoreCase = true)
+                ) {
+                    runCatching {
+                        if (NativeVideoUploader.cleanupOrphanedCopyrightUpload(applicationContext, session, uri)) {
+                            " सुरक्षित रूप से सत्यापित अधूरा Cloudflare upload साफ किया गया।"
+                        } else {
+                            " Cloudflare cleanup की पुष्टि नहीं हुई; स्थानीय recovery draft सुरक्षित रखा गया।"
+                        }
+                    }.getOrElse {
+                        android.util.Log.w("NewStarUpload", "Could not clean up copyright-blocked orphan upload", it)
+                        " Cloudflare cleanup अभी सत्यापित नहीं हो सका; recovery draft सुरक्षित रखा गया।"
+                    }
+                } else ""
+                Result.failure(workDataOf(
+                    "error" to (message + cleanupMessage).take(1500),
+                    "progress" to latestProgress,
+                    "copyright_status" to copyrightStatus.get()
+                ))
             }
         }
     }

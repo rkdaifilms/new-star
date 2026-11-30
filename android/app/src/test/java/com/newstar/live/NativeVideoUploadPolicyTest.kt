@@ -8,6 +8,75 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
+    fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
+        assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
+        assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
+        assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
+        assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
+    }
+
+    @Test
+    fun galleryDurationValidationAllowsTenMinutesAndRejectsAnythingLonger() {
+        NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
+        try {
+            NativeVideoUploadPolicy.requireSupportedDuration(601L, "gallery")
+            throw AssertionError("Expected gallery duration over ten minutes to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: the server and uploader both cap videos at ten minutes.
+        }
+    }
+
+    @Test
+    fun cameraAndGalleryBothShareTheTenMinuteMaximum() {
+        NativeVideoUploadPolicy.requireSupportedDuration(600L, "camera")
+        try {
+            NativeVideoUploadPolicy.requireSupportedDuration(601L, "camera")
+            throw AssertionError("Expected camera recording over ten minutes to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: long videos are also capped at ten minutes.
+        }
+    }
+
+    @Test
+    fun shortsEndAtSixtySecondsAndLongVideosEndAtTenMinutes() {
+        assertEquals("short", NativeVideoUploadPolicy.videoType(1))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(60))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(61))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(600))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun videosOverTenMinutesAreRejected() {
+        NativeVideoUploadPolicy.videoType(601)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun zeroDurationIsRejected() {
+        NativeVideoUploadPolicy.videoType(0)
+    }
+
+    @Test
+    fun postLinksAcceptOnlyValidHttpsUrlsAndNormalizeWhitespace() {
+        assertEquals("https://example.com/video", NativeVideoUploadPolicy.normalizedPostLink("  https://example.com/video  "))
+        assertEquals(null, NativeVideoUploadPolicy.normalizedPostLink("   "))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectHttpUrls() {
+        NativeVideoUploadPolicy.normalizedPostLink("http://example.com/video")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectJavascriptUrls() {
+        NativeVideoUploadPolicy.normalizedPostLink("javascript:alert(1)")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun postLinksRejectUrlsWithoutAHost() {
+        NativeVideoUploadPolicy.normalizedPostLink("https:///missing-host")
+    }
+
+    @Test
     fun uniqueWorkNameIsScopedToNormalizedUserId() {
         assertEquals("new-star-video-upload-user-123", NativeVideoUploadPolicy.uniqueWorkName(" user-123 "))
     }
@@ -32,6 +101,18 @@ class NativeVideoUploadPolicyTest {
         assertTrue(NativeVideoUploadPolicy.shouldRetry(error, 0))
         assertTrue(NativeVideoUploadPolicy.shouldRetry(error, 3))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(error, 4))
+    }
+
+    @Test
+    fun expiredTusSessionsAreDetectedForNotFoundAndGone() {
+        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (404).")))
+        assertTrue(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (410).")))
+    }
+
+    @Test
+    fun nonExpiredTusFailuresDoNotResetTheUpload() {
+        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IllegalStateException("Cloudflare resume check failed (403).")))
+        assertFalse(NativeVideoUploadPolicy.isExpiredTusSession(IOException("network timeout")))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,14 @@ fun NativeFanSupportScreen(
     var fans by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var following by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedTab by remember(session.userId) { mutableIntStateOf(0) }
+    val tabHistory = remember(session.userId) { mutableStateListOf<Int>() }
+    BackHandler(enabled = tabHistory.isNotEmpty() || selectedTab != 0) {
+        if (tabHistory.isNotEmpty()) {
+            selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
+        } else {
+            selectedTab = 0
+        }
+    }
     var loading by remember(session.userId) { mutableStateOf(true) }
     var error by remember(session.userId) { mutableStateOf("") }
     var refreshKey by remember(session.userId) { mutableIntStateOf(0) }
@@ -96,8 +105,8 @@ fun NativeFanSupportScreen(
             }
         }
         TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Your Fans") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("You Support") })
+            Tab(selected = selectedTab == 0, onClick = { if (selectedTab != 0) { tabHistory.add(selectedTab); selectedTab = 0 } }, text = { Text("Your Fans") })
+            Tab(selected = selectedTab == 1, onClick = { if (selectedTab != 1) { tabHistory.add(selectedTab); selectedTab = 1 } }, text = { Text("You Support") })
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -191,6 +200,11 @@ internal fun NativeLiveHostControls(session: NativeSession) {
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var notice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var roomId by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var confirmBackFromLive by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = roomId != null) {
+        confirmBackFromLive = true
+    }
+
     var publisher by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<NativeLivePublisher?>(null) }
     var micEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
     var cameraEnabled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
@@ -210,6 +224,50 @@ internal fun NativeLiveHostControls(session: NativeSession) {
     val currentPublisher by androidx.compose.runtime.rememberUpdatedState(publisher)
     val currentSubscriber by androidx.compose.runtime.rememberUpdatedState(sfuSubscriber)
     val currentRoomId by androidx.compose.runtime.rememberUpdatedState(roomId)
+    if (confirmBackFromLive) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmBackFromLive = false },
+            title = { androidx.compose.material3.Text("LIVE अभी चल रहा है") },
+            text = { androidx.compose.material3.Text("पिछली स्क्रीन पर जाने से पहले आपका LIVE बंद होगा। क्या आप LIVE बंद करके आगे बढ़ना चाहते हैं?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                sfuSubscriber?.stop()
+                                sfuSubscriber = null
+                                publisher?.stop()
+                                val activeRoom = roomId ?: return@launch
+                                val response = NativeSupabase.invokeFunction(
+                                    "cloudflare-live",
+                                    org.json.JSONObject().put("action", "stop").put("room_id", activeRoom),
+                                    session
+                                )
+                                if (!response.optBoolean("ok")) {
+                                    throw IllegalStateException(response.optString("error", "LIVE बंद नहीं हुआ।"))
+                                }
+                                publisher = null
+                                roomId = null
+                                confirmBackFromLive = false
+                                notice = "LIVE बंद हुआ। अब Back दबाकर पिछली स्क्रीन पर जा सकते हैं।"
+                            } catch (e: Exception) {
+                                notice = e.message ?: "LIVE बंद नहीं हुआ।"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { androidx.compose.material3.Text("LIVE बंद करें") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmBackFromLive = false }) {
+                    androidx.compose.material3.Text("यहीं रहें")
+                }
+            }
+        )
+    }
     val liveChatViewModel: NativeLiveChatViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val liveChatState by liveChatViewModel.state.collectAsState()
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -383,6 +441,10 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                     }) { androidx.compose.material3.Text(if (cameraEnabled) "Camera ON" else "Camera OFF") }
                 }
 
+
+                NativeLiveShareButton(session, roomId!!, title, androidx.compose.ui.Modifier.fillMaxWidth())
+                NativeLiveGiftPanel(session, roomId!!, "live")
+                NativeLiveBattlePanel(session, roomId!!, "live")
 
                 androidx.compose.material3.Card(androidx.compose.ui.Modifier.fillMaxWidth()) {
                     androidx.compose.foundation.layout.Column(

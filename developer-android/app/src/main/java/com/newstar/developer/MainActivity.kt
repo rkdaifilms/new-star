@@ -148,6 +148,8 @@ class MainActivity : Activity() {
     }
 
     private var dashboardBody: LinearLayout? = null
+    private var musicRightsBody: LinearLayout? = null
+    private var musicQueueBusy = false
 
     private fun matchWrap() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -302,7 +304,217 @@ class MainActivity : Activity() {
                 "Risk score: ${row.opt("risk_score")} • Occurrences: ${row.optInt("occurrence_count")}\\n" +
                 "Review status: ${row.optString("review_status")} • Last seen: ${row.optString("last_seen_at")}", 13f, Color.LTGRAY))
         }
+        body.addView(label("MUSIC CATALOG RIGHTS REVIEW", 17f))
+        body.addView(label("केवल documented catalog distribution और video-sync license वाले tracks review queue में भेजें।", 12f, Color.LTGRAY))
+        body.addView(button("Submit licensed track for review") { showMusicTrackSubmission() }, matchWrap())
+        body.addView(button("Refresh music rights queue") { loadMusicRightsQueue() }, matchWrap())
+        val musicQueue = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        musicRightsBody = musicQueue
+        body.addView(musicQueue, matchWrap())
+        loadMusicRightsQueue()
         body.addView(label("यह स्क्रीन वास्तविक server data दिखाती है। कोई demo counters नहीं।", 12f, Color.LTGRAY))
+    }
+
+
+    private fun musicCatalogRequest(body: JSONObject): JSONObject {
+        val s = authorizedSession()
+        return request("POST", "/functions/v1/music-catalog-admin", body, s.access)
+    }
+
+    private fun loadMusicRightsQueue() {
+        val target = musicRightsBody ?: return
+        if (musicQueueBusy) return
+        musicQueueBusy = true
+        target.removeAllViews()
+        target.addView(label("Loading pending rights reviews…", 13f, Color.LTGRAY))
+        thread {
+            try {
+                val response = musicCatalogRequest(JSONObject().put("action", "list_pending"))
+                if (!response.optBoolean("ok")) error(response.optString("error", "Music queue load failed"))
+                val rows = response.optJSONArray("reviews") ?: org.json.JSONArray()
+                runOnUiThread {
+                    musicQueueBusy = false
+                    target.removeAllViews()
+                    if (rows.length() == 0) {
+                        target.addView(label("अभी कोई pending music rights review नहीं है।", 13f, Color.LTGRAY))
+                    } else {
+                        for (i in 0 until minOf(rows.length(), 100)) {
+                            val review = rows.optJSONObject(i) ?: continue
+                            val track = review.optJSONObject("track") ?: JSONObject()
+                            val card = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(10), dp(9), dp(10), dp(9))
+                                setBackgroundColor(Color.rgb(23, 29, 41))
+                            }
+                            card.addView(label(track.optString("title") + " — " + track.optString("artist"), 15f))
+                            card.addView(label(
+                                "Provider: " + track.optString("provider") +
+                                "\\nRights holder: " + review.optString("rights_holder") +
+                                "\\nLicense ref: " + review.optString("license_reference") +
+                                "\\nTerritories: " + (review.optJSONArray("territory_codes")?.toString() ?: "Worldwide") +
+                                "\\nExpiry: " + review.optString("license_expires_at", "Not specified") +
+                                "\\nEvidence: " + review.optString("evidence_url"), 12f, Color.LTGRAY))
+                            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                            actions.addView(button("Approve") { confirmMusicRightsReview(review.optString("id"), true) },
+                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                            actions.addView(button("Reject") { confirmMusicRightsReview(review.optString("id"), false) },
+                                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                            card.addView(actions)
+                            target.addView(card, matchWrap())
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    musicQueueBusy = false
+                    target.removeAllViews()
+                    target.addView(label(e.message ?: "Music rights queue unavailable", 13f, Color.LTGRAY))
+                }
+            }
+        }
+    }
+
+    private fun confirmMusicRightsReview(reviewId: String, approve: Boolean) {
+        if (reviewId.isBlank()) return
+        val reason = EditText(this).apply {
+            hint = "Rejection reason (required)"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+        }
+        val builder = android.app.AlertDialog.Builder(this)
+            .setTitle(if (approve) "Approve licensed music?" else "Reject music submission?")
+            .setMessage(if (approve)
+                "Approve only after independently checking the license evidence and territory/synchronization rights."
+                else "This track will remain unavailable in creator search.")
+        if (!approve) builder.setView(reason)
+        builder.setNegativeButton("Cancel", null)
+        builder.setPositiveButton(if (approve) "Approve" else "Reject") { _, _ ->
+            if (!approve && reason.text.toString().trim().isEmpty()) {
+                status.text = "Rejection reason required."
+            } else submitMusicRightsReview(reviewId, approve, reason.text.toString())
+        }
+        builder.show()
+    }
+
+    private fun submitMusicRightsReview(reviewId: String, approve: Boolean, reason: String) {
+        if (musicQueueBusy) return
+        musicQueueBusy = true
+        status.text = "Music rights review server पर भेजी जा रही है…"
+        thread {
+            try {
+                val response = musicCatalogRequest(JSONObject()
+                    .put("action", if (approve) "approve_track" else "reject_track")
+                    .put("review_id", reviewId)
+                    .put("rejection_reason", reason))
+                if (!response.optBoolean("ok")) error(response.optString("error", "Review failed"))
+                runOnUiThread {
+                    musicQueueBusy = false
+                    status.text = response.optString("message", "Music review saved.")
+                    loadMusicRightsQueue()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    musicQueueBusy = false
+                    status.text = e.message ?: "Music rights review failed"
+                }
+            }
+        }
+    }
+
+    private fun showMusicTrackSubmission() {
+        val fields = linkedMapOf<String, EditText>()
+        val definitions = listOf(
+            "provider" to "Music provider / licensor",
+            "provider_track_id" to "Provider track ID",
+            "title" to "Song title",
+            "artist" to "Artist / rights metadata",
+            "language_tag" to "Language tag (e.g. ne-NP)",
+            "country_code" to "Country code (e.g. NP, optional)",
+            "duration_seconds" to "Duration seconds",
+            "provider_track_page" to "Provider track HTTPS page",
+            "rights_holder" to "Rights holder",
+            "license_reference" to "License / contract reference",
+            "evidence_url" to "HTTPS license evidence URL",
+            "preview_url" to "HTTPS preview URL (optional)",
+            "territory_codes" to "Allowed territory codes, comma separated (blank = worldwide)",
+            "license_expires_at" to "License expiry ISO date (optional)"
+        )
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        definitions.forEach { (key, hint) ->
+            val field = EditText(this).apply {
+                this.hint = hint
+                setSingleLine(true)
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+                if (key == "duration_seconds") inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            }
+            fields[key] = field
+            form.addView(field, matchWrap())
+        }
+        val scroll = ScrollView(this).apply { addView(form) }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Submit licensed music metadata")
+            .setMessage("Submission pending review में रहेगी। Creator catalog में तब तक नहीं दिखेगी जब तक license और video-sync rights verify होकर approve न हों।")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Submit for review", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val required = listOf("provider", "provider_track_id", "title", "artist", "duration_seconds",
+                    "provider_track_page", "rights_holder", "license_reference", "evidence_url")
+                val missing = required.firstOrNull { fields[it]?.text?.toString()?.trim().isNullOrEmpty() }
+                if (missing != null) {
+                    status.text = "Required field missing: " + (fields[missing]?.hint ?: missing)
+                    return@setOnClickListener
+                }
+                val duration = fields["duration_seconds"]?.text?.toString()?.trim()?.toIntOrNull()
+                if (duration == null || duration !in 1..900) {
+                    status.text = "Track duration must be between 1 and 900 seconds."
+                    return@setOnClickListener
+                }
+                val territories = (fields["territory_codes"]?.text?.toString() ?: "")
+                    .split(",").map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+                val payload = JSONObject().put("action", "submit_track")
+                    .put("duration_seconds", duration)
+                    .put("territory_codes", org.json.JSONArray(territories))
+                    .put("catalog_distribution_allowed", true)
+                    .put("video_synchronization_allowed", true)
+                fields.forEach { (key, value) ->
+                    if (key != "duration_seconds" && key != "territory_codes") {
+                        payload.put(key, value.text.toString().trim())
+                    }
+                }
+                dialog.dismiss()
+                submitMusicTrack(payload)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun submitMusicTrack(payload: JSONObject) {
+        if (musicQueueBusy) return
+        musicQueueBusy = true
+        status.text = "Licensed track submission सुरक्षित रूप से भेजी जा रही है…"
+        thread {
+            try {
+                val response = musicCatalogRequest(payload)
+                if (!response.optBoolean("ok")) error(response.optString("error", "Track submission failed"))
+                runOnUiThread {
+                    musicQueueBusy = false
+                    status.text = response.optString("message", "Track submitted for review.")
+                    loadMusicRightsQueue()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    musicQueueBusy = false
+                    status.text = e.message ?: "Track submission failed"
+                }
+            }
+        }
     }
 
     private fun updateReportStatus(reportId: String, nextStatus: String) {

@@ -43,10 +43,10 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser();
   if (authError || !auth.user) return json({ error: "Valid login required." }, 401, headers);
 
-  let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
+  let body: { action?: string; room_title?: string; room_description?: string; hashtags?: string; affiliate_url?: string; location_name?: string; visibility?: string; capture_width?: number; capture_height?: number; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "battle-like", "battle-finish", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
   if (!supportedActions.includes(String(action))) return json({ error: "This LIVE interaction is not enabled on the server yet." }, 501, headers);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -54,8 +54,18 @@ Deno.serve(async (req: Request) => {
 
   async function getActiveRoom(roomId: string) {
     if (!roomId) return { data: null, error: new Error("Room ID is required.") };
-    return await admin.from("live_rooms").select("id,creator_id,is_live,room_type,stream_mode")
+    const result = await admin.from("live_rooms").select("id,creator_id,is_live,room_type,stream_mode,visibility")
       .eq("id", roomId).eq("is_live", true).maybeSingle();
+    if (result.error || !result.data) return result;
+    if (result.data.visibility === "private" && result.data.creator_id !== creatorId) {
+      const { data: member, error: memberError } = await admin.from("live_room_participants")
+        .select("id").eq("room_id", roomId).eq("user_id", creatorId)
+        .eq("status", "admitted").maybeSingle();
+      if (memberError || !member) {
+        return { data: null, error: memberError || new Error("This is a private LIVE room.") };
+      }
+    }
+    return result;
   }
 
   if (action === "live-chat-list") {
@@ -121,6 +131,77 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, total: count || 0 }, 200, headers);
   }
 
+
+
+  if (action === "live-gift-status") {
+    const { data: room, error: roomError } = await getActiveRoom(String(body.room_id || ""));
+    if (roomError || !room) return json({ error: "Active LIVE room not found." }, 404, headers);
+    const { data: config, error } = await admin.rpc("get_live_gift_config_secure", { p_room_id: room.id });
+    if (error || !config) return json({ error: "LIVE gift configuration could not be checked." }, 503, headers);
+    return json({ ok: true, ...config }, 200, headers);
+  }
+
+  if (action === "live-gift-balance") {
+    const { data, error } = await admin.from("user_wallets").select("coin_balance")
+      .eq("user_id", creatorId).maybeSingle();
+    if (error) return json({ error: "Coin balance could not be loaded." }, 503, headers);
+    return json({ ok: true, balance: Number(data?.coin_balance || 0) }, 200, headers);
+  }
+
+  if (action === "live-gift-list") {
+    const { data: room, error: roomError } = await getActiveRoom(String(body.room_id || ""));
+    if (roomError || !room) return json({ error: "Active LIVE room not found." }, 404, headers);
+    const { data, error } = await admin.from("live_room_gifts")
+      .select("id,sender_id,gift_name,coins,created_at")
+      .eq("room_id", room.id).order("created_at", { ascending: false }).limit(30);
+    if (error) return json({ error: "Could not load LIVE gifts." }, 503, headers);
+    const rows = data || [];
+    const senderIds = [...new Set(rows.map((row: any) => String(row.sender_id)))];
+    const { data: profiles, error: profileError } = senderIds.length
+      ? await admin.from("creator_public_profiles").select("user_id,username,full_name,avatar_url").in("user_id", senderIds)
+      : { data: [], error: null };
+    if (profileError) return json({ error: "Could not load LIVE gift sender details." }, 503, headers);
+    const byId = new Map((profiles || []).map((profile: any) => [profile.user_id, profile]));
+    const gifts = rows.map((row: any) => {
+      const profile: any = byId.get(row.sender_id) || {};
+      return { ...row, sender_name: profile.full_name || profile.username || "New Star Viewer",
+        sender_username: profile.username || "", sender_avatar_url: profile.avatar_url || "" };
+    });
+    return json({ ok: true, gifts }, 200, headers);
+  }
+
+  if (action === "live-gift-send") {
+    const roomId = String(body.room_id || "");
+    const giftName = typeof body.gift_name === "string" ? body.gift_name : "";
+    const coins = Number(body.coins);
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    const prices: Record<string, number> = {
+      Rose: 1, Coffee: 5, Heart: 10, Glasses: 20, TikTok: 50, Car: 100,
+      Ring: 200, Yacht: 500, Lion: 1000, Diamond: 1500, Crown: 2000,
+      Jet: 3000, Castle: 5000, Dragon: 10000, Galaxy: 20000, Universe: 50000
+    };
+    if (!roomId || !Object.prototype.hasOwnProperty.call(prices, giftName) ||
+        !Number.isSafeInteger(coins) || prices[giftName] !== coins ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "LIVE gift request details are invalid." }, 400, headers);
+    }
+    const { data, error } = await admin.rpc("send_live_room_gift_secure", {
+      p_sender_id: creatorId, p_room_id: roomId, p_gift_name: giftName,
+      p_coins: coins, p_request_id: requestId
+    });
+    if (error) {
+      const safeMessages = [
+        "Active LIVE room not found.", "You cannot send a gift to your own LIVE room.",
+        "Creator is not eligible for LIVE gifts yet.", "Follow approval is required before gifting this creator.",
+        "LIVE gift commission is not configured or enabled.", "Wallet not found.", "Insufficient coins.",
+        "Coin deduction failed.", "LIVE gift rate limit reached. Please wait a minute.",
+        "Gift name or coin price is invalid."
+      ];
+      const safe = safeMessages.find(message => (error.message || "").includes(message));
+      return json({ error: safe || "LIVE gift could not be sent. Please try again." }, 400, headers);
+    }
+    return json({ ok: true, ...(data || {}) }, 200, headers);
+  }
 
   // Guest-seat and invitation actions are performed with the service client only
   // after the caller's JWT has been verified above. No client can assign its own seat.
@@ -457,6 +538,85 @@ Deno.serve(async (req: Request) => {
       .eq("status", "admitted").select("id").maybeSingle();
     if (error || !data) return json({ error: "You are not an admitted guest in this room." }, 409, headers);
     return json({ ok: true }, 200, headers);
+  }
+
+  if (action === "battle-create") {
+    const roomId = String(body.room_id || "");
+    const battleType = body.battle_type === "gaming" ? "gaming" : "live";
+    const maxParticipants = Number(body.max_participants);
+    if (!roomId || !Number.isInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 4) {
+      return json({ error: "Choose a LIVE room and a battle size from two to four creators." }, 400, headers);
+    }
+    const { data, error } = await admin.rpc("live_battle_create", {
+      p_user_id: creatorId, p_room_id: roomId, p_battle_type: battleType,
+      p_max_participants: maxParticipants
+    });
+    if (error || !data) return json({ error: error?.message || "Could not create the battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-join") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_join", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not join this battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-leave") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_leave", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not leave this battle." }, 409, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-status") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_status", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not load battle status." }, 403, headers);
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-like") {
+    const battleId = String(body.battle_id || "");
+    const targetUserId = String(body.target_user_id || "");
+    const requestId = String(body.request_id || "");
+    if (!battleId || !targetUserId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      return json({ error: "Battle like details are invalid." }, 400, headers);
+    }
+    const { data, error } = await admin.rpc("live_battle_like", {
+      p_user_id: creatorId, p_battle_id: battleId,
+      p_target_user_id: targetUserId, p_request_id: requestId
+    });
+    if (error || !data) {
+      const message = error?.message || "Could not add battle like.";
+      const safe = [
+        "Battle is not active.", "This creator is not an active battle participant.",
+        "You cannot add battle points to yourself.",
+        "Please wait before liking this creator again."
+      ].find(value => message.includes(value));
+      return json({ error: safe || "Battle like could not be recorded." }, 409, headers);
+    }
+    return json({ ok: true, ...data }, 200, headers);
+  }
+
+  if (action === "battle-finish") {
+    const battleId = String(body.battle_id || "");
+    if (!battleId) return json({ error: "Battle ID is required." }, 400, headers);
+    const { data, error } = await admin.rpc("live_battle_finish", {
+      p_user_id: creatorId, p_battle_id: battleId
+    });
+    if (error || !data) return json({ error: error?.message || "Could not finish battle." }, 403, headers);
+    return json({ ok: true, ...data }, 200, headers);
   }
 
   if (action === "pk-join-queue") {
@@ -907,6 +1067,18 @@ Deno.serve(async (req: Request) => {
   if (!title) return json({ error: "Enter a live room title." }, 400, headers);
   const roomType = body.room_type === "gaming" ? "gaming" : "live";
   const streamMode = roomType === "gaming" ? "screen" : "camera";
+  const description = typeof body.room_description === "string" ? body.room_description.trim().slice(0, 2000) : "";
+  const hashtags = typeof body.hashtags === "string" ? body.hashtags.trim().slice(0, 500) : "";
+  const affiliateUrl = typeof body.affiliate_url === "string" ? body.affiliate_url.trim().slice(0, 500) : "";
+  const locationName = typeof body.location_name === "string" ? body.location_name.trim().slice(0, 160) : "";
+  const visibility = body.visibility === "private" ? "private" : "public";
+  const captureWidth = Number(body.capture_width) === 1280 ? 1280 : 1920;
+  const captureHeight = captureWidth === 1280 ? 720 : 1080;
+  if (affiliateUrl) {
+    let parsed: URL;
+    try { parsed = new URL(affiliateUrl); } catch { return json({ error: "Affiliate/Social link सही URL नहीं है।" }, 400, headers); }
+    if (parsed.protocol !== "https:") return json({ error: "Affiliate/Social link में HTTPS URL इस्तेमाल करें।" }, 400, headers);
+  }
   const requestedSeats = Number(body.seat_capacity || 1);
   const seatCapacity = [1, 4, 10].includes(requestedSeats) ? requestedSeats : 1;
 
@@ -965,6 +1137,13 @@ Deno.serve(async (req: Request) => {
   const roomRecord = {
     creator_id: creatorId,
     room_title: title,
+    room_description: description,
+    hashtags,
+    affiliate_url: affiliateUrl || null,
+    location_name: locationName || null,
+    visibility,
+    capture_width: captureWidth,
+    capture_height: captureHeight,
     is_live: false,
     stream_provider: "cloudflare",
     stream_room_name: input.uid,

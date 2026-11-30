@@ -5,10 +5,18 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "tests/copyright-scan-guard_test.ts"
+      - "tests/copyright-media-worker_test.ts"
+      - "workers/copyright-media-worker/**"
       - ".github/workflows/supabase-function-check.yml"
   pull_request:
     paths:
       - "supabase/functions/**"
+      - "supabase/migrations/**"
+      - "tests/copyright-scan-guard_test.ts"
+      - "tests/copyright-media-worker_test.ts"
+      - "workers/copyright-media-worker/**"
       - ".github/workflows/supabase-function-check.yml"
   workflow_dispatch:
 
@@ -29,3 +37,25 @@ jobs:
         run: deno test --no-lock supabase/functions/cloudflare-live/sfu-validation_test.ts
       - name: Type-check LIVE Edge Function
         run: deno check --no-lock supabase/functions/cloudflare-live/index.ts
+      - name: Type-check global audio discovery
+        run: deno check --no-lock supabase/functions/openverse-audio-search/index.ts
+      - name: Type-check music rights review
+        run: deno check --no-lock supabase/functions/music-rights-review/index.ts
+      - name: Type-check copyright claim quarantine
+        run: deno check --no-lock supabase/functions/music-copyright-claims/index.ts
+      - name: Type-check music catalog administration
+        run: deno check --no-lock supabase/functions/music-catalog-admin/index.ts
+      - name: Type-check signed copyright provider webhook
+        run: deno check --no-lock supabase/functions/music-copyright-webhook/index.ts
+      - name: Type-check copyright fingerprint scanner
+        run: deno check --no-lock supabase/functions/copyright-scan/index.ts
+      - name: Type-check signed Cloudflare media worker bridge
+        run: deno check --no-lock supabase/functions/copyright-media-worker/index.ts
+      - name: Test Cloudflare media worker and playback gates
+        run: deno test --no-lock --allow-read tests/copyright-media-worker_test.ts
+      - name: Test copyright scan session and quarantine safeguards
+        run: deno test --no-lock --allow-read tests/copyright-scan-guard_test.ts
+      - name: Test trusted FFmpeg media worker
+        run: |
+          python -m pip install --disable-pip-version-check -r workers/copyright-media-worker/requirements.txt
+          cd workers/copyright-media-worker && python -m unittest -v

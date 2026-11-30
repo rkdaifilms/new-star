@@ -96,7 +96,25 @@
         <input type="text" id="liveCreatorNameInput" value="Ramkumar Dhobi">
 
         <label>Live Room Title:</label>
-        <input type="text" id="liveTitleInput" value="Night Dance Party 🎉">
+        <input type="text" id="liveTitleInput" maxlength="120" placeholder="Enter LIVE title">
+        <label>LIVE Description:</label>
+        <textarea id="liveDescriptionInput" maxlength="2000" rows="3" placeholder="Describe your LIVE"></textarea>
+        <label>Hashtags:</label>
+        <input type="text" id="liveHashtagsInput" maxlength="500" placeholder="#newstar #live">
+        <label>Affiliate / Social Link (HTTPS):</label>
+        <input type="url" id="liveAffiliateInput" maxlength="500" placeholder="https://…">
+        <label>Location (optional):</label>
+        <input type="text" id="liveLocationInput" maxlength="160" placeholder="City or area">
+        <label>Visibility:</label>
+        <select id="liveVisibilityInput">
+            <option value="public" selected>🌍 Public</option>
+            <option value="private">🔒 Private · invited viewers only</option>
+        </select>
+        <label>Landscape resolution (16:9):</label>
+        <select id="liveResolutionInput">
+            <option value="1280" selected>720p · 1280×720</option>
+            <option value="1920">1080p · 1920×1080</option>
+        </select>
         
         <label>Room Seats Capacity:</label>
         <select id="setupRoomSize">
@@ -1013,10 +1031,23 @@
             }
             const title = document.getElementById('liveTitleInput').value.trim();
             if (!title) throw new Error('Please enter a LIVE room title.');
-            const prepared = await liveApi('prepare', { room_title: title, room_type: 'live', seat_capacity: Number(document.getElementById('setupRoomSize').value) });
+            const captureWidth = Number(document.getElementById('liveResolutionInput').value) === 1920 ? 1920 : 1280;
+            const captureHeight = captureWidth === 1920 ? 1080 : 720;
+            const prepared = await liveApi('prepare', {
+              room_title: title,
+              room_type: 'live',
+              seat_capacity: Number(document.getElementById('setupRoomSize').value),
+              room_description: document.getElementById('liveDescriptionInput').value.trim(),
+              hashtags: document.getElementById('liveHashtagsInput').value.trim(),
+              affiliate_url: document.getElementById('liveAffiliateInput').value.trim(),
+              location_name: document.getElementById('liveLocationInput').value.trim(),
+              visibility: document.getElementById('liveVisibilityInput').value,
+              capture_width: captureWidth,
+              capture_height: captureHeight
+            });
             roomId = prepared.room_id;
             stream = await navigator.mediaDevices.getUserMedia({
-              video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+              video: { width: { ideal: captureWidth }, height: { ideal: captureHeight }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30, max: 30 } },
               audio: { echoCancellation: true, noiseSuppression: true }
             });
             // Publish the host stream directly through the authenticated Cloudflare Stream WHIP input.

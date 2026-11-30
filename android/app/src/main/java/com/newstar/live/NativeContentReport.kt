@@ -43,16 +43,19 @@ class NativeContentReportRepository {
         details: String?
     ) {
         NativeContentReportPolicy.validate(targetType, targetId, reason, details)
-        NativeSupabase.post(
-            "/rest/v1/content_reports",
+        val response = NativeSupabase.invokeFunction(
+            "support-desk",
             JSONObject()
-                .put("reporter_id", session.userId)
+                .put("action", "create_content_report")
                 .put("target_type", targetType)
                 .put("target_id", targetId)
                 .put("reason", reason)
                 .put("details", details),
             session
         )
+        if (!response.optBoolean("ok")) {
+            throw IllegalStateException(response.optString("error").ifBlank { "Report दर्ज नहीं हो सकी। फिर कोशिश करें।" })
+        }
     }
 }
 

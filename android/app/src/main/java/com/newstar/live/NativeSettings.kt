@@ -41,11 +41,18 @@ private val nsThemes = listOf(
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit, onOpenCreatorAi: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(local.getString("language", "hi") ?: "hi") }
+    var selectedCountry by remember { mutableStateOf(local.getString("countryCode", java.util.Locale.getDefault().country).orEmpty().uppercase().takeIf { it in java.util.Locale.getISOCountries() } ?: "NP") }
+    var countryMenu by remember { mutableStateOf(false) }
+    val countryOptions = remember(language) {
+        java.util.Locale.getISOCountries().map { code ->
+            code to (java.util.Locale.Builder().setRegion(code).build().getDisplayCountry(java.util.Locale.forLanguageTag(language)).ifBlank { code })
+        }.sortedBy { it.second.lowercase() }
+    }
     var theme by remember { mutableStateOf(local.getString("theme", "dark") ?: "dark") }
     var textScale by remember { mutableStateOf(local.getString("textScale", "1") ?: "1") }
     var reduceMotion by remember { mutableStateOf(local.getBoolean("reducedMotion", false)) }
@@ -69,7 +76,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
 
     fun currentPreferencesDocument(): JSONObject {
         val document = JSONObject()
-            .put("language", language).put("theme", theme)
+            .put("language", language).put("theme", theme).put("countryCode", selectedCountry)
             .put("accessibility", JSONObject().put("textScale", textScale.toDouble())
                 .put("reducedMotion", reduceMotion).put("highContrast", highContrast))
             .put("notifications", JSONObject().put("follows", notifyFollow).put("likes", notifyLike)
@@ -81,6 +88,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     fun applySyncedPreferences(document: JSONObject) {
         NativePreferencesSync.validString(document, "language", NativePreferencesSync.languages)?.let { language = it }
         NativePreferencesSync.validString(document, "theme", NativePreferencesSync.themes)?.let { theme = it }
+        document.optString("countryCode").uppercase().takeIf { it in java.util.Locale.getISOCountries() }?.let { selectedCountry = it }
         document.optJSONObject("accessibility")?.let { values ->
             NativePreferencesSync.validTextScale(values)?.let { textScale = it }
             NativePreferencesSync.validBoolean(values, "reducedMotion")?.let { reduceMotion = it }
@@ -95,6 +103,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         local.edit()
             .putString("language", language)
             .putString("theme", theme)
+            .putString("countryCode", selectedCountry)
             .putString("textScale", textScale)
             .putBoolean("reducedMotion", reduceMotion)
             .putBoolean("highContrast", highContrast)
@@ -113,7 +122,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     }
 
     fun localSave() {
-        local.edit().putString("language", language).putString("theme", theme)
+        local.edit().putString("language", language).putString("theme", theme).putString("countryCode", selectedCountry)
             .putString("textScale", textScale).putBoolean("reducedMotion", reduceMotion)
             .putBoolean("highContrast", highContrast).putBoolean("notifyFollow", notifyFollow)
             .putBoolean("notifyLike", notifyLike).putBoolean("notifyComment", notifyComment)
@@ -169,7 +178,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        Text("⚙️ All Settings", style = MaterialTheme.typography.headlineSmall)
         Text("Account: ${session.email}", style = MaterialTheme.typography.bodyMedium)
         HorizontalDivider()
         Text("01 · Notifications", style = MaterialTheme.typography.titleLarge)
@@ -274,6 +283,22 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
                 ) }
             }
         }
+        Text("Country / Region")
+        Box {
+            OutlinedButton(onClick = { countryMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(countryOptions.firstOrNull { it.first == selectedCountry }?.let { "${it.second} (${it.first})" } ?: selectedCountry)
+            }
+            DropdownMenu(expanded = countryMenu, onDismissRequest = { countryMenu = false }) {
+                countryOptions.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text("${item.second} (${item.first})") },
+                        onClick = { selectedCountry = item.first; countryMenu = false; localSave() }
+                    )
+                }
+            }
+        }
+        Text("यह देश सेटिंग भाषा और स्थानीय कंटेंट खोज को प्राथमिकता दे सकती है; दूसरे देशों के गाने/क्रिएटर खोजने पर रोक नहीं लगाती। भुगतान या payout उपलब्धता इससे सक्रिय नहीं होती।",
+            style = MaterialTheme.typography.bodySmall)
         Text("App Theme")
         Box {
             OutlinedButton(onClick = { themeMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -302,19 +327,27 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         SettingToggle("Reduce motion", reduceMotion) { reduceMotion = it; localSave() }
         SettingToggle("High contrast", highContrast) { highContrast = it; localSave() }
         HorizontalDivider()
-        Text("06 · Developer Tools", style = MaterialTheme.typography.titleLarge)
+        Text("06 · Content Safety & Reports", style = MaterialTheme.typography.titleLarge)
         OutlinedButton(
             onClick = onOpenDeveloperReports,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Open Content Safety Review") }
-        Text("06 · Creator & Monetization", style = MaterialTheme.typography.titleLarge)
-        Text("Creator Monetization Hub और Wallet के native screens अलग से उपलब्ध हैं। Provider/payment setup केवल अधिकृत वयस्क account owner के माध्यम से होना चाहिए.")
-        Text("07 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
+        Text("07 · Creator, Affiliate & Monetization", style = MaterialTheme.typography.titleLarge)
+        Text("Creator eligibility, referral/affiliate invite link, sponsorship access, campaign drafts और earnings overview server से verify होते हैं। कोई commission या payout इस स्क्रीन से सक्रिय नहीं होता।")
+        OutlinedButton(onClick = onOpenMonetization, modifier = Modifier.fillMaxWidth()) { Text("Open Monetization & Affiliate Hub") }
+        OutlinedButton(onClick = onOpenCampaigns, modifier = Modifier.fillMaxWidth()) { Text("Open Sponsorships & Campaigns") }
+        Text("08 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
         Text("Website AdSense approval और Android AdMob integration अलग प्रक्रियाएँ हैं; अभी native Settings से कोई approval या earning verified नहीं है.")
-        Text("08 · Help & About", style = MaterialTheme.typography.titleLarge)
+        Text("09 · Help & About", style = MaterialTheme.typography.titleLarge)
         Text("New Star Creator Hub · Native Android")
         OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) {
             Text("Open New Star Help Center AI")
+        }
+        OutlinedButton(onClick = onOpenCreatorAi, modifier = Modifier.fillMaxWidth()) {
+            Text("Open New Star Creator Studio AI")
+        }
+        OutlinedButton(onClick = onOpenPrivacyPolicy, modifier = Modifier.fillMaxWidth()) {
+            Text("Read Privacy Policy")
         }
         Button(onClick = {
             autoSyncJob?.cancel()

@@ -113,7 +113,10 @@ fun NativeNotificationsScreen(
                     busy = false
                 }
             }
-            if (actorId.isNotBlank() && actorId != session.userId) {
+            val type = notification.optString("type")
+            val isSupportNotice = type.startsWith("support_") ||
+                type.startsWith("content_report_") || type == "moderation_warning"
+            if (isSupportNotice || (actorId.isNotBlank() && actorId != session.userId)) {
                 onOpenNotification(JSONObject(notification.toString()))
             }
         }
@@ -206,7 +209,11 @@ fun NativeNotificationsScreen(
                         Text(notification.optString("created_at"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (notification.optString("actor_id").isNotBlank() &&
+                        val type = notification.optString("type")
+                        if (type.startsWith("support_") || type.startsWith("content_report_") || type == "moderation_warning") {
+                            Text("Tap to open Help Center", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
+                        } else if (notification.optString("actor_id").isNotBlank() &&
                             notification.optString("actor_id") != session.userId
                         ) {
                             Text("Tap to open creator profile", style = MaterialTheme.typography.labelSmall,

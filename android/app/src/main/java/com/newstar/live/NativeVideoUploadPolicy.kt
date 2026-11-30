@@ -1,6 +1,7 @@
 package com.newstar.live
 
 import java.io.IOException
+import java.net.URI
 
 /**
  * Pure upload policy shared by WorkManager scheduling and the worker.
@@ -13,6 +14,32 @@ object NativeVideoUploadPolicy {
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
     const val MAX_RETRY_ATTEMPTS = 4
+    const val MAX_VIDEO_DURATION_SECONDS = 10 * 60
+    const val MAX_CAMERA_RECORDING_DURATION_SECONDS = MAX_VIDEO_DURATION_SECONDS
+    const val MAX_SHORT_DURATION_SECONDS = 60
+
+    fun requireSupportedDuration(durationSeconds: Long, source: String) {
+        require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
+        }
+        if (source == "camera") {
+            require(durationSeconds <= MAX_CAMERA_RECORDING_DURATION_SECONDS.toLong()) {
+                "वीडियो की अधिकतम अवधि 10 मिनट है।"
+            }
+        }
+    }
+
+    fun durationSecondsCeiling(durationMillis: Long): Long {
+        require(durationMillis >= 0L) { "Video duration cannot be negative." }
+        return durationMillis / 1000L + if (durationMillis % 1000L == 0L) 0L else 1L
+    }
+
+    fun videoType(durationSeconds: Long): String {
+        require(durationSeconds in 1..MAX_VIDEO_DURATION_SECONDS.toLong()) {
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
+        }
+        return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS) "short" else "long"
+    }
 
     fun uniqueWorkName(userId: String): String {
         val normalized = userId.trim()
@@ -20,10 +47,32 @@ object NativeVideoUploadPolicy {
         return "new-star-video-upload-$normalized"
     }
 
+    fun normalizedPostLink(value: String): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return null
+        require(trimmed.length <= MAX_AFFILIATE_LENGTH) { "Post link 1000 characters से छोटा होना चाहिए।" }
+        val parsed = try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Post link का URL सही नहीं है।")
+        }
+        require(parsed.scheme.equals("https", ignoreCase = true) &&
+            !parsed.host.isNullOrBlank() && parsed.rawUserInfo == null) {
+            "Post link के लिए valid HTTPS URL डालें।"
+        }
+        return parsed.normalize().toASCIIString()
+    }
+
     fun bounded(value: String, maxLength: Int): String {
         require(maxLength > 0) { "Maximum length must be positive." }
         return value.take(maxLength)
     }
+
+    fun isExpiredTusSession(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.any { cause ->
+            Regex("resume check failed \\(?(404|410)\\)?", RegexOption.IGNORE_CASE)
+                .containsMatchIn(cause.message.orEmpty())
+        }
 
     fun shouldRetry(error: Throwable, runAttemptCount: Int): Boolean {
         if (runAttemptCount < 0 || runAttemptCount >= MAX_RETRY_ATTEMPTS) return false
