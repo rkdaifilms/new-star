@@ -26,7 +26,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-nepal.netlify.app",
 ]);
 const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
-const MAX_VIDEO_SECONDS = 10 * 60;
+const MAX_VIDEO_SECONDS = 3 * 60 * 60;
 
 function cors(req: Request) {
   const origin = req.headers.get("origin") || "";
@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Video file must be between 1 byte and 5 GiB." }, 413, headers);
       }
       if (!Number.isInteger(duration) || duration < 1 || duration > MAX_VIDEO_SECONDS) {
-        return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, headers);
+        return json({ error: "Video duration must be between 1 second and 3 hours." }, 400, headers);
       }
       const upload = await muxRequest("/video/v1/uploads", "POST", {
         timeout: 604800,
