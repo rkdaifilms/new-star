@@ -1874,7 +1874,7 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String, roomTitle
                 } else Text("Send")
             }
         }
-        NativeLiveShareButton(roomId, roomTitle, Modifier.fillMaxWidth())
+        NativeLiveShareButton(session, roomId, roomTitle, Modifier.fillMaxWidth())
         NativeLiveGiftPanel(session, roomId, roomType, onBuyCoins)
         NativeLiveBattlePanel(session, roomId, if (roomType == "gaming") "gaming" else "live", canCreate = isHost)
     }
