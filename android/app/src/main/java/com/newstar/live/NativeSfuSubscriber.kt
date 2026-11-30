@@ -270,7 +270,10 @@ internal class NativeSfuSubscriber private constructor(
         suspend fun start(
             context: Context,
             roomId: String,
-            session: NativeSession
+            session: NativeSession,
+            iceServers: List<PeerConnection.IceServer> = listOf(
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
+            )
         ): NativeSfuSubscriber = withContext(Dispatchers.IO) {
             require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
             initialize(context)
@@ -313,9 +316,8 @@ internal class NativeSfuSubscriber private constructor(
                 val pendingTracks = ConcurrentHashMap<String, VideoTrack>()
                 val subscriberRef = AtomicReference<NativeSfuSubscriber?>(null)
                 val createdPeer = createdFactory.createPeerConnection(
-                    PeerConnection.RTCConfiguration(
-                        listOf(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
-                    ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN },
+                    PeerConnection.RTCConfiguration(iceServers)
+                        .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN },
                     object : PeerConnection.Observer {
                         override fun onSignalingChange(state: PeerConnection.SignalingState) {}
                         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
