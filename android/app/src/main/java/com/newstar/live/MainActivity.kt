@@ -4373,9 +4373,29 @@ private object NativeFeed {
             .put("p_video_type", videoType ?: JSONObject.NULL)
             .put("p_category", if (category == "All") JSONObject.NULL else category)
             .put("p_search", JSONObject.NULL)
+        val cohortArgs = JSONObject()
+            .put("p_limit", PAGE_SIZE)
+            .put("p_video_type", videoType ?: JSONObject.NULL)
+            .put("p_category", if (category == "All") JSONObject.NULL else category)
+        val cohortRows = runCatching {
+            post("$API_BASE/rest/v1/rpc/get_video_distribution_cohort_feed", cohortArgs, session) as? JSONArray
+        }.getOrNull()
         val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed_v2", args, session) as? JSONArray
             ?: throw IllegalStateException("Recommended feed response invalid.")
-        var sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
+        val orderedRows = LinkedHashMap<String, JSONObject>()
+        if (cohortRows != null) {
+            for (index in 0 until cohortRows.length()) {
+                val row = cohortRows.optJSONObject(index) ?: continue
+                val id = row.optString("id")
+                if (id.isNotBlank()) orderedRows.putIfAbsent(id, row)
+            }
+        }
+        for (index in 0 until response.length()) {
+            val row = response.optJSONObject(index) ?: continue
+            val id = row.optString("id")
+            if (id.isNotBlank()) orderedRows.putIfAbsent(id, row)
+        }
+        var sourceRows = orderedRows.values.take(PAGE_SIZE)
         if (sourceRows.isEmpty()) return@withContext emptyList()
         val blockedIds = blockedCreatorIds(session)
         sourceRows = sourceRows.filter { it.optString("user_id") !in blockedIds }
