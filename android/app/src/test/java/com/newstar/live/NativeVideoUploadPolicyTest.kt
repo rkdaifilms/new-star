@@ -8,6 +8,14 @@ import org.junit.Test
 
 class NativeVideoUploadPolicyTest {
     @Test
+    fun metadataRemainsEditableWhenUiUploadFlagIsStaleButNoWorkIsActive() {
+        assertTrue(NativeVideoUploadPolicy.canEditMetadata(hasActiveUploadWork = false, copyrightScanning = false))
+        assertFalse(NativeVideoUploadPolicy.canEditMetadata(hasActiveUploadWork = true, copyrightScanning = false))
+        assertFalse(NativeVideoUploadPolicy.canEditMetadata(hasActiveUploadWork = false, copyrightScanning = true))
+        assertFalse(NativeVideoUploadPolicy.canEditMetadata(hasActiveUploadWork = true, copyrightScanning = true))
+    }
+
+    @Test
     fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
         assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
         assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
