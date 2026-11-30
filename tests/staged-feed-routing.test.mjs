@@ -58,7 +58,7 @@ test("web and native feeds prioritize assigned stage-cohort videos before ranked
   assert.match(webBody, /get_video_distribution_cohort_feed/);
   assert.match(webBody, /\.\.\.cohortVideos,\.\.\.rankedVideos/);
   assert.match(webBody, /seenVideoIds/);
-  assert.match(webBody, /rankedVideos=.*filter\(v=>String\(v\?\.video_type\|\|""\)\.toLowerCase\(\)!=="short"\)/);
+  assert.match(webBody, /legacyPortrait=!type&&Number\(v\?\.height\)>Number\(v\?\.width\)/);
 
   const nativeStart = native.indexOf("suspend fun load(");
   const nativeEnd = native.indexOf("suspend fun loadFollowing(", nativeStart);
@@ -66,7 +66,7 @@ test("web and native feeds prioritize assigned stage-cohort videos before ranked
   assert.match(nativeBody, /get_video_distribution_cohort_feed/);
   assert.match(nativeBody, /orderedRows\.putIfAbsent/);
   assert.match(nativeBody, /orderedRows\.values\.take\(PAGE_SIZE\)/);
-  assert.match(nativeBody, /video_type.*equals\("short", ignoreCase = true\).*continue/);
+  assert.match(nativeBody, /legacyPortrait = rowType\.isBlank\(\)[\s\S]*row\.optInt\("height", 0\) > row\.optInt\("width", 0\)/);
 });
 
 test("recipient cohort migration uses unique eligible recipients and playback-confirmed delivery", () => {
