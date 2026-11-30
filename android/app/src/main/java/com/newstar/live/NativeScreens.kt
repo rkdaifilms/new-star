@@ -504,7 +504,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     DropdownMenuItem(text = { Text("✉ Inbox") }, onClick = { profileMenuExpanded = false; onNavigate("Inbox") })
                     DropdownMenuItem(text = { Text("💎 Monetization") }, onClick = { profileMenuExpanded = false; onNavigate("Monetization") })
                     DropdownMenuItem(text = { Text("🔴 LIVE") }, onClick = { profileMenuExpanded = false; onNavigate("Live") })
-                    DropdownMenuItem(text = { Text("🎮 Gaming") }, onClick = { profileMenuExpanded = false; onNavigate("Gaming") })
+                    DropdownMenuItem(text = { Text("🎮 New Star Gaming Stream") }, onClick = { profileMenuExpanded = false; onNavigate("Gaming") })
                     Divider()
                     DropdownMenuItem(text = { Text("Log out") }, onClick = { profileMenuExpanded = false; onLogout() })
                 }
