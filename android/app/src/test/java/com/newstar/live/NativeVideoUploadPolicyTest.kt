@@ -17,8 +17,8 @@ class NativeVideoUploadPolicyTest {
 
     @Test
     fun durationRoundingNeverAllowsFractionsPastShortOrTenMinuteLimits() {
-        assertEquals(60L, NativeVideoUploadPolicy.durationSecondsCeiling(60_000L))
-        assertEquals(61L, NativeVideoUploadPolicy.durationSecondsCeiling(60_001L))
+        assertEquals(180L, NativeVideoUploadPolicy.durationSecondsCeiling(180_000L))
+        assertEquals(181L, NativeVideoUploadPolicy.durationSecondsCeiling(180_001L))
         assertEquals(600L, NativeVideoUploadPolicy.durationSecondsCeiling(600_000L))
         assertEquals(601L, NativeVideoUploadPolicy.durationSecondsCeiling(600_001L))
     }
@@ -66,20 +66,22 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun shortsRequireBothSixtySecondsOrLessAndPortraitAspectRatio() {
-// Short: up to 60 seconds AND portrait/9:16-style ratio.
+    fun shortsFollowYoutubeThreeMinutePortraitOrSquareRule() {
+// Shorts: up to 3 minutes, portrait or square, matching YouTube Shorts format.
         assertEquals("short", NativeVideoUploadPolicy.videoType(1, 1080, 1920))
         assertEquals("short", NativeVideoUploadPolicy.videoType(30, 1080, 1920))
-        assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1080, 1920))
-        assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1920, 1080, 90))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(180, 1080, 1920))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(180, 1080, 1080))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(180, 1920, 1080, 90))
 
         // Landscape 16:9 stays Long even when it is only 30 seconds.
         assertEquals("long", NativeVideoUploadPolicy.videoType(30, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(1, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(60, 1920, 1080))
 
-        // Any video longer than 60 seconds is Long, even if portrait.
-        assertEquals("long", NativeVideoUploadPolicy.videoType(61, 1080, 1920))
+        // Any video longer than 3 minutes is Long, even if portrait/square.
+        assertEquals("long", NativeVideoUploadPolicy.videoType(181, 1080, 1920))
+        assertEquals("long", NativeVideoUploadPolicy.videoType(181, 1080, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(600, 1080, 1920))
     }
 
@@ -89,13 +91,13 @@ class NativeVideoUploadPolicyTest {
         assertEquals("long", NativeVideoUploadPolicy.normalizeUploadFormat(" long "))
         assertEquals("9:16", NativeVideoUploadPolicy.aspectRatioSetting("short"))
         assertEquals("16:9", NativeVideoUploadPolicy.aspectRatioSetting("long"))
-        NativeVideoUploadPolicy.requireUploadFormatDuration(60, "short")
+        NativeVideoUploadPolicy.requireUploadFormatDuration(180, "short")
         NativeVideoUploadPolicy.requireUploadFormatDuration(600, "long")
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun shortFormatRejectsDurationOverSixtySeconds() {
-        NativeVideoUploadPolicy.requireUploadFormatDuration(61, "short")
+    fun shortFormatRejectsDurationOverThreeMinutes() {
+        NativeVideoUploadPolicy.requireUploadFormatDuration(181, "short")
     }
 
     @Test(expected = IllegalArgumentException::class)
