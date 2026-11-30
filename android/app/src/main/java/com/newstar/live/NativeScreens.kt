@@ -2827,7 +2827,7 @@ fun NativeUploadScreen(session: NativeSession) {
 
     fun startPublish() {
         val uri = selected ?: run { status = "पहले वीडियो चुनें।"; return }
-        if (uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
+        if (preparingSelection || uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
         try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
         catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
         try { NativeVideoUploadPolicy.requireUploadFormatDuration(sourceDurationSeconds.toLong(), uploadFormat) }
