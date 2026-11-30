@@ -4239,8 +4239,9 @@ internal object NativeVideoUploader {
         }
         // Upload bytes and the initial audio fingerprint run concurrently.
         // Do not create a database video row until the scan has returned a
-        // valid, one-time no-match session; the server then performs its own
-        // final Cloudflare-media scan before making the video public.
+        // valid, one-time publishable session. A match is publishable only when
+        // the server policy explicitly allows it; the final Cloudflare-media
+        // scan and video-level copyright policy still run server-side.
         val verifiedCopyrightScanId = beforeFinalize()
         require(verifiedCopyrightScanId.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
             "Copyright scan session अमान्य है; वीडियो Public नहीं किया गया।"
