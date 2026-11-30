@@ -460,7 +460,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
             }
             followerCount = relationCounts.first
             followingCount = relationCounts.second
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status,music_copyright_status,music_copyright_playback_policy&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status,music_copyright_status,music_copyright_playback_policy,music_copyright_strike&user_id=eq.$id&order=created_at.desc&limit=100", session)
             val sourceVideos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
             if (sourceVideos.isEmpty()) {
                 videos = emptyList()
@@ -1073,7 +1073,8 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                                 userId = session.userId,
                                 creatorAvatarUrl = avatarUrl,
                                 copyrightStatus = video.optString("music_copyright_status", "clear"),
-                                copyrightPlaybackPolicy = video.optString("music_copyright_playback_policy", "review")
+                                copyrightPlaybackPolicy = video.optString("music_copyright_playback_policy", "review"),
+                                copyrightStrike = video.optBoolean("music_copyright_strike", false)
                             ),
                             session = session,
                             isActive = true,
