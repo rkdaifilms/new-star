@@ -7,7 +7,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-nepal.netlify.app",
 ]);
 const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
-const MAX_DURATION_SECONDS = 10 * 60;
+const MAX_DURATION_SECONDS = 3 * 60 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : null;
@@ -88,7 +88,7 @@ Deno.serve(async (req: Request) => {
   const durationEncoded = metadata.get("maxDurationSeconds") || metadata.get("maxdurationseconds");
   const durationSeconds = durationEncoded ? Number(decodeMetadataValue(durationEncoded)) : NaN;
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
-    return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, cors);
+    return json({ error: "Video duration must be between 1 second and 3 hours." }, 400, cors);
   }
 
   // Cloudflare TUS metadata uses the lowercase maxdurationseconds key.
