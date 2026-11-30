@@ -115,7 +115,7 @@ object NativeVideoUploadPolicy {
         // These provider responses are permanent for this upload URL or credentials.
         // Retrying a multi-gigabyte body on every WorkManager attempt wastes mobile data.
         if (messages.any { message ->
-                Regex("""(?:Upload request failed:\s*|providerStatus["':\s]*[:=]?\s*|HTTP\s*)(400|401|403|404|410|413|415|422)\b""", RegexOption.IGNORE_CASE)
+                Regex("""(?:Upload request failed:\s*|providerStatus["':\s]*[:=]?\s*|HTTP\s*|Mux upload returned\s*)(400|401|403|404|410|413|415|422)\b""", RegexOption.IGNORE_CASE)
                     .containsMatchIn(message) ||
                     Regex("""(?:Mux|Cloudflare).*(?:rejected|unauthorized|forbidden).*(?:401|403)""", RegexOption.IGNORE_CASE)
                         .containsMatchIn(message) ||
