@@ -79,7 +79,7 @@ test("native Android video upload uses resumable TUS chunks with authenticated M
 });
 
 test("native music picker is a minimal country-aware search with no decorative catalog controls", () => {
-  assert.match(musicPicker, /placeholder = \\{ Text\\("Search music"\\) \\}/);
+  assert.ok(musicPicker.includes('placeholder = { Text("Search music") }'));
   assert.match(musicPicker, /resolveMusicCountryCode/);
   assert.doesNotMatch(musicPicker, /Comedy|Funny|Meme|New Releases|Global Music Search|Free audio discovery/);
   assert.match(musicMigration, /territory_codes/);
