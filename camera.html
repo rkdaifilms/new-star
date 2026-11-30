@@ -779,7 +779,7 @@ async function publishVideo() {
   if(videoFormat==="short" && mediaInfo.duration>60.05) throw new Error("Short Video की अधिकतम अवधि 60 सेकंड है। Long · 16:9 चुनें।");
   const aspectRatioSetting=videoFormat==="short"?"9:16":"16:9";
   const qualityPreference="original";
-  const frameFit="cover";
+  const frameFit=videoFormat==="short"?"cover":"contain";
   const videoType=videoFormat;
   const affiliate = $("affiliateLink").value.trim();
   if (affiliate) {
