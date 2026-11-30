@@ -164,6 +164,9 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
   }
 
   if (!migration.includes("process_signed_music_copyright_claim") ||
+      !migration.includes("v_previous_visibility jsonb") ||
+      !migration.includes("jsonb_object_agg(id::text, visibility)") ||
+      !migration.includes("coalesce(v_previous_visibility->>v.id::text, v.visibility)") ||
       !migration.includes("p_playback_policy is null or p_playback_policy not in ('allow','mute','block')") ||
       !migration.includes("p_track_id is null or p_claim_reference is null or p_claim_type is null") ||
       !migration.includes("v_result := public.quarantine_licensed_music_track") ||
