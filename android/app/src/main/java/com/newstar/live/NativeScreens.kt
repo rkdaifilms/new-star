@@ -2324,8 +2324,9 @@ fun NativeUploadScreen(session: NativeSession) {
     var progress by remember { mutableIntStateOf(0) }
     var copyrightWorkStatus by remember { mutableStateOf("") }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video। अधिकतम आकार 5 GiB है।") }
+    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 3 घंटे तक Long Video। अधिकतम आकार 5 GiB है।") }
     var uploading by remember { mutableStateOf(false) }
+    var preparingSelection by remember { mutableStateOf(false) }
     var copyrightScanning by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
@@ -2478,7 +2479,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 600 sec (10 minutes)"
+                "Gallery upload maximum: 10800 sec (3 hours)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
@@ -2531,11 +2532,15 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
 
+    val scope = rememberCoroutineScope()
     fun acceptSelectedVideo(uri: Uri?, source: String) {
         if (uri == null) {
             status = if (source == "camera") "Camera से वीडियो वापस नहीं मिला। दोबारा रिकॉर्ड करें या Gallery चुनें।" else status
             return
         }
+        preparingSelection = true
+        selected = null
+        status = "वीडियो तैयार किया जा रहा है…"
         scope.launch {
             var durableUri = uri
             try {
@@ -2625,6 +2630,8 @@ fun NativeUploadScreen(session: NativeSession) {
             } catch (error: Exception) {
                 selected = null
                 status = error.message ?: "वीडियो metadata पढ़ नहीं सके।"
+            } finally {
+                preparingSelection = false
             }
         }
     }
@@ -2753,7 +2760,6 @@ fun NativeUploadScreen(session: NativeSession) {
             latestVoiceoverFile?.delete()
         }
     }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(locationQuery, session.accessToken) {
         val query = locationQuery.trim()
         if (query.length < 2) {
@@ -2890,8 +2896,8 @@ fun NativeUploadScreen(session: NativeSession) {
             )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("＋ Gallery") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("▣ Camera") }
+            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !preparingSelection && !voiceRecording, modifier = Modifier.weight(1f)) { Text("＋ Gallery") }
+            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !preparingSelection && !voiceRecording, modifier = Modifier.weight(1f)) { Text("▣ Camera") }
         }
         if (selected != null) Text(selected?.lastPathSegment?.take(48).orEmpty(), style = MaterialTheme.typography.labelSmall)
         if (previewPlayer != null) {
@@ -3476,7 +3482,7 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = uploadFormat == "short", onClick = { uploadFormat = "short" }, enabled = !uploading, label = { Text("Short · 9:16") })
         }
         Text(
-            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 10 मिनट।",
+            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 3 घंटे।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -3580,7 +3586,7 @@ fun NativeUploadScreen(session: NativeSession) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(
-            enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording,
+            enabled = selected != null && !preparingSelection && !uploading && activeUploadWork == null && !voiceRecording,
             onClick = { startPublish() },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -3988,7 +3994,7 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
         } finally { retriever.release() }
-        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
+        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 3 घंटे से अधिक है।" }
         NativeVideoUploadPolicy.requireUploadFormatDuration(duration, uploadFormat)
         val normalizedUploadFormat = NativeVideoUploadPolicy.normalizeUploadFormat(uploadFormat)
         val selectedAspectRatio = NativeVideoUploadPolicy.aspectRatioSetting(normalizedUploadFormat)
