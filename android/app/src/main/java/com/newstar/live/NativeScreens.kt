@@ -596,9 +596,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f), CircleShape)
                 ) { Text("✎", color = androidx.compose.ui.graphics.Color.White) }
             }
-            Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.offset(y = (-42).dp)
-                    .size(112.dp)
+            Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.offset(y = (-50).dp)
+                    .size(136.dp)
                     .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
                     .padding(2.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
@@ -618,9 +618,8 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                     }
                     IconButton(
                         onClick = { avatarSourceDialog = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).size(28.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    ) { Text("✎", color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp) }
+                        modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                    ) { Text("✎", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp) }
                 }
             }
             Column(
@@ -628,17 +627,14 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth()
-                        .shadow(10.dp, RoundedCornerShape(24.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                    )
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    tonalElevation = 0.dp,
+                    border = null
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -677,13 +673,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                             }
                         }
                         if (bio.isNotBlank()) {
-                            HorizontalDivider(
-                                modifier = Modifier.fillMaxWidth(0.72f).padding(vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant
-                            )
                             Text(
                                 bio.trim(),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 0.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyLarge,
                                 lineHeight = 24.sp,
