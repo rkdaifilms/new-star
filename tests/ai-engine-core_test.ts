@@ -937,16 +937,19 @@ Deno.test("private video worker assembles a fifteen-second output from three gen
   const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
   const html = await Deno.readTextFile(new URL("../new-star-ai.html", import.meta.url));
   for (const required of [
-    'duration_seconds = 15 if job.get("duration") == "15s" else 6',
-    "segment_count = 3 if duration_seconds == 15 else 1",
-    "target_frames = 123 if duration_seconds == 15 else FRAME_COUNT",
+    'duration_seconds = {"6s": 6, "10s": 10, "15s": 15}.get(job.get("duration"), 6)',
+    "target_frames = {6: FRAME_COUNT, 10: 82, 15: 123}[duration_seconds]",
+    "segment_count = (target_frames + FRAME_COUNT - 1) // FRAME_COUNT",
     '"segments_completed"',
     '"duration_seconds": duration_seconds'
   ]) {
     if (!worker.includes(required)) throw new Error("15-second video assembly is missing " + required);
   }
-  if (!adapter.includes('duration !== "6s" && duration !== "15s"') || !html.includes('value="15s" selected')) {
-    throw new Error("15-second video must be accepted by the private adapter and selected in Creator Studio");
+  if (!adapter.includes('duration !== "6s" && duration !== "10s" && duration !== "15s"') ||
+      !worker.includes('"supported_durations": ["6s", "10s", "15s"]') ||
+      !worker.includes('pattern="^(6s|10s|15s)$"') ||
+      !html.includes('value="15s" selected')) {
+    throw new Error("Private video worker and adapter must accept 6-, 10-, and 15-second clips while Creator Studio defaults to 15 seconds");
   }
 });
 
