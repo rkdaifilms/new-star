@@ -263,7 +263,7 @@ class NativeVideoUploadWorker(
                 licensedMusicTrackId,
                 uploadFormat = inputData.getString(NativeVideoUploadWork.KEY_UPLOAD_FORMAT) ?: "long",
                 checkScan = { if (scanDeferred.isCompleted) requirePublishableScanSession() },
-                beforeFinalize = { requireClearScanSession() },
+                beforeFinalize = { requirePublishableScanSession() },
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
