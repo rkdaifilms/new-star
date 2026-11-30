@@ -1196,7 +1196,21 @@ Deno.serve(async (req: Request) => {
     const { data: videoAllowed, error: videoLimitError } = await consumeAiGatewayRateLimit(videoAdmin, userId, apiKeyAuth, apiKeyId, apiKeyRateLimit, 3);
     if (videoLimitError || videoAllowed !== true) return json({ ok: false, error: videoLimitError ? "Security rate-limit check unavailable." : "Video request limit reached. Please wait before trying again." }, videoLimitError ? 503 : 429, headers);
     if (selfHostedVideo) {
-      const result = await privateVideoStart(Deno.env.get("NEW_STAR_VIDEO_BASE_URL") || "", Deno.env.get("NEW_STAR_VIDEO_API_KEY") || "", prompt, aspectRatio, resolution, duration);
+      let privateVideoPrompt = prompt;
+      const privateModelKey = Deno.env.get("NEW_STAR_MODEL_API_KEY") || "";
+      if (privateModelKey.length >= 32) {
+        try {
+          const translatedPrompt = await callNewStarHostedModel(
+            privateModelKey,
+            [{ role: "user", content: prompt }],
+            "Convert the user's video request into a concise, vivid English text-to-video prompt for a 480p short film. Preserve the exact requested subject, action, setting, mood, camera movement, and style. Do not add unrelated subjects or scenes. Preserve quoted on-screen words exactly in their original language. Return only the final generation prompt."
+          );
+          if (translatedPrompt.length > 0 && translatedPrompt.length <= 1800) privateVideoPrompt = translatedPrompt;
+        } catch (error) {
+          console.warn("Private video prompt localization failed; using the original creator prompt.", error instanceof Error ? error.message : "UNKNOWN");
+        }
+      }
+      const result = await privateVideoStart(Deno.env.get("NEW_STAR_VIDEO_BASE_URL") || "", Deno.env.get("NEW_STAR_VIDEO_API_KEY") || "", privateVideoPrompt, aspectRatio, resolution, duration);
       if (!result.ok) return json({ ok: false, error: result.error, code: "NEW_STAR_PRIVATE_VIDEO_UNAVAILABLE" }, result.status, headers);
       const { data: job, error: jobError } = await videoAdmin.from("ai_video_jobs").insert({
         user_id: userId,
