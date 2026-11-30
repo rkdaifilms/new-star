@@ -3918,9 +3918,8 @@ private object NativeUploadDraftStore {
 
 internal object NativeVideoUploader {
     /**
-     * Remove only the exact Cloudflare asset created for this authenticated
-     * creator's matching local draft. The server independently verifies the
-     * Stream creator field and confirms no app video row references the asset.
+     * Delete only the Mux upload/asset owned by the signed-in creator's matching
+     * local draft. The Edge Function re-checks ownership against Mux passthrough.
      */
     suspend fun cleanupOrphanedCopyrightUpload(
         context: Context,
@@ -3931,16 +3930,63 @@ internal object NativeVideoUploader {
         if (draft.optString("user_id") != session.userId ||
             draft.optString("uri") != uri.toString() ||
             draft.optString("video_id").isNotBlank()) return@withContext false
-        val streamId = draft.optString("stream_id")
-        if (!streamId.matches(Regex("^[0-9a-fA-F]{32}$"))) return@withContext false
-        val response = NativeSupabase.invokeFunction(
-            "cloudflare-tus-cleanup",
-            JSONObject().put("stream_media_id", streamId),
-            session
-        )
-        val deleted = response.optBoolean("deleted", false)
-        if (deleted) NativeUploadDraftStore.clear(context, session.userId)
-        deleted
+
+        val assetId = draft.optString("mux_asset_id")
+        val uploadId = draft.optString("mux_upload_id")
+        var cleaned = false
+        if (assetId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
+            val result = NativeSupabase.invokeFunction(
+                "mux-video",
+                JSONObject().put("action", "delete-asset").put("asset_id", assetId),
+                session
+            )
+            cleaned = result.optBoolean("deleted", false)
+        } else if (uploadId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
+            val result = NativeSupabase.invokeFunction(
+                "mux-video",
+                JSONObject().put("action", "cancel-upload").put("upload_id", uploadId),
+                session
+            )
+            cleaned = result.optBoolean("cancelled", false)
+            if (!cleaned && result.optString("status") == "asset_created") {
+                val status = NativeSupabase.invokeFunction(
+                    "mux-video",
+                    JSONObject().put("action", "upload-status").put("upload_id", uploadId),
+                    session
+                )
+                val createdAssetId = status.optString("asset_id")
+                if (createdAssetId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
+                    val deleted = NativeSupabase.invokeFunction(
+                        "mux-video",
+                        JSONObject().put("action", "delete-asset").put("asset_id", createdAssetId),
+                        session
+                    )
+                    cleaned = deleted.optBoolean("deleted", false)
+                }
+            }
+        } else {
+            // Compatibility cleanup for an old, not-yet-migrated Cloudflare draft.
+            val oldStreamId = draft.optString("stream_id")
+            if (oldStreamId.matches(Regex("^[0-9a-fA-F]{32}$"))) {
+                val result = NativeSupabase.invokeFunction(
+                    "cloudflare-tus-cleanup",
+                    JSONObject().put("stream_media_id", oldStreamId),
+                    session
+                )
+                cleaned = result.optBoolean("deleted", false)
+            }
+        }
+        if (cleaned) {
+            draft.optString("mux_file_path").takeIf { it.isNotBlank() }?.let { path ->
+                runCatching {
+                    val file = File(path).canonicalFile
+                    if (file.parentFile == context.cacheDir.canonicalFile &&
+                        file.name.startsWith("newstar_mux_")) file.delete()
+                }
+            }
+            NativeUploadDraftStore.clear(context, session.userId)
+        }
+        cleaned
     }
 
     suspend fun upload(
