@@ -33,6 +33,7 @@ class GamingStreamService : Service() {
     private var audioSource: AudioSource? = null
     private var audioTrack: org.webrtc.AudioTrack? = null
     @Volatile private var includeMic = false
+    @Volatile private var paused = false
     private var includeSystemAudio = false
     private var screenAudioCapture: GamingScreenAudioCapture? = null
     private var texture: SurfaceTextureHelper? = null
@@ -44,6 +45,26 @@ class GamingStreamService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { stopStreaming(); return START_NOT_STICKY }
+        if (intent?.action == PAUSE) {
+            if (track == null) emit("error", "Screen stream अभी तैयार नहीं है।")
+            else {
+                paused = true
+                track?.setEnabled(false)
+                audioTrack?.setEnabled(false)
+                emit("paused", "Gaming LIVE रुकी हुई है। Resume दबाने पर इसी session से फिर शुरू होगी।")
+            }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == RESUME) {
+            if (track == null) emit("error", "Screen stream उपलब्ध नहीं है। LIVE दोबारा शुरू करें।")
+            else {
+                paused = false
+                track?.setEnabled(true)
+                audioTrack?.setEnabled(includeMic || includeSystemAudio)
+                emit("connected", "Gaming LIVE फिर से चालू है।")
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == SET_MIC) {
             val requested = intent.getBooleanExtra(MIC_ENABLED, false)
             val track = audioTrack
@@ -59,7 +80,7 @@ class GamingStreamService : Service() {
                 emit("error", "Microphone permission उपलब्ध नहीं है। Android Settings में अनुमति देने के बाद नया Gaming LIVE शुरू करें।")
             } else {
                 includeMic = requested
-                track.setEnabled(requested || includeSystemAudio)
+                track.setEnabled(!paused && (requested || includeSystemAudio))
                 emit(
                     "connected",
                     when {
@@ -97,6 +118,8 @@ class GamingStreamService : Service() {
         val resultCode = intent.getIntExtra(RESULT_CODE, 0)
         @Suppress("DEPRECATION")
         val permissionData = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(RESULT_DATA, Intent::class.java) else intent.getParcelableExtra(RESULT_DATA)
+        val captureWidth = intent.getIntExtra(CAPTURE_WIDTH, 1920).coerceIn(640, 1920)
+        val captureHeight = intent.getIntExtra(CAPTURE_HEIGHT, 1080).coerceIn(360, 1080)
         val whipUrl = intent.getStringExtra(WHIP_URL) ?: error("Missing WHIP endpoint.")
         val endpoint = java.net.URI(whipUrl)
         require(endpoint.scheme.equals("https", ignoreCase = true) && !endpoint.host.isNullOrBlank() &&
@@ -136,13 +159,13 @@ class GamingStreamService : Service() {
             override fun onStop() { emit("error", "Android screen sharing was stopped."); stopStreaming() }
         })
         capturer!!.initialize(texture!!, applicationContext, source!!.capturerObserver)
-        capturer!!.startCapture(1920, 1080, 30)
+        capturer!!.startCapture(captureWidth, captureHeight, 30)
         track = factory!!.createVideoTrack("newstar-screen", source)
         if (includeMic || includeSystemAudio) {
             audioSource = factory!!.createAudioSource(MediaConstraints())
             audioTrack = factory!!.createAudioTrack("newstar-audio", audioSource!!)
             // Keep the WebRTC track alive for system audio while the creator mutes the mic.
-            audioTrack!!.setEnabled(true)
+            audioTrack!!.setEnabled(!paused)
         }
 
         val connected = CountDownLatch(1)
@@ -303,7 +326,11 @@ class GamingStreamService : Service() {
         const val START = "com.newstar.live.START"
         const val STOP = "com.newstar.live.STOP"
         const val SET_MIC = "com.newstar.live.SET_MIC"
+        const val PAUSE = "com.newstar.live.PAUSE"
+        const val RESUME = "com.newstar.live.RESUME"
         const val MIC_ENABLED = "mic_enabled"
+        const val CAPTURE_WIDTH = "capture_width"
+        const val CAPTURE_HEIGHT = "capture_height"
         const val STATUS = "com.newstar.live.STATUS"
         const val RESULT_CODE = "result_code"
         const val RESULT_DATA = "result_data"
