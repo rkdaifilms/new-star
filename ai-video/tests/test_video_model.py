@@ -12,6 +12,10 @@ class VideoModelTests(unittest.TestCase):
         times=torch.tensor([1,5])
         output=model(video,times)
         self.assertEqual(output.shape,video.shape)
+        tokens=torch.tensor([[0, 65, 66, 0],[0, 67, 0, 0]])
+        conditioned=model(video,times,tokens)
+        self.assertEqual(conditioned.shape,video.shape)
+        self.assertTrue(torch.isfinite(conditioned).all())
 
     def test_schedule_add_noise_preserves_shape(self):
         schedule=VideoDiffusionSchedule(10)
@@ -19,6 +23,14 @@ class VideoModelTests(unittest.TestCase):
         noisy=schedule.add_noise(clean,torch.randn_like(clean),torch.tensor([0,9]))
         self.assertEqual(noisy.shape,clean.shape)
         self.assertTrue(torch.isfinite(noisy).all())
+
+    def test_sampler_is_seed_reproducible(self):
+        model=NewStarVideoUNet(base_channels=8).eval()
+        schedule=VideoDiffusionSchedule(2)
+        shape=(1,3,2,8,8)
+        a=schedule.sample(model,shape,torch.device('cpu'),seed=42)
+        b=schedule.sample(model,shape,torch.device('cpu'),seed=42)
+        self.assertTrue(torch.equal(a,b))
 
     def test_rejects_bad_video_shape(self):
         model=NewStarVideoUNet(base_channels=8)
