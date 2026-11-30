@@ -5420,6 +5420,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 val image = capabilities.optJSONObject("imageGeneration") ?: JSONObject()
                 val speech = capabilities.optJSONObject("speechGeneration") ?: JSONObject()
                 val video = capabilities.optJSONObject("videoGeneration") ?: JSONObject()
+                val voiceLanguages = speech.optJSONArray("supportedLanguages")
+                val voiceLanguageSummary = if (voiceLanguages == null || voiceLanguages.length() == 0) "" else
+                    (0 until voiceLanguages.length()).mapNotNull { index -> voiceLanguages.optString(index).takeIf { it.isNotBlank() } }.joinToString(",")
                 privateImageReady = image.optBoolean("reachable") && image.optBoolean("healthy")
                 privateSpeechReady = speech.optBoolean("reachable") && speech.optBoolean("healthy")
                 privateVideoReady = video.optBoolean("reachable") && video.optBoolean("healthy")
@@ -5428,7 +5431,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 providerSummary = listOf(
                     "Chat " + if (chatReady) "ready" else "not ready",
                     "Image " + if (image.optBoolean("reachable") && image.optBoolean("healthy")) "ready · 1K" else "worker not ready",
-                    "Voice " + if (speech.optBoolean("reachable") && speech.optBoolean("healthy")) "ready" else "worker/voice not ready",
+                    "Voice " + if (speech.optBoolean("reachable") && speech.optBoolean("healthy") && voiceLanguageSummary.isNotBlank()) "ready ($voiceLanguageSummary)" else "worker/voice not ready",
                     "15s Video " + if (video.optBoolean("reachable") && video.optBoolean("healthy")) "worker ready" else "GPU worker not ready"
                 ).joinToString(" · ")
             } else {
