@@ -132,7 +132,14 @@ internal class NativeWhipPublisher private constructor(
                 if (local) peer.setLocalDescription(observer, value) else peer.setRemoteDescription(observer, value)
             }
 
-        suspend fun start(context: Context, whipUrl: String, microphoneGranted: Boolean): NativeWhipPublisher {
+        suspend fun start(
+            context: Context,
+            whipUrl: String,
+            microphoneGranted: Boolean,
+            iceServers: List<PeerConnection.IceServer> = listOf(
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
+            )
+        ): NativeWhipPublisher {
             require(whipUrl.startsWith("https://")) { "Cloudflare WHIP URL अमान्य है।" }
             check(androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED) { "Camera permission आवश्यक है।" }
@@ -166,9 +173,6 @@ internal class NativeWhipPublisher private constructor(
                 }
                 val gathered = CompletableDeferred<Unit>()
                 val connected = CompletableDeferred<Unit>()
-                val iceServers = listOf(
-                    PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
-                )
                 val config = PeerConnection.RTCConfiguration(iceServers).apply {
                     sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
                 }
