@@ -78,7 +78,7 @@ class NewStarVideoUNet(nn.Module):
             stride=(1, 2, 2), padding=(0, 1, 1),
         )
         self.up = VideoResidualBlock(base_channels * 2, base_channels, time_width)
-        self.output_norm = nn.GroupNorm(min(8, base_channels), base_channels)
+        output_groups = min(8, base_channels)\n        while base_channels % output_groups:\n            output_groups -= 1\n        self.output_norm = nn.GroupNorm(output_groups, base_channels)
         self.output = nn.Conv3d(base_channels, 3, 3, padding=1)
 
     def forward(self, noisy_video: torch.Tensor, timesteps: torch.Tensor) -> torch.Tensor:
