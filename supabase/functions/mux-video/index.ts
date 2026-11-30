@@ -32,6 +32,24 @@ function muxAuthHeader() {
   if (!id || !secret) throw new Error("Mux credentials are not configured in Supabase.");
   return "Basic " + btoa(id + ":" + secret);
 }
+
+function belongsToUser(value: unknown, userId: string): boolean {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    const metadata = JSON.parse(value);
+    return metadata?.user_id === userId;
+  } catch {
+    return false;
+  }
+}
+function assertMuxOwner(metadata: unknown, userId: string) {
+  if (!belongsToUser(metadata, userId)) {
+    const error = new Error("This Mux resource does not belong to the signed-in user.");
+    (error as any).status = 403;
+    throw error;
+  }
+}
+
 async function muxRequest(path: string, method = "GET", body?: unknown) {
   const response = await fetch("https://api.mux.com" + path, {
     method,
@@ -114,6 +132,7 @@ Deno.serve(async (req: Request) => {
       const id = String(body?.upload_id || "").trim();
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux upload ID." }, 400, headers);
       const upload = await muxRequest("/video/v1/uploads/" + encodeURIComponent(id));
+      assertMuxOwner(upload?.new_asset_settings?.passthrough || upload?.passthrough, auth.user.id);
       return json({
         ok: true, provider: "mux", upload_id: upload.id, status: upload.status,
         asset_id: upload.asset_id || null, error: upload.error || null,
@@ -124,6 +143,7 @@ Deno.serve(async (req: Request) => {
       const id = String(body?.asset_id || "").trim();
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux asset ID." }, 400, headers);
       const asset = await muxRequest("/video/v1/assets/" + encodeURIComponent(id));
+      assertMuxOwner(asset?.passthrough, auth.user.id);
       const playback = Array.isArray(asset.playback_ids) ? asset.playback_ids : [];
       return json({
         ok: true, provider: "mux", asset_id: asset.id, status: asset.status,
@@ -164,6 +184,7 @@ Deno.serve(async (req: Request) => {
       const id = String(body?.live_stream_id || "").trim();
       if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux live stream ID." }, 400, headers);
       const stream = await muxRequest("/video/v1/live-streams/" + encodeURIComponent(id));
+      assertMuxOwner(stream?.passthrough, auth.user.id);
       return json({
         ok: true, provider: "mux", live_stream_id: stream.id, status: stream.status,
         playback_ids: stream.playback_ids || [], active_asset_id: stream.active_asset_id || null,
