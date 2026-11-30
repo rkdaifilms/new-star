@@ -170,7 +170,7 @@ fun NativeMonetizationScreen(
         item { HubRow("LIVE & LIVE Gaming", "Available from signup (0 followers), including standard LIVE and LIVE Gaming/Streaming.", if (liveAccess) "Unlocked" else "Locked / not verified") }
         item { HubRow("LIVE Gifts & Treasure Box", "Coin-based LIVE gifts are available from signup (0 followers), including gaming LIVE; wallet balance and secure transaction checks still apply.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
         item { HubRow("Video Gifts", "Video Gifts remain subject to the separate approved video-monetization route; LIVE coin gifts are open from signup.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
-        item { HubRow("Creator / Update Program", "Unlocks at 1,000 genuine followers.", if (p?.followers ?: 0L >= 1000L) "Unlocked" else "1,000 followers needed") }
+        item { HubRow("Creator / Update Program", "Unlocks at 1,000 genuine followers.", if ((p?.followers ?: 0L) >= 1000L) "Unlocked" else "1,000 followers needed") }
         item { HubRow("Campaigns", "Brand and artist campaigns; unlock at 1,000 genuine followers.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Creator Sponsorship & Brand Deals", "Unlock at 1,000 genuine followers.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Ads Monetization", "Dashboard unlocks at 5,000 genuine followers; actual earnings remain subject to separate performance and verification approval.", if (adsAccess) "Unlocked" else "5,000 followers needed") }
