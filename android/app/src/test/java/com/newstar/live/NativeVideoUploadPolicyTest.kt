@@ -180,6 +180,23 @@ class NativeVideoUploadPolicyTest {
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
             "Cloudflare upstream returned 403"
         ), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare ने upload रोक दिया (400): invalid Upload-Metadata"
+        ), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare ने upload रोक दिया (413): request body too large"
+        ), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare ने upload रोक दिया (415): unsupported media type"
+        ), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare ने upload रोक दिया (422): invalid upload"
+        ), 0))
+        // Expired TUS sessions must still retry so the next attempt can create
+        // a fresh upload session rather than losing the local recovery draft.
+        assertTrue(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare resume check failed (404)."
+        ), 0))
     }
 
     @Test
