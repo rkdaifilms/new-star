@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
   // This avoids accidental 10000/401 auth failures from pasted whitespace or a Bearer prefix.
   const token = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
     ?.trim()
-    .replace(/^Bearer\\s+/i, "")
+    .replace(/^Bearer\s+/i, "")
     .trim();
   if (!url || !anon || !service) return json({ error: "Server configuration incomplete." }, 503, headers);
 
