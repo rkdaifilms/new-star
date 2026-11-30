@@ -116,11 +116,15 @@ class MainActivity : ComponentActivity() {
         val title = queuedGamingTitle
         val shareSystemAudio = queuedGamingShareSystemAudio
         val metadata = queuedGamingMetadata
+        val captureWidth = pendingGamingCaptureWidth
+        val captureHeight = pendingGamingCaptureHeight
         queuedGamingSession = null
         queuedGamingTitle = null
         queuedGamingShareSystemAudio = false
         queuedGamingMetadata = JSONObject()
-        if (session != null && title != null) createGamingRoom(session, title, granted, shareSystemAudio, metadata = metadata)
+        if (session != null && title != null) {
+            createGamingRoom(session, title, granted, shareSystemAudio, captureWidth, captureHeight, metadata)
+        }
     }
 
     private val screenPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
