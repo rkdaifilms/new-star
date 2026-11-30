@@ -2311,6 +2311,12 @@ fun NativeUploadScreen(session: NativeSession) {
     val activeUploadWork = uploadWorkInfos.firstOrNull {
         it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.BLOCKED
     }
+    // Metadata fields follow the real WorkManager/copyright state, not the UI's
+    // optimistic uploading flag, which can remain stale after a screen restore.
+    val metadataFieldsEnabled = NativeVideoUploadPolicy.canEditMetadata(
+        hasActiveUploadWork = activeUploadWork != null,
+        copyrightScanning = copyrightScanning
+    )
     LaunchedEffect(uploadWorkInfos) {
         // Prefer the active request when WorkManager still returns an older
         // completed request under the same unique-work name.
@@ -3353,19 +3359,41 @@ fun NativeUploadScreen(session: NativeSession) {
             onValueChange = { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Title (optional)") },
+            placeholder = { Text("अपने वीडियो का Title लिखें") },
+            supportingText = { Text("${title.length}/${NativeVideoUploadPolicy.MAX_TITLE_LENGTH}") },
             singleLine = true,
-            enabled = !uploading,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+            enabled = metadataFieldsEnabled,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.copy(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Next
+            ),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                cursorColor = MaterialTheme.colorScheme.primary
+            )
         )
         OutlinedTextField(
             value = description,
             onValueChange = { description = it.take(NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Description (optional)") },
+            placeholder = { Text("वीडियो के बारे में लिखें…") },
+            supportingText = { Text("${description.length}/${NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH}") },
             minLines = 3,
             maxLines = 6,
-            enabled = !uploading,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+            enabled = metadataFieldsEnabled,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.copy(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Default
+            ),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                cursorColor = MaterialTheme.colorScheme.primary
+            )
         )
         Text("Video format", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
