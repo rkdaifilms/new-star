@@ -23,8 +23,8 @@ async function createMuxPlaybackToken(playbackId: string): Promise<string> {
   const privateKeyValue = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim();
   if (!keyId || !privateKeyValue) throw new Error("Mux signed playback keys are not configured.");
   const key = await crypto.subtle.importKey("pkcs8", decodeMuxPrivateKey(privateKeyValue), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ sub: playbackId, aud: "v", exp: Math.floor(Date.now()/1000)+21600, kid: keyId })));
+  const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT", kid: keyId })));
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ sub: playbackId, aud: "v", exp: Math.floor(Date.now()/1000)+21600 })));
   const unsigned = header + "." + payload;
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
   return unsigned + "." + base64Url(new Uint8Array(signature));
