@@ -69,6 +69,7 @@ class NativeVideoUploadPolicyTest {
     fun shortsRequireBothSixtySecondsOrLessAndPortraitAspectRatio() {
         assertEquals("short", NativeVideoUploadPolicy.videoType(1, 1080, 1920))
         assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1080, 1920))
+        assertEquals("short", NativeVideoUploadPolicy.videoType(60, 1920, 1080, 90))
         assertEquals("long", NativeVideoUploadPolicy.videoType(1, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(60, 1920, 1080))
         assertEquals("long", NativeVideoUploadPolicy.videoType(61, 1080, 1920))
