@@ -73,7 +73,7 @@ object NativeVideoUploadPolicy {
         }
         when (normalizeUploadFormat(format)) {
             "short" -> require(durationSeconds <= MAX_SHORT_DURATION_SECONDS.toLong()) {
-                "Short वीडियो की अवधि अधिकतम 60 सेकंड हो सकती है। Long · 16:9 चुनें।"
+                "Short वीडियो Portrait या Square में अधिकतम 3 मिनट का हो सकता है। Landscape वीडियो Long में जाएगा।"
             }
             "long" -> Unit
         }
