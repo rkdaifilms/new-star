@@ -7,6 +7,7 @@ from PIL import Image
 import torch
 from torch.utils.data import Dataset
 
+
 def encode_caption(text: str, max_tokens: int = 128) -> torch.Tensor:
     """Encode UTF-8 bytes as token IDs 1..256; zero is padding/null prompt."""
     values = list(text.encode("utf-8")[:max_tokens])
@@ -14,6 +15,7 @@ def encode_caption(text: str, max_tokens: int = 128) -> torch.Tensor:
     if values:
         result[:len(values)] = torch.tensor(values, dtype=torch.long) + 1
     return result
+
 
 class FrameFolderDataset(Dataset):
     def __init__(self, root: str | Path, frames: int = 8, size: int = 32,
@@ -51,7 +53,6 @@ class FrameFolderDataset(Dataset):
 
     def __getitem__(self, index):
         paths = self.clips[index]
-        # Uniform temporal sampling keeps a fixed clip length.
         if len(paths) == self.frames:
             selected = paths
         else:
@@ -66,7 +67,11 @@ class FrameFolderDataset(Dataset):
                 images.append(tensor.float().div(127.5).sub(1.0))
         caption_file = paths[0].parent / "caption.txt"
         caption = caption_file.read_text(encoding="utf-8").strip() if caption_file.is_file() else ""
-        return torch.stack(images, dim=1), encode_caption(caption)
+        clip = torch.stack(images, dim=1)
+        # First sampled frame is the visual reference; the full clip remains the denoising target.
+        reference_image = clip[:, 0].clone()
+        return clip, encode_caption(caption), reference_image
+
 
 def audit_dataset(dataset: FrameFolderDataset) -> dict:
     entries = []
