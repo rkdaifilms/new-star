@@ -89,6 +89,10 @@ test("recipient cohort migration uses unique eligible recipients and playback-co
   assert.match(cohortMigration, /on conflict \(video_id\) do nothing/);
   assert.match(cohortMigration, /grant execute on function public\.get_video_distribution_cohort_feed.*to authenticated/);
   assert.match(cohortMigration, /revoke all on private\.video_distribution_recipients from anon, authenticated/);
+  const refillStart = cohortMigration.indexOf("-- Refill incomplete cohorts when recently active users return to the app.");
+  const refillEnd = cohortMigration.indexOf("  return query", refillStart);
+  const refillQuery = cohortMigration.slice(refillStart, refillEnd);
+  assert.match(refillQuery, /ds\.stage_reached_at is null/);
 });
 
 const explicitFormatMigration = await readFile(new URL("../supabase/migrations/20261130173000_respect_explicit_video_type_in_feed.sql", import.meta.url), "utf8");
