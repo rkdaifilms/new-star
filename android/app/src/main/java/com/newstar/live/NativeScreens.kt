@@ -2303,6 +2303,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var editingProgress by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video। अधिकतम आकार 5 GiB है।") }
     var uploading by remember { mutableStateOf(false) }
+    var copyrightScanning by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
     val uploadWorkInfos by WorkManager.getInstance(context)
@@ -2416,7 +2417,6 @@ fun NativeUploadScreen(session: NativeSession) {
     var musicCategory by remember { mutableStateOf("song") }
     var rightsConfirmed by remember { mutableStateOf(false) }
     var copyrightReviewed by remember { mutableStateOf(false) }
-    var copyrightScanning by remember { mutableStateOf(false) }
     var copyrightScanSessionId by remember { mutableStateOf<String?>(null) }
     var copyrightReviewStatus by remember { mutableStateOf("Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।") }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
