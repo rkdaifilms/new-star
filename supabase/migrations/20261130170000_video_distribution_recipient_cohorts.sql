@@ -103,7 +103,6 @@ begin
       and u.last_sign_in_at >= now() - interval '30 days'
       and u.deleted_at is null
       and (u.banned_until is null or u.banned_until <= now())
-      and coalesce(p.is_private, false) = false
       and u.id::text <> v_creator
       and not exists (
         select 1 from public.user_blocks b
@@ -299,7 +298,6 @@ begin
         and viewer_account.deleted_at is null
         and (viewer_account.banned_until is null or viewer_account.banned_until <= now())
         and viewer_account.last_sign_in_at >= now() - interval '30 days'
-        and viewer_profile.is_private = false
     )
     and (p_video_type is null or p_video_type = 'short')
     and (nullif(btrim(coalesce(p_category,'')),'') is null
