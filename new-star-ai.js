@@ -159,10 +159,10 @@ try{
    const img=document.createElement("img");img.alt="AI-generated image";img.loading="lazy";img.src="data:"+mime+";base64,"+result.data.image;img.style.cssText="display:block;width:100%;max-width:640px;border-radius:12px;margin-top:10px";
    const save=document.createElement("a");save.href=img.src;save.download="new-star-ai-image."+({"image/jpeg":"jpg","image/webp":"webp"}[mime]||"png");save.textContent="Save image";save.style.display="inline-block";save.style.marginTop="10px";pending.append(img,save);
  }else if(mode==="video"){
-   const started=await client.functions.invoke("ai-gateway",{body:{action:"video",prompt:sendText,aspectRatio:$("ns-video-aspect").value,resolution:$("ns-video-resolution").value,duration:$("ns-video-duration").value}});
+   const started=await client.functions.invoke("ai-gateway",{body:{action:"video",prompt:sendText,language:selectedAppLanguage()||"auto",aspectRatio:$("ns-video-aspect").value,resolution:$("ns-video-resolution").value,duration:$("ns-video-duration").value}});
    if(started.error||!started.data?.ok||!started.data?.jobId)throw new Error(started.data?.error||"The video provider could not start a generation job.");
-   const jobId=started.data.jobId;const deadline=Date.now()+600000;let completed=null;
-   pending.textContent="Video job accepted by "+(started.data.provider||"the configured provider")+". Rendering…";
+   const jobId=started.data.jobId;const deadline=Date.now()+1800000;let completed=null;
+   pending.textContent="Video job accepted by "+(started.data.provider||"the configured provider")+". Rendering…"+(started.data.voiceoverStatus==="queued"?" Voice-over is being prepared.":"");
    while(Date.now()<deadline){
      await new Promise(resolve=>setTimeout(resolve,5000));
      const check=await client.functions.invoke("ai-gateway",{body:{action:"video-status",jobId}});
@@ -171,11 +171,11 @@ try{
      if(!state?.ok)throw new Error(state?.error||"Video generation could not be completed.");
      if(state.status==="failed")throw new Error(state.error||"Video generation failed.");
      if(state.status==="completed"){completed=state;break;}
-     pending.textContent="Video is rendering on "+(started.data.provider==="new_star_private"?"New Star private GPU":"the configured video provider")+". Please keep this page open…";
+     const progress=Number.isFinite(state.progress)?Math.max(0,Math.min(100,Math.round(state.progress))):null;const segment=state.segmentsTotal?` Scene ${state.segmentsCompleted||0}/${state.segmentsTotal}.`:"";pending.textContent="Video is rendering on "+(started.data.provider==="new_star_private"?"New Star private GPU":"the configured video provider")+(progress===null?".":` · ${progress}%.`)+segment+" Please keep this page open…";
    }
    if(!completed)throw new Error("Video generation is taking longer than expected. The server job may still be running; check again later.");
    const videoUrl=mediaUrl(completed.videoUrl);if(!videoUrl)throw new Error("The video finished, but no valid playback URL was returned.");
-   pending.textContent="Video created · "+(completed.model||started.data.model||"Google Cloud Vertex AI");
+   const voiceoverLabel=completed.voiceoverStatus==="attached"?" · private voice-over added":completed.voiceoverStatus==="language_not_configured"?" · no private voice for selected language":completed.voiceoverStatus==="worker_unavailable"?" · voice worker unavailable":completed.voiceoverStatus==="synthesis_failed"||completed.voiceoverStatus==="failed"?" · voice-over unavailable":"";pending.textContent="Video created · "+(completed.model||started.data.model||"Google Cloud Vertex AI")+voiceoverLabel;
    const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src=videoUrl;video.style.cssText="display:block;width:100%;max-width:640px;border-radius:12px;margin-top:10px";
    const save=document.createElement("a");save.href=videoUrl;save.download="new-star-ai-video.mp4";save.textContent="Save video";save.style.display="inline-block";save.style.marginTop="10px";pending.append(video,save);
  }
