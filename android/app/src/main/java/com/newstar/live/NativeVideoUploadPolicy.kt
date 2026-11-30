@@ -117,15 +117,13 @@ object NativeVideoUploadPolicy {
     fun shouldRetry(error: Throwable, runAttemptCount: Int): Boolean {
         if (runAttemptCount < 0 || runAttemptCount >= MAX_RETRY_ATTEMPTS) return false
         val messages = generateSequence(error) { it.cause }.map { it.message.orEmpty() }.toList()
-        // Cloudflare API credentials/permissions are server configuration errors.
-        // Retrying the same immutable 401/403 four times only wastes mobile data.
+        // These provider responses are permanent for this upload URL or credentials.
+        // Retrying a multi-gigabyte body on every WorkManager attempt wastes mobile data.
         if (messages.any { message ->
-                message.contains("Cloudflare rejected the Stream API token", ignoreCase = true) ||
-                    Regex("""providerStatus["':\s]*[:=]?\s*(401|403)""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
-                    Regex("""Cloudflare.*(?:401|403)|(?:401|403).*Cloudflare""", RegexOption.IGNORE_CASE).containsMatchIn(message) ||
-                    // These TUS PATCH responses indicate a permanent request/file
-                    // validation failure. Repeating a multi-gigabyte upload cannot
-                    // repair malformed metadata or an unsupported payload.
+                Regex("""(?:Upload request failed:\s*|providerStatus["':\s]*[:=]?\s*|HTTP\s*)(400|401|403|404|410|413|415|422)\b""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(message) ||
+                    Regex("""(?:Mux|Cloudflare).*(?:rejected|unauthorized|forbidden).*(?:401|403)""", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(message) ||
                     Regex("""Cloudflare ने upload रोक दिया \((400|413|415|422)\)""", RegexOption.IGNORE_CASE)
                         .containsMatchIn(message)
             }) return false
@@ -136,6 +134,7 @@ object NativeVideoUploadPolicy {
                 message.contains("connection", ignoreCase = true) ||
                 message.contains("timeout", ignoreCase = true) ||
                 message.contains("Cloudflare", ignoreCase = true) ||
+                message.contains("Mux", ignoreCase = true) ||
                 message.contains("offset", ignoreCase = true) ||
                 message.contains("चार कोशिशों", ignoreCase = true) ||
                 message.contains("resume check failed", ignoreCase = true) ||
