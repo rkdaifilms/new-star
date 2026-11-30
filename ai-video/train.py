@@ -1,7 +1,6 @@
 """Train the experimental New Star 3D video diffusion model on permitted frame clips."""
 from __future__ import annotations
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import torch
@@ -41,8 +40,6 @@ def main():
     while step < args.steps:
         for clean in loader:
             clean = clean.to(device)
-            clean = clean * 0.5 + 0.5  # dataset [-1,1]; diffusion uses normalized [0,1] range below
-            clean = clean * 2.0 - 1.0
             noise = torch.randn_like(clean)
             t = torch.randint(0, schedule.steps, (clean.shape[0],), device=device)
             noisy = schedule.add_noise(clean, noise, t)
