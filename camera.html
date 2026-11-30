@@ -51,7 +51,6 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 .progress{width:100%;accent-color:#25f4ee}
 #cameraVideo{width:100%;max-height:55vh;background:#000}
 #cameraTimer{margin-top:8px;color:#25f4ee;font-weight:bold;text-align:center}
-#editorScreen.editor-publishing .preview,#editorScreen.editor-publishing #editorActions{display:none!important}
 #ns-ai-launch,#ns-ai-panel{display:none!important}
 </style>
 
@@ -101,7 +100,6 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
  </div>
  <div id="editorActions">
   <div class="editor-meta" id="editorMeta">Video select करें — पूरा frame preview में दिखेगा</div>
-  <button class="primary" id="saveEditsButton">Continue to Upload</button>
  </div>
 
  <section id="trimPanel" class="panel hidden">
@@ -178,28 +176,27 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <p>Music और Voice अभी Preview में चलते हैं; Exported Video में Mix नहीं होते।</p>
  </section>
 
- <section id="copyrightPanel" class="panel hidden">
-  <div class="panel-head"><h3>🛡 Copyright Information</h3><button class="close">✕</button></div>
-  <div class="status" id="copyrightStatus">बाहरी Copyright Content ID सेवा कनेक्ट नहीं है।</div>
-  <button class="primary" id="copyrightButton">Check Video Information</button>
- </section>
-
  <section id="infoPanel" class="panel hidden">
   <div class="panel-head"><h3>📊 Video Information</h3><button class="close">✕</button></div>
   <div class="status" id="videoInfo">Video information यहां दिखेगी।</div>
   <button class="secondary" id="inspectButton">Check Video Specs</button>
  </section>
 
- <section id="publishPanel" class="panel hidden">
-  <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
+ <section id="publishPanel" class="card">
+  <h3>🚀 Publish Video</h3>
   <label>Video Title</label>
-  <input class="input" id="videoTitle" maxlength="150" placeholder="वीडियो का Title">
+  <input class="input" id="videoTitle" type="text" autocomplete="off" maxlength="150" placeholder="वीडियो का Title (वैकल्पिक)" style="color:#fff;background:#08080b;user-select:text;-webkit-user-select:text;">
   <label>Description & Hashtags</label>
-  <textarea class="input" id="videoDescription" rows="3" maxlength="4000" placeholder="वीडियो के बारे में लिखें"></textarea>
+  <textarea class="input" id="videoDescription" rows="4" maxlength="4000" autocomplete="off" placeholder="वीडियो के बारे में लिखें (वैकल्पिक)" style="color:#fff;background:#08080b;user-select:text;-webkit-user-select:text;"></textarea>
   <label>Category</label>
   <select class="select" id="videoCategory">
    <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
    <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
+  </select>
+  <label>Video Format</label>
+  <select class="select" id="videoFormat" onchange="applyOutputFrame()">
+   <option value="long">Long Video · 16:9</option>
+   <option value="short">Short Video · 9:16</option>
   </select>
   <label>Media Type</label>
   <select class="select" id="mediaKind">
@@ -484,6 +481,7 @@ async function loadVideo(file) {
  if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
  selectedVideoFile = file;
  sourceMetadata=metadata;
+ $("videoFormat").value = metadata.width < metadata.height ? "short" : "long";
  videoObjectUrl = URL.createObjectURL(file);
  closePanels();
  screen("editorScreen");
@@ -515,21 +513,10 @@ async function loadVideo(file) {
  toast("वीडियो Editor में खुल गया।");
 }
 
-$("saveEditsButton").onclick = async () => {
- try {
-  await requireUser();
-  closePanels();
-  applyOutputFrame();
-  openPanel("publishPanel");
- } catch(error) {
-  if (error.message !== "पहले Login करें।") toast(error.message);
- }
-};
 document.querySelectorAll("[data-panel]").forEach(button => {
  button.onclick = () => openPanel(button.dataset.panel);
 });
 document.querySelectorAll(".close").forEach(button => button.onclick = closePanels);
-$("backToPreviewButton").onclick = closePanels;
 document.addEventListener("pointerdown",e=>{
  const openPanel=document.querySelector(".panel:not(.hidden)");
  if(openPanel && !openPanel.contains(e.target)) closePanels();
@@ -547,14 +534,14 @@ function applyTransform() {
 }
 function applyOutputFrame() {
  const preview=document.querySelector(".preview");
- const ratio=sourceMetadata?.width&&sourceMetadata?.height
-  ? sourceMetadata.width/sourceMetadata.height : 9/16;
+ const selectedFormat=$("videoFormat")?.value || "long";
+ const ratio=selectedFormat==="short" ? 9/16 : 16/9;
  preview.style.setProperty("--preview-ratio",String(ratio));
  preview.style.aspectRatio=String(ratio);
  const availableWidth=preview.parentElement?.clientWidth||preview.clientWidth||640;
  const maxPreviewHeight=Math.min(window.innerHeight*0.90,760);
  preview.style.width=Math.max(120,Math.min(availableWidth,maxPreviewHeight*ratio))+"px";
- video.style.objectFit="contain";
+ video.style.objectFit="cover";
 }
 
 /* Filters */
@@ -673,10 +660,6 @@ function inspectVideo() {
   " MB<br>Format: " + (file.type || "Unknown") + "<br>Name: " + safeName;
 }
 $("inspectButton").onclick = inspectVideo;
-$("copyrightButton").onclick = () => {
- $("copyrightStatus").textContent = "इस पेज में बाहरी Copyright Content ID Database कनेक्ट नहीं है। Copyright Clearance की पुष्टि नहीं की जा सकती।";
- toast("सामान्य Video Information जाँची गई।");
-};
 
 /* Publish Panel */
 /* Publish panel is opened by Save & Continue after editing. */
@@ -791,10 +774,13 @@ async function publishVideo() {
   const audience = $("audienceType").value;
   const visibility = $("videoVisibility").value;
   const mediaKind=$("mediaKind").value;
-  const aspectRatioSetting="original";
+  const videoFormat=$("videoFormat").value;
+  if(!["short","long"].includes(videoFormat)) throw new Error("Long या Short format चुनें।");
+  if(videoFormat==="short" && mediaInfo.duration>60.05) throw new Error("Short Video की अधिकतम अवधि 60 सेकंड है। Long · 16:9 चुनें।");
+  const aspectRatioSetting=videoFormat==="short"?"9:16":"16:9";
   const qualityPreference="original";
-  const frameFit="contain";
-  const videoType=mediaInfo.width<mediaInfo.height?"short":"long";
+  const frameFit="cover";
+  const videoType=videoFormat;
   const affiliate = $("affiliateLink").value.trim();
   if (affiliate) {
    let link;
