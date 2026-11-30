@@ -3,11 +3,12 @@ package com.newstar.live
 import java.util.Locale
 
 /**
- * Builds locale hints for a future licensed music-catalog search.
+ * Builds locale and territory hints for a licensed music-catalog search.
  *
  * The query is never translated or rewritten: a creator's original spelling
- * and script must reach the catalog provider unchanged. Country is a ranking
- * hint only and must never filter out songs from other countries.
+ * and script must reach the catalog provider unchanged. The creator's current
+ * country is the licensing territory; songs originating elsewhere remain
+ * searchable when their rights explicitly include that territory.
  */
 internal data class NativeMusicSearchRequest(
     val query: String,
