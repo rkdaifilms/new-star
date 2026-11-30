@@ -41,7 +41,7 @@ class NativeVideoUploadPolicyTest {
             NativeVideoUploadPolicy.requireSupportedDuration(601L, "camera")
             throw AssertionError("Expected camera recording over ten minutes to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Expected: long videos are also capped at ten minutes.
+            // Expected: native camera capture remains capped at ten minutes.
         }
     }
 
