@@ -145,7 +145,10 @@ Deno.test("fingerprint review playback and signed rights-holder policy remain se
     "music_copyright_playback_policy in ('allow','mute') then visibility",
     "then 'quarantined' else 'needs_replacement' end",
     "creator_monetization_excluded=true",
-    "coalesce(v.creator_monetization_excluded,false)=false"
+    "coalesce(v.creator_monetization_excluded,false)=false",
+    "create or replace function public.enforce_video_music_rights_before_write()",
+    "if new.music_copyright_status is distinct from 'quarantined' then",
+    "new.music_copyright_status := 'clear';"
   ]) {
     if (!migration.includes(required)) throw new Error("Video-level copyright migration policy missing: " + required);
   }
