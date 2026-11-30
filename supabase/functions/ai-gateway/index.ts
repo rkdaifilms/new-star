@@ -1337,7 +1337,7 @@ Deno.serve(async (req: Request) => {
         await videoAdmin.from("ai_video_jobs").update({ status: "failed", failure_code: privateState.failureCode || "PRIVATE_VIDEO_GENERATION_FAILED", updated_at: new Date().toISOString() }).eq("id", job.id);
         return json({ ok: false, status: "failed", error: "Private video generation failed. Check the GPU worker logs and model availability.", code: privateState.failureCode || "PRIVATE_VIDEO_GENERATION_FAILED" }, 200, headers);
       }
-      if (privateState.status !== "completed") return json({ ok: true, status: privateState.status, jobId: job.id, model: privateState.model, voiceoverStatus: privateState.voiceoverStatus || job.voiceover_status || "not_requested" }, 200, headers);
+      if (privateState.status !== "completed") return json({ ok: true, status: privateState.status, jobId: job.id, model: privateState.model, voiceoverStatus: privateState.voiceoverStatus || job.voiceover_status || "not_requested", progress: privateState.progress, segmentsCompleted: privateState.segmentsCompleted, segmentsTotal: privateState.segmentsTotal }, 200, headers);
       if (!privateState.videoBytes) return json({ ok: false, error: "Private video worker returned no MP4 data." }, 502, headers);
       // A deterministic per-job object key makes concurrent completion polls idempotent.
       // Upsert allows simultaneous pollers to converge on the same object instead of
