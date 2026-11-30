@@ -1685,10 +1685,10 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && !recording && prompt.isNotBlank(),
+            enabled = privateOnly && privateVideoReady && !busy && !recording && prompt.isNotBlank(),
             onClick = { generatePrivateVideo() }
         ) { Text(if (busy) "Generating…" else "Generate 15-second AI video") }
-        Text(videoStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (privateVideoReady) videoStatus else "New Star private video GPU worker अभी ready नहीं है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Button(enabled = !actionBusy && requestId.isNotBlank() && requesterId.isNotBlank(),
                                         onClick = {
@@ -5274,7 +5274,10 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var speakingFile by remember { mutableStateOf<File?>(null) }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
-    var privateOnly by remember { mutableStateOf(false) }
+    var privateOnly by remember { mutableStateOf(true) }
+    var privateImageReady by remember { mutableStateOf(false) }
+    var privateSpeechReady by remember { mutableStateOf(false) }
+    var privateVideoReady by remember { mutableStateOf(false) }
     var videoRatio by remember { mutableStateOf("16:9") }
     var generatedVideoFile by remember { mutableStateOf<File?>(null) }
     var videoStatus by remember { mutableStateOf("15 सेकंड का AI वीडियो तैयार करें।") }
@@ -5376,7 +5379,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             try {
                 val response = NativeSupabase.invokeFunction(
                     "ai-gateway",
-                    JSONObject().put("action", "speak").put("text", text),
+                    JSONObject().put("action", "speak").put("text", text).put("language", currentAppLanguage()),
                     session
                 )
                 if (!response.optBoolean("ok")) {
@@ -5442,6 +5445,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 val image = capabilities.optJSONObject("imageGeneration") ?: JSONObject()
                 val speech = capabilities.optJSONObject("speechGeneration") ?: JSONObject()
                 val video = capabilities.optJSONObject("videoGeneration") ?: JSONObject()
+                privateImageReady = image.optBoolean("reachable") && image.optBoolean("healthy")
+                privateSpeechReady = speech.optBoolean("reachable") && speech.optBoolean("healthy")
+                privateVideoReady = video.optBoolean("reachable") && video.optBoolean("healthy")
                 val chatReady = chat.optBoolean("reachable") && chat.optBoolean("modelAvailable")
                 providerStatus = if (chatReady) "New Star का अपना private AI engine connected है।" else "New Star private AI backend configured है, लेकिन model अभी online verify नहीं हुआ।"
                 providerSummary = listOf(
@@ -5455,6 +5461,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 val ready = listOf("Gemini" to providers.optBoolean("gemini"), "OpenAI" to providers.optBoolean("openai"))
                     .filter { it.second }.map { it.first }
                 providerSummary = if (ready.isEmpty()) "कोई external provider configured नहीं है।" else "Configured: ${ready.joinToString(" · ")}"
+                privateImageReady = false
+                privateSpeechReady = false
+                privateVideoReady = false
                 providerStatus = if (ready.isEmpty()) "AI सेवा अभी तैयार नहीं है।" else "New Star AI gateway connected"
             }
         } catch (e: Exception) {
@@ -5546,7 +5555,16 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                                 }
                             }
                             require(total >= 12L) { "Generated MP4 file खाली है।" }
-                            val header = file.inputStream().use { input -> ByteArray(12).also { input.read(it) } }
+                            val header = ByteArray(12)
+                            file.inputStream().use { input ->
+                                var offset = 0
+                                while (offset < header.size) {
+                                    val count = input.read(header, offset, header.size - offset)
+                                    if (count < 0) break
+                                    offset += count
+                                }
+                                require(offset == header.size) { "Generated MP4 header अधूरा है।" }
+                            }
                             require(header.copyOfRange(4, 8).contentEquals("ftyp".toByteArray())) {
                                 "Generated file valid MP4 नहीं है।"
                             }
@@ -5706,7 +5724,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             ) { Text(if (busy) "Working…" else "Ask AI") }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
-                enabled = !busy && !recording && prompt.isNotBlank(),
+                enabled = !busy && !recording && prompt.isNotBlank() && (!privateOnly || privateImageReady),
                 onClick = {
                     val text = prompt.trim()
                     busy = true
@@ -5763,7 +5781,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     Button(onClick = { stopAndTranscribe() }, enabled = !busy) { Text("■ Stop recording") }
                 } else {
                     OutlinedButton(
-                        enabled = !busy && !speaking,
+                        enabled = !busy && !speaking && (!privateOnly || privateSpeechReady),
                         onClick = { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }
                     ) { Text("🎙️ Speak") }
                 }
