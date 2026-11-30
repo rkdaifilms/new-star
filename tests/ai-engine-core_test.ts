@@ -571,6 +571,17 @@ Deno.test("private speech adapter requires a protected HTTPS endpoint", () => {
   }
 });
 
+Deno.test("private video status returns bounded segment progress for the native Creator Studio", async () => {
+  const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
+  const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
+  for (const required of ["segments_completed", "segments_total", "Math.min(100", "segmentsCompleted", "segmentsTotal"]) {
+    if (!adapter.includes(required)) throw new Error("Private video status is missing bounded generation progress: " + required);
+  }
+  if (!gateway.includes("progress: privateState.progress") || !gateway.includes("segmentsCompleted: privateState.segmentsCompleted")) {
+    throw new Error("Gateway must forward private worker progress to the signed-in creator");
+  }
+});
+
 Deno.test("private video generation attaches a language-matched New Star voice-over when a voice is installed", async () => {
   const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
   const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
