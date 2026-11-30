@@ -532,7 +532,11 @@ async function loadFeed(){
   if(rpcError)throw new Error("Recommended feed unavailable: "+(rpcError.message||"Feed policy check failed."));
   const cohortVideos=Array.isArray(cohortData)?cohortData:[];
   // Short videos are served only to their assigned stage cohort. Long videos continue through ranked feed.
-  const rankedVideos=(Array.isArray(rpcData)?rpcData:[]).filter(v=>String(v?.video_type||"").toLowerCase()!=="short");
+  const rankedVideos=(Array.isArray(rpcData)?rpcData:[]).filter(v=>{
+   const type=String(v?.video_type||"").toLowerCase();
+   const legacyPortrait=!type&&Number(v?.height)>Number(v?.width);
+   return type!=="short"&&!legacyPortrait;
+  });
   const seenVideoIds=new Set();
   const rpcVideos=[...cohortVideos,...rankedVideos].filter(v=>{
    if(!v||!v.id||typeof v.video_url!=="string"||!v.video_url.trim()||seenVideoIds.has(String(v.id)))return false;
