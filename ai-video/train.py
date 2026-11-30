@@ -9,6 +9,7 @@ from torch.utils.data import DataLoader
 from data import FrameFolderDataset, audit_dataset
 from model import NewStarVideoUNet, VideoDiffusionSchedule
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True, help="folder containing one subfolder per clip, each with ordered frame images")
@@ -44,13 +45,14 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     step, losses = 0, []
     while step < args.steps:
-        for clean, text_tokens in loader:
+        for clean, text_tokens, reference_image in loader:
             clean = clean.to(device)
             text_tokens = text_tokens.to(device)
+            reference_image = reference_image.to(device)
             noise = torch.randn_like(clean)
             t = torch.randint(0, schedule.steps, (clean.shape[0],), device=device)
             noisy = schedule.add_noise(clean, noise, t)
-            prediction = model(noisy, t, text_tokens)
+            prediction = model(noisy, t, text_tokens, reference_image)
             loss = F.mse_loss(prediction, noise)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
@@ -74,6 +76,7 @@ def main():
     print(json.dumps({"status":"trained_experimental_checkpoint","steps":step,
                       "checkpoint":str(output),"dataset_clips":len(dataset),
                       "final_loss":losses[-1]}))
+
 
 if __name__ == "__main__":
     main()
