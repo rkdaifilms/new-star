@@ -91,6 +91,20 @@ Deno.serve(async (req: Request) => {
     return reply({ success: false, error: "Gift selection or request details are invalid." }, 400, headers);
   }
 
+  // Server-side guard: a copyright-restricted video cannot receive creator gifts.
+  const { data: giftVideo, error: giftVideoError } = await admin.from("videos")
+    .select("id,music_copyright_status,creator_monetization_excluded,music_copyright_playback_policy")
+    .eq("id", videoId).maybeSingle();
+  if (giftVideoError || !giftVideo ||
+      giftVideo.creator_monetization_excluded === true ||
+      giftVideo.music_copyright_status === "quarantined" ||
+      giftVideo.music_copyright_status === "needs_replacement" ||
+      (giftVideo.music_copyright_playback_policy !== "allow" &&
+       giftVideo.music_copyright_status !== "clear" &&
+       giftVideo.music_copyright_status !== "cleared")) {
+    return reply({ success: false, error: "Video is unavailable for gifts." }, 400, headers);
+  }
+
   const { data, error } = await admin.rpc("send_creator_gift_secure", {
     p_sender_id: user.id,
     p_video_id: videoId,

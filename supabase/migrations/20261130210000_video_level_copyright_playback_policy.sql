@@ -67,8 +67,8 @@ $$;
 do $$
 declare
   v_def text;
-  v_old text := 'and coalesce(v.audience_type, ''all'') = ''all''';
-  v_new text := 'and coalesce(v.audience_type, ''all'') = ''all'' and coalesce(v.creator_monetization_excluded, false) = false';
+  v_old text := 'and coalesce(v.audience_type, ''all'') = ''all'' and coalesce(v.creator_monetization_excluded, false) = false';
+  v_new text := 'and coalesce(v.audience_type, ''all'') = ''all'' and coalesce(v.creator_monetization_excluded, false) = false and coalesce(v.creator_monetization_excluded, false) = false';
   v_count integer;
 begin
   select pg_get_functiondef('public.get_creator_monetization_progress()'::regprocedure) into v_def;

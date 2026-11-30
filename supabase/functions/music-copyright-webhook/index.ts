@@ -78,11 +78,15 @@ Deno.serve(async (req: Request) => {
   const providerTrackId = clean(body.provider_track_id, 180);
   const claimReference = clean(body.claim_reference, 180);
   const claimType = clean(body.claim_type, 40);
+  const playbackPolicy = clean(body.playback_policy, 20);
+  const verifiedRightsHolder = body.verified_rights_holder === true;
   const evidenceUrl = validEvidence(body.evidence_url);
   const details = clean(body.details, 1000);
 
   if (!allowedProviders.has(provider) || eventId.length < 3 || providerTrackId.length < 1 ||
       claimReference.length < 3 || !["rights_holder_notice", "platform_claim", "license_conflict", "other"].includes(claimType) ||
+      !["allow", "block"].includes(playbackPolicy) ||
+      (playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)) ||
       !evidenceUrl) {
     return json({ ok: false, error: "Provider event is missing required verified claim fields" }, 400);
   }
@@ -92,6 +96,12 @@ Deno.serve(async (req: Request) => {
     .select("id,provider,provider_track_id")
     .eq("provider", provider).eq("provider_track_id", providerTrackId).maybeSingle();
   if (trackError || !track) return json({ ok: false, error: "No unique catalog track matched this provider event" }, 404);
+
+  // This policy is covered by the provider HMAC signature above.
+  const { error: policyError } = await admin.from("videos")
+    .update({ music_copyright_playback_policy: playbackPolicy })
+    .eq("licensed_music_track_id", track.id);
+  if (policyError) return json({ ok: false, error: "Could not persist the signed playback policy" }, 503);
 
   const { data: owner, error: ownerError } = await admin.schema("private").from("admin_users")
     .select("user_id").eq("role", "owner").limit(1).maybeSingle();
@@ -131,6 +141,22 @@ Deno.serve(async (req: Request) => {
         .update({ processing_status: "failed", failure_reason: result.error.message.slice(0, 500) }).eq("id", retryReceipt);
       return json({ ok: false, retry: true, error: "Claim quarantine failed; provider should retry this event" }, 503);
     }
+    if (result.data?.claim_id) {
+      const { error: claimPolicyError } = await admin.schema("private").from("music_copyright_claims")
+        .update({ playback_policy: playbackPolicy, verified_rights_holder: verifiedRightsHolder })
+        .eq("id", result.data.claim_id);
+      if (claimPolicyError) {
+        await admin.schema("private").from("music_copyright_webhook_events")
+          .update({ processing_status: "failed", failure_reason: "Claim policy audit update failed" }).eq("id", retryReceipt);
+        return json({ ok: false, retry: true, error: "Claim policy audit update failed" }, 503);
+      }
+      if (verifiedRightsHolder && claimType === "rights_holder_notice") {
+        const { error: strikeError } = await admin.from("videos")
+          .update({ music_copyright_strike: true, creator_monetization_excluded: true })
+          .eq("licensed_music_track_id", track.id);
+        if (strikeError) return json({ ok: false, retry: true, error: "Video strike record update failed" }, 503);
+      }
+    }
     await admin.schema("private").from("music_copyright_webhook_events")
       .update({ processing_status: "processed", claim_id: result.data?.claim_id || null, processed_at: new Date().toISOString() })
       .eq("id", retryReceipt);
@@ -151,6 +177,22 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, retry: true, error: "Claim quarantine failed; provider should retry this event" }, 503);
   }
 
+  if (result.data?.claim_id) {
+    const { error: claimPolicyError } = await admin.schema("private").from("music_copyright_claims")
+      .update({ playback_policy: playbackPolicy, verified_rights_holder: verifiedRightsHolder })
+      .eq("id", result.data.claim_id);
+    if (claimPolicyError) {
+      await admin.schema("private").from("music_copyright_webhook_events")
+        .update({ processing_status: "failed", failure_reason: "Claim policy audit update failed" }).eq("id", receipt.id);
+      return json({ ok: false, retry: true, error: "Claim policy audit update failed" }, 503);
+    }
+    if (verifiedRightsHolder && claimType === "rights_holder_notice") {
+      const { error: strikeError } = await admin.from("videos")
+        .update({ music_copyright_strike: true, creator_monetization_excluded: true })
+        .eq("licensed_music_track_id", track.id);
+      if (strikeError) return json({ ok: false, retry: true, error: "Video strike record update failed" }, 503);
+    }
+  }
   const { error: updateError } = await admin.schema("private").from("music_copyright_webhook_events")
     .update({ processing_status: "processed", claim_id: result.data?.claim_id || null, processed_at: new Date().toISOString() })
     .eq("id", receipt.id);
