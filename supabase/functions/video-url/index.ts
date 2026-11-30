@@ -6,6 +6,42 @@ function corsHeaders(req: Request) {
   const origin=req.headers.get("Origin")||"";
   return {"Access-Control-Allow-Origin":ALLOWED_ORIGINS.has(origin)?origin:"https://new-star-nepal.netlify.app","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"};
 }
+function base64Url(bytes: Uint8Array): string {
+  let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function decodeMuxPrivateKey(value: string): Uint8Array {
+  const decoded = atob(value.trim().replace(/\s+/g, ""));
+  const pem = decoded.includes("BEGIN PRIVATE KEY") ? decoded : value;
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
+  if (!match) throw new Error("Mux signing private key is not a valid base64-encoded PKCS8 PEM key.");
+  const binary = atob(match[1].replace(/\s+/g, ""));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+async function createMuxPlaybackToken(playbackId: string): Promise<string> {
+  const keyId = Deno.env.get("MUX_SIGNING_KEY_ID")?.trim();
+  const privateKeyValue = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim();
+  if (!keyId || !privateKeyValue) throw new Error("Mux signed playback keys are not configured.");
+  const key = await crypto.subtle.importKey("pkcs8", decodeMuxPrivateKey(privateKeyValue), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ sub: playbackId, aud: "v", exp: Math.floor(Date.now()/1000)+21600, kid: keyId })));
+  const unsigned = header + "." + payload;
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  return unsigned + "." + base64Url(new Uint8Array(signature));
+}
+async function getMuxAsset(assetId: string) {
+  const tokenId = Deno.env.get("MUX_TOKEN_ID")?.trim(), tokenSecret = Deno.env.get("MUX_TOKEN_SECRET")?.trim();
+  if (!tokenId || !tokenSecret) throw new Error("Mux API credentials are not configured.");
+  const response = await fetch("https://api.mux.com/video/v1/assets/" + encodeURIComponent(assetId), { headers: { Authorization: "Basic " + btoa(tokenId + ":" + tokenSecret), Accept: "application/json" } });
+  const raw = await response.text(); let payload: any = {}; try { payload = raw ? JSON.parse(raw) : {}; } catch { /* invalid response */ }
+  if (!response.ok) throw new Error("Mux asset lookup failed (" + response.status + ").");
+  return payload?.data ?? payload;
+}
+function muxAssetBelongsToUser(passthrough: unknown, userId: string): boolean {
+  if (typeof passthrough !== "string") return false;
+  try { return JSON.parse(passthrough)?.user_id === userId; } catch { return false; }
+}
+
 function objectPath(value: unknown): string|null {
   if(typeof value!=="string"||value.length>4096)return null;
   if(value.startsWith("storage://videos/")){const p=value.slice(17);return p&&!p.startsWith("/")&&!p.split("/").includes("..")?p:null;}
@@ -56,7 +92,38 @@ Deno.serve(async(req:Request)=>{
   const scanPassed=!scanJob||["passed","match_found"].includes(scanJob.status);
   const published=(row.processing_status==null||row.processing_status==="published")&&(row.visibility==null||row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
-  if(!isOwner&&(!published||!accountAllows||!scanPassed))continue;
+  if(row.video_provider!=="mux"&&!isOwner&&(!published||!accountAllows||!scanPassed))continue;
+  if(row.video_provider==="mux"&&typeof row.provider_video_id==="string"&&row.provider_video_id){
+   try{
+    const asset=await getMuxAsset(row.provider_video_id);
+    if(!muxAssetBelongsToUser(asset?.passthrough,owner))continue;
+    if(asset?.status==="errored"){
+     const {error:updateError}=await admin.from("videos").update({processing_status:"failed",provider_status:"error"}).eq("id",row.id).eq("user_id",owner);
+     if(updateError)console.error("Could not mark failed Mux asset:",updateError.message);
+     continue;
+    }
+    if(asset?.status!=="ready"){
+     if(row.provider_status!=="processing"){
+      const {error:updateError}=await admin.from("videos").update({provider_status:"processing"}).eq("id",row.id).eq("user_id",owner);
+      if(updateError)console.error("Could not update Mux processing state:",updateError.message);
+     }
+     continue;
+    }
+    if(scanPassed){
+     const {error:updateError}=await admin.from("videos").update({processing_status:"published",provider_status:"ready"}).eq("id",row.id).eq("user_id",owner);
+     if(updateError){console.error("Could not publish ready Mux asset:",updateError.message);continue;}
+     row.processing_status="published"; row.provider_status="ready";
+    }
+    const muxPublished=row.processing_status==="published"&&(row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
+    if(!isOwner&&(!muxPublished||!accountAllows||!scanPassed))continue;
+    const playbackIds=Array.isArray(asset?.playback_ids)?asset.playback_ids:[];
+    const playback=playbackIds.find((item:any)=>item?.policy==="signed"&&typeof item?.id==="string");
+    if(!playback?.id)continue;
+    const token=await createMuxPlaybackToken(playback.id);
+    result[String(row.id)]="https://stream.mux.com/"+encodeURIComponent(playback.id)+".m3u8?token="+encodeURIComponent(token);
+   }catch(error){console.error("Mux signed playback failed:",error);}
+   continue;
+  }
   if(row.video_provider==="cloudflare"&&typeof row.provider_video_id==="string"&&row.provider_video_id){
    const accountId=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
    const streamToken=Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
