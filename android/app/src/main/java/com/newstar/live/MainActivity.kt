@@ -1201,6 +1201,21 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
                                 )
                             }
                         }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            NativeLiveRepository.recordDiscoveryEvent(roomId, "hide", session)
+                                        }
+                                        rooms = rooms.filterNot { it.optString("id") == roomId }
+                                    }
+                                }
+                            ) { Text("Not interested") }
+                        }
                         if (playback.startsWith("https://")) {
                             val context = LocalContext.current
                             val player = remember(playback) {
