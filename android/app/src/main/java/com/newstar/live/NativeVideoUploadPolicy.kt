@@ -17,7 +17,7 @@ object NativeVideoUploadPolicy {
     const val MAX_VIDEO_BYTES = 5L * 1024L * 1024L * 1024L
     const val MAX_VIDEO_DURATION_SECONDS = 10 * 60
     const val MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60
-    const val MAX_SHORT_DURATION_SECONDS = 60
+    const val MAX_SHORT_DURATION_SECONDS = 3 * 60
 
     /**
      * Metadata editability follows actual WorkManager and copyright-scan state.
@@ -57,7 +57,8 @@ object NativeVideoUploadPolicy {
         // Swap them for 90°/270° videos so portrait phone recordings classify correctly.
         val quarterTurn = rotationDegrees % 180 != 0
         val isPortrait = if (quarterTurn) width > height else height > width
-        return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS && isPortrait) "short" else "long"
+        val isShortAspectRatio = if (quarterTurn) width >= height else height >= width
+        return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS && isShortAspectRatio) "short" else "long"
     }
 
     fun normalizeUploadFormat(format: String): String {
