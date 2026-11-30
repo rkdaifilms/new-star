@@ -152,7 +152,7 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
   for (const required of [
     'const playbackPolicy = clean(body.playback_policy, 20)',
     'body.verified_rights_holder === true',
-    '["allow", "block"].includes(playbackPolicy)',
+    '["allow", "mute", "block"].includes(playbackPolicy)',
     'playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)',
     'music_copyright_playback_policy: playbackPolicy',
     'music_copyright_strike: true',

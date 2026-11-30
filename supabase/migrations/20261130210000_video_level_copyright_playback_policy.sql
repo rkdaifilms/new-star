@@ -26,7 +26,7 @@ do $$
 declare
   v_def text;
   v_old text := 'update public.videos set visibility=''private'',music_copyright_status=''needs_replacement'',music_copyright_claim_id=v_claim_id where licensed_music_track_id=v_track.id;';
-  v_new text := 'update public.videos set visibility=case when music_copyright_playback_policy=''allow'' then visibility else ''private'' end,music_copyright_status=case when music_copyright_playback_policy=''allow'' then ''quarantined'' else ''needs_replacement'' end,music_copyright_claim_id=v_claim_id,creator_monetization_excluded=true where licensed_music_track_id=v_track.id;';
+  v_new text := 'update public.videos set visibility=case when music_copyright_playback_policy in (''allow'',''mute'') then visibility else ''private'' end,music_copyright_status=case when music_copyright_playback_policy in (''allow'',''mute'') then ''quarantined'' else ''needs_replacement'' end,music_copyright_claim_id=v_claim_id,creator_monetization_excluded=true where licensed_music_track_id=v_track.id;';
 begin
   select pg_get_functiondef('public.quarantine_licensed_music_track(uuid,text,text,text,text,uuid)'::regprocedure) into v_def;
   if position(v_old in v_def)>0 then
@@ -54,8 +54,8 @@ begin
      or (new.license_expires_at is not null and new.license_expires_at <= now())
      or coalesce(cardinality(new.territory_codes), 0) = 0 then
     update public.videos
-       set visibility = case when music_copyright_playback_policy='allow' then visibility else 'private' end,
-           music_copyright_status = case when music_copyright_playback_policy='allow' then 'quarantined' else 'needs_replacement' end,
+       set visibility = case when music_copyright_playback_policy in ('allow','mute') then visibility else 'private' end,
+           music_copyright_status = case when music_copyright_playback_policy in ('allow','mute') then 'quarantined' else 'needs_replacement' end,
            creator_monetization_excluded = true
      where licensed_music_track_id = new.id;
   end if;

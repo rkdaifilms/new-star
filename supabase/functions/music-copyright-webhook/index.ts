@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
 
   if (!allowedProviders.has(provider) || eventId.length < 3 || providerTrackId.length < 1 ||
       claimReference.length < 3 || !["rights_holder_notice", "platform_claim", "license_conflict", "other"].includes(claimType) ||
-      !["allow", "block"].includes(playbackPolicy) ||
+      !["allow", "mute", "block"].includes(playbackPolicy) ||
       (playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)) ||
       !evidenceUrl) {
     return json({ ok: false, error: "Provider event is missing required verified claim fields" }, 400);
