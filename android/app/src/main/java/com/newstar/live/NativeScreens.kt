@@ -2597,7 +2597,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                     sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                     require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
-                    uploadFormat = if (sourceHeight > sourceWidth) "short" else "long"
+                    uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong())
                     NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
                 } finally {
                     retriever.release()
@@ -2830,7 +2830,7 @@ fun NativeUploadScreen(session: NativeSession) {
         if (preparingSelection || uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
         try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
         catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
-        try { NativeVideoUploadPolicy.requireUploadFormatDuration(sourceDurationSeconds.toLong(), uploadFormat) }
+        try { uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong()) }
         catch (error: Exception) { status = error.message ?: "Video format और duration मेल नहीं खाते।"; return }
         if (pendingAudioEdits) {
             status = "पहले ⋮ > Edit में Apply edits करें।"
@@ -3992,9 +3992,10 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
         } finally { retriever.release() }
-        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 3 घंटे से अधिक है।" }
-        NativeVideoUploadPolicy.requireUploadFormatDuration(duration, uploadFormat)
-        val normalizedUploadFormat = NativeVideoUploadPolicy.normalizeUploadFormat(uploadFormat)
+        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
+        val effectiveFormat = NativeVideoUploadPolicy.videoType(duration)
+        NativeVideoUploadPolicy.requireUploadFormatDuration(duration, effectiveFormat)
+        val normalizedUploadFormat = effectiveFormat
         val selectedAspectRatio = NativeVideoUploadPolicy.aspectRatioSetting(normalizedUploadFormat)
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
