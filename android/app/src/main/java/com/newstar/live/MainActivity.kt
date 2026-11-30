@@ -944,7 +944,7 @@ private fun NativeApp(
                 "Gaming" -> NativeGamingScreen(
                     session = session!!,
                     roomId = gamingRoomId,
-                    onStart = { title, shareAudio, captureWidth -> onStartGaming(session!!, title, shareAudio, captureWidth) },
+                    onStart = { title, shareAudio, captureWidth, metadata -> onStartGaming(session!!, title, shareAudio, captureWidth, metadata) },
                     onStop = { onStopGaming(session!!) },
                     onBack = { navigateBack() }
                 )
