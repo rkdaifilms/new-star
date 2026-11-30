@@ -2026,7 +2026,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 val visibilityFilter = if (creatorId == session.userId) "" else
                     if (creator.optBoolean("is_private")) "&visibility=in.(public,private)" else "&visibility=eq.public"
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId$visibilityFilter&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status,music_copyright_status,music_copyright_playback_policy,music_copyright_strike&user_id=eq.$safeId$visibilityFilter&order=created_at.desc&limit=60",
                     session
                 )
                 val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -2050,6 +2050,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("thumbnail_url", row.optString("thumbnail_url"))
                             .put("tags", row.optJSONArray("tags") ?: JSONArray())
                             .put("visibility", row.optString("visibility", "public"))
+                            .put("music_copyright_status", row.optString("music_copyright_status", "clear"))
+                            .put("music_copyright_playback_policy", row.optString("music_copyright_playback_policy", "review"))
+                            .put("music_copyright_strike", row.optBoolean("music_copyright_strike", false))
                     }
                 } else videos = emptyList()
             }
@@ -2282,7 +2285,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             likes = row.optInt("likes_count"),
                             views = row.optInt("views_count"),
                             type = row.optString("video_type").ifBlank { "short" },
-                            userId = creatorId
+                            userId = creatorId,
+                            copyrightStatus = row.optString("music_copyright_status", "clear"),
+                            copyrightPlaybackPolicy = row.optString("music_copyright_playback_policy", "review"),
+                            copyrightStrike = row.optBoolean("music_copyright_strike", false)
                         ),
                         session = session,
                         isActive = true,
