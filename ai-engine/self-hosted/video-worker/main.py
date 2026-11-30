@@ -276,9 +276,18 @@ class VideoRequest(BaseModel):
     voiceover_mime_type: Optional[str] = Field(default=None, max_length=40)
 
 
+@app.on_event("startup")
+def preload_video_model():
+    # Load the large video weights before marking the worker ready. This avoids a model-download/load
+    # cold start on the first creator request; generation itself still requires GPU inference time.
+    load_pipeline()
+
+
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "new-star-private-video", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available(), "queued": _queue.qsize(), "supported_durations": ["6s", "10s", "15s"], "resolution": "480p"}
+    loaded = _pipeline is not None
+    cuda_ready = torch.cuda.is_available()
+    return {"ok": loaded and cuda_ready, "ready": loaded and cuda_ready, "service": "new-star-private-video", "model_loaded": loaded, "cuda": cuda_ready, "queued": _queue.qsize(), "supported_durations": ["6s", "10s", "15s"], "resolution": "480p"}
 
 
 @app.post("/v1/videos/generations", status_code=202)
