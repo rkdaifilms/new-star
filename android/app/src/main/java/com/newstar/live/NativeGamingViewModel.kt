@@ -522,12 +522,13 @@ class NativeGamingViewModel(private val session: NativeSession) : ViewModel() {
         mutableState.update { it.copy(guestPublisherStarting = true, guestPublisherError = "") }
         viewModelScope.launch {
             try {
+                val iceServers = NativeLiveRepository.getIceServers(session)
                 val publisher = NativeSfuPublisher.start(
                     context.applicationContext,
                     roomId,
                     session,
-                    microphoneGranted && mutableState.value.guestMicrophoneAllowed
-                ) { connectionState ->
+                    microphoneGranted && mutableState.value.guestMicrophoneAllowed,
+                    onConnectionState = { connectionState ->
                     mutableState.update { current ->
                         current.copy(
                             guestPublisherConnectionState = connectionState,
@@ -539,7 +540,9 @@ class NativeGamingViewModel(private val session: NativeSession) : ViewModel() {
                             }
                         )
                     }
-                }
+                },
+                    iceServers = iceServers
+                )
                 guestPublisher = publisher
                 val micOn = microphoneGranted && mutableState.value.guestMicrophoneAllowed
                 mutableState.update {
