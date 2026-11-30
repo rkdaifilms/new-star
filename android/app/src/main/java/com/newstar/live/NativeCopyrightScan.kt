@@ -26,10 +26,13 @@ internal object NativeCopyrightScan {
         uri: Uri,
         session: NativeSession,
         rightsAttested: Boolean,
-        licensedMusicTrackId: String? = null
+        licensedMusicTrackId: String? = null,
+        onStatus: suspend (String) -> Unit = {}
     ): Outcome {
         require(rightsAttested) { "पहले पुष्टि करें कि वीडियो और audio आपके हैं या आपके पास उपयोग की अनुमति है।" }
+        onStatus("Copyright Scan: audio sample तैयार हो रहा है…")
         val sample = withContext(Dispatchers.IO) { extractAudioSample(context, uri) }
+        onStatus("Copyright Scan: fingerprint जाँचा जा रहा है…")
         val requestBody = org.json.JSONObject().put("rights_attested", true).apply {
             licensedMusicTrackId?.takeIf { it.isNotBlank() }?.let {
                 put("licensed_music_track_id", it)
@@ -43,6 +46,7 @@ internal object NativeCopyrightScan {
         }
         val response = NativeSupabase.invokeFunction("copyright-scan", requestBody, session)
         val status = response.optString("scan_status", "inconclusive")
+        onStatus(if (status == "no_match") "Copyright Scan: शुरुआती जाँच पूरी" else "Copyright Scan: review जरूरी")
         val allowed = response.optBoolean("publish_allowed", false)
         val hold = response.optBoolean("hold_upload", true)
         val note = response.optString("note").ifBlank {
