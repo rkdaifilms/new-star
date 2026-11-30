@@ -45,6 +45,26 @@ class NativeVideoUploadPolicyTest {
         assertEquals("long", NativeVideoUploadPolicy.videoType(600))
     }
 
+    @Test
+    fun selectedFormatControlsVideoTypeAndAspectRatio() {
+        assertEquals("short", NativeVideoUploadPolicy.normalizeUploadFormat("SHORT"))
+        assertEquals("long", NativeVideoUploadPolicy.normalizeUploadFormat(" long "))
+        assertEquals("9:16", NativeVideoUploadPolicy.aspectRatioSetting("short"))
+        assertEquals("16:9", NativeVideoUploadPolicy.aspectRatioSetting("long"))
+        NativeVideoUploadPolicy.requireUploadFormatDuration(60, "short")
+        NativeVideoUploadPolicy.requireUploadFormatDuration(600, "long")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun shortFormatRejectsDurationOverSixtySeconds() {
+        NativeVideoUploadPolicy.requireUploadFormatDuration(61, "short")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun unknownUploadFormatIsRejected() {
+        NativeVideoUploadPolicy.normalizeUploadFormat("square")
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun videosOverTenMinutesAreRejected() {
         NativeVideoUploadPolicy.videoType(601)
