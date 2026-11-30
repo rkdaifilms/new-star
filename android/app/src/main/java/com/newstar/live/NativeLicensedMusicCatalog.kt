@@ -197,24 +197,21 @@ private object NativeLicensedMusicCatalog {
 
 /** Search only returns tracks approved for catalog distribution and video synchronization. */
 private fun resolveMusicCountryCode(context: android.content.Context): String? {
-    val validCountries = Locale.getISOCountries().toSet()
     val preferences = context.getSharedPreferences(
         "newstar_preferences",
         android.content.Context.MODE_PRIVATE
     )
-    val savedCountry = preferences.getString("countryCode", null)
-        ?.trim()?.uppercase(Locale.ROOT)
-        ?.takeIf { it in validCountries }
-    if (savedCountry != null) return savedCountry
-
-    val telephonyCountry = runCatching {
+    val networkAndSimCountry = runCatching {
         val telephony = context.getSystemService(android.content.Context.TELEPHONY_SERVICE)
             as? android.telephony.TelephonyManager
-        listOf(telephony?.networkCountryIso, telephony?.simCountryIso)
-            .firstNotNullOfOrNull { it?.trim()?.uppercase(Locale.ROOT)?.takeIf { code -> code in validCountries } }
+        telephony?.networkCountryIso to telephony?.simCountryIso
     }.getOrNull()
-    return telephonyCountry
-        ?: Locale.getDefault().country.uppercase(Locale.ROOT).takeIf { it in validCountries }
+    return NativeMusicSearchPolicy.resolveCountryCode(
+        savedCountry = preferences.getString("countryCode", null),
+        networkCountry = networkAndSimCountry?.first,
+        simCountry = networkAndSimCountry?.second,
+        localeCountry = Locale.getDefault().country
+    )
 }
 
 /** Minimal creator music picker: local licensed catalog first, global title/artist search. */
