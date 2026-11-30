@@ -85,56 +85,99 @@ def render(job_id: str) -> None:
     with _jobs_lock:
         job = _jobs[job_id]
         job["status"] = "in_progress"
+        job["progress"] = 0
         job["updated_at"] = int(time.time())
         persist(job_id)
     try:
         pipe = load_pipeline()
-        prompt = _jobs[job_id]["prompt"]
-        ratio = _jobs[job_id]["aspect_ratio"]
-        with _pipeline_lock:
-            result = pipe(
-                prompt=prompt,
-                num_frames=FRAME_COUNT,
-                num_inference_steps=30,
-                guidance_scale=6.0,
-                generator=torch.Generator(device="cuda").manual_seed(int(job_id.replace("-", "")[:8], 16)),
-            )
-        frames = result.frames[0]
-        if len(frames) != FRAME_COUNT:
-            raise RuntimeError("Video model returned an unexpected frame count")
+        job = _jobs[job_id]
+        prompt = job["prompt"]
+        ratio = job["aspect_ratio"]
+        duration_seconds = 15 if job.get("duration") == "15s" else 6
+        segment_count = 3 if duration_seconds == 15 else 1
+        target_frames = 123 if duration_seconds == 15 else FRAME_COUNT
+        output_fps = FPS if duration_seconds == 6 else target_frames / duration_seconds
         output = JOB_DIR / (job_id + ".mp4")
         JOB_DIR.mkdir(parents=True, exist_ok=True)
-        with imageio.get_writer(str(output), fps=FPS, codec="libx264", quality=8, macro_block_size=16) as writer:
-            for frame in frames:
-                if not isinstance(frame, Image.Image):
-                    frame = Image.fromarray(np.asarray(frame).astype("uint8"))
-                if ratio == "9:16":
-                    width, height = frame.size
-                    target_ratio = 9 / 16
-                    current_ratio = width / height
-                    if current_ratio > target_ratio:
-                        crop_width = int(height * target_ratio)
-                        left = (width - crop_width) // 2
-                        frame = frame.crop((left, 0, left + crop_width, height))
-                    else:
-                        crop_height = int(width / target_ratio)
-                        top = (height - crop_height) // 2
-                        frame = frame.crop((0, top, width, top + crop_height))
-                    frame = frame.resize((480, 848))
+        written_frames = 0
+        with imageio.get_writer(str(output), fps=output_fps, codec="libx264", quality=8, macro_block_size=16) as writer:
+            for segment_index in range(segment_count):
+                if segment_index == 0:
+                    segment_prompt = prompt
                 else:
-                    frame = frame.resize((848, 480))
-                writer.append_data(np.asarray(frame.convert("RGB")))
+                    segment_prompt = (
+                        "Continue the same short film from the immediately preceding segment. "
+                        "Preserve the same main subject, identity, clothing, visual style, location, "
+                        "lighting, color palette and camera language. Show the next continuous action; "
+                        "do not introduce a new protagonist or unrelated setting. Original creative brief: "
+                        + prompt
+                    )
+                with _pipeline_lock:
+                    result = pipe(
+                        prompt=segment_prompt,
+                        num_frames=FRAME_COUNT,
+                        num_inference_steps=30,
+                        guidance_scale=6.0,
+                        generator=torch.Generator(device="cuda").manual_seed(
+                            (int(job_id.replace("-", "")[:8], 16) + segment_index * 104729) % (2**31 - 1)
+                        ),
+                    )
+                frames = result.frames[0]
+                if len(frames) != FRAME_COUNT:
+                    raise RuntimeError("Video model returned an unexpected frame count")
+                for frame in frames:
+                    if written_frames >= target_frames:
+                        break
+                    if not isinstance(frame, Image.Image):
+                        frame = Image.fromarray(np.asarray(frame).astype("uint8"))
+                    if ratio == "9:16":
+                        width, height = frame.size
+                        target_ratio = 9 / 16
+                        current_ratio = width / height
+                        if current_ratio > target_ratio:
+                            crop_width = int(height * target_ratio)
+                            left = (width - crop_width) // 2
+                            frame = frame.crop((left, 0, left + crop_width, height))
+                        else:
+                            crop_height = int(width / target_ratio)
+                            top = (height - crop_height) // 2
+                            frame = frame.crop((0, top, width, top + crop_height))
+                        frame = frame.resize((480, 848))
+                    else:
+                        frame = frame.resize((848, 480))
+                    writer.append_data(np.asarray(frame.convert("RGB")))
+                    written_frames += 1
+                with _jobs_lock:
+                    _jobs[job_id].update({
+                        "segments_completed": segment_index + 1,
+                        "segments_total": segment_count,
+                        "progress": min(95, int((segment_index + 1) / segment_count * 90)),
+                        "updated_at": int(time.time()),
+                    })
+                    persist(job_id)
+                if written_frames >= target_frames:
+                    break
+        if written_frames != target_frames:
+            raise RuntimeError("Video model did not produce the required output frame count")
         size = output.stat().st_size
         if not valid_mp4_output(output):
             raise RuntimeError("Generated video is not a valid MP4 or exceeds the 50 MiB output limit")
         with _jobs_lock:
-            _jobs[job_id].update({"status": "completed", "output": output.name, "bytes": size, "updated_at": int(time.time())})
+            _jobs[job_id].update({
+                "status": "completed",
+                "output": output.name,
+                "bytes": size,
+                "duration_seconds": duration_seconds,
+                "frame_count": target_frames,
+                "fps": output_fps,
+                "progress": 100,
+                "updated_at": int(time.time()),
+            })
             persist(job_id)
     except Exception as exc:
         with _jobs_lock:
             _jobs[job_id].update({"status": "failed", "failure_code": "PRIVATE_VIDEO_GENERATION_FAILED", "error": str(exc)[:240], "updated_at": int(time.time())})
             persist(job_id)
-
 
 def queue_worker() -> None:
     while True:
@@ -177,12 +220,12 @@ class VideoRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=MAX_PROMPT)
     aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16)$")
     resolution: str = Field(default="480p", pattern="^480p$")
-    duration: str = Field(default="6s", pattern="^6s$")
+    duration: str = Field(default="15s", pattern="^(6s|15s)$")
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "new-star-private-video", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available(), "queued": _queue.qsize()}
+    return {"ok": True, "service": "new-star-private-video", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available(), "queued": _queue.qsize(), "supported_durations": ["6s", "15s"], "resolution": "480p"}
 
 
 @app.post("/v1/videos/generations", status_code=202)
@@ -200,6 +243,9 @@ def create_video(request: VideoRequest, authorization: Optional[str] = Header(de
             "aspect_ratio": request.aspect_ratio,
             "resolution": request.resolution,
             "duration": request.duration,
+            "segments_total": 3 if request.duration == "15s" else 1,
+            "segments_completed": 0,
+            "progress": 0,
             "model": MODEL_ID,
             "created_at": int(time.time()),
             "updated_at": int(time.time()),
