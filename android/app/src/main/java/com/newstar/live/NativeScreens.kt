@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -4201,7 +4202,7 @@ internal object NativeVideoUploader {
                     .retriesPerChunk(5)
                     .build()
             upload.setProgressListener { progress ->
-                val total = progress.totalBytes.coerceAtLeast(size)
+                val total = progress.totalBytes.takeIf { it > 0L } ?: size
                 val sent = progress.bytesUploaded.coerceIn(0L, total)
                 val percent = (5 + (sent * 90L / total)).toInt().coerceIn(5, 95)
                 progressScope.launch { onProgress(percent) }
