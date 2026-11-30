@@ -735,6 +735,87 @@ locationInput.addEventListener("keydown", event => {
  }
 });
 
+/* Hidden automatic copyright scan. The Publish tap is the creator's rights attestation.
+   Audio is sampled while the resumable video upload runs; scan results never appear
+   as a separate screen. If the scan cannot clear the upload, the saved video stays private. */
+async function captureCopyrightAudioSample(file) {
+ const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+ if (!AudioContextClass || !window.MediaRecorder) throw new Error("Background audio scan is unavailable in this browser.");
+ const audioContext = new AudioContextClass();
+ const media = document.createElement("video");
+ const objectUrl = URL.createObjectURL(file);
+ let source = null;
+ try {
+  media.preload = "auto";
+  media.playsInline = true;
+  media.muted = false;
+  media.src = objectUrl;
+  media.style.position = "fixed";
+  media.style.left = "-10000px";
+  media.style.width = "2px";
+  media.style.height = "2px";
+  media.style.opacity = "0";
+  document.body.appendChild(media);
+  const destination = audioContext.createMediaStreamDestination();
+  source = audioContext.createMediaElementSource(media);
+  source.connect(destination);
+  await audioContext.resume();
+  const preferredMime = ["audio/webm;codecs=opus", "audio/webm"]
+    .find(type => MediaRecorder.isTypeSupported(type));
+  const recorder = preferredMime
+    ? new MediaRecorder(destination.stream, {mimeType: preferredMime})
+    : new MediaRecorder(destination.stream);
+  const chunks = [];
+  const stopped = new Promise((resolve, reject) => {
+   recorder.ondataavailable = event => {
+    if (event.data && event.data.size > 0) chunks.push(event.data);
+   };
+   recorder.onerror = () => reject(new Error("Audio sample could not be recorded."));
+   recorder.onstop = resolve;
+  });
+  recorder.start(250);
+  const playPromise = media.play();
+  await playPromise;
+  const duration = Math.min(8, Math.max(1, Number(sourceMetadata?.duration) || 8));
+  await new Promise(resolve => setTimeout(resolve, duration * 1000));
+  media.pause();
+  if (recorder.state !== "inactive") recorder.stop();
+  await stopped;
+  const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+  if (blob.size < 1024) return {no_audio_track: true};
+  if (blob.size > 5 * 1024 * 1024) throw new Error("Copyright audio sample exceeded its size limit.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+   binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return {
+   sample_base64: btoa(binary),
+   sample_mime: blob.type.split(";")[0] || "audio/webm"
+  };
+ } finally {
+  media.pause();
+  source?.disconnect();
+  media.remove();
+  URL.revokeObjectURL(objectUrl);
+  await audioContext.close().catch(() => {});
+ }
+}
+
+async function runAutomaticCopyrightScan(file) {
+ try {
+  const sample = await captureCopyrightAudioSample(file);
+  const {data, error} = await db.functions.invoke("copyright-scan", {
+   body: {rights_attested: true, ...sample}
+  });
+  if (error) throw error;
+  return data || {publish_allowed: false, hold_upload: true, scan_status: "scan_error"};
+ } catch (error) {
+  console.warn("Automatic background copyright scan:", error);
+  return {publish_allowed: false, hold_upload: true, scan_status: "scan_error"};
+ }
+}
+
 /* Supabase Publish */
 async function publishVideo() {
  if (publishing) return;
@@ -747,6 +828,10 @@ async function publishVideo() {
  progress.classList.remove("hidden");
  progress.removeAttribute("value");
  let uploadedPath = null;
+ const fileForCopyrightScan = selectedVideoFile;
+ const copyrightScanPromise = fileForCopyrightScan
+  ? runAutomaticCopyrightScan(fileForCopyrightScan)
+  : Promise.resolve({publish_allowed:false,hold_upload:true,scan_status:"scan_error"});
  let databaseSaved = false;
  try {
   if (!db) throw new Error("Supabase Client नहीं मिला।");
@@ -838,6 +923,13 @@ async function publishVideo() {
   if(!cloudflareVideoId)throw new Error("Cloudflare upload पूरा हुआ, लेकिन Stream Video ID नहीं मिली। Support के लिए upload session ID सुरक्षित रखें।");
   const videoUrl="cloudflare://"+cloudflareVideoId;
   status.textContent="वीडियो सुरक्षित किया जा रहा है...";
+  const copyrightResult = await copyrightScanPromise;
+  const copyrightCleared = copyrightResult?.publish_allowed === true &&
+   copyrightResult?.hold_upload !== true && copyrightResult?.scan_status === "no_match" &&
+   typeof copyrightResult?.scan_session_id === "string";
+  const effectiveVisibility = copyrightCleared ? visibility : "private";
+  const effectiveCopyrightStatus = copyrightCleared ? "clear" :
+   copyrightResult?.scan_status === "match_found" ? "quarantined" : "needs_replacement";
   const payload={
    media_kind:mediaKind,aspect_ratio_setting:aspectRatioSetting,frame_fit:frameFit,quality_preference:qualityPreference,
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
@@ -845,7 +937,9 @@ async function publishVideo() {
    provider_status:"processing",caption,category,username:String(username),
    likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
-   video_type:videoType,processing_status:"processing",visibility,
+   video_type:videoType,processing_status:"processing",visibility:effectiveVisibility,
+   copyright_scan_id:copyrightResult?.scan_session_id || null,
+   music_copyright_status:effectiveCopyrightStatus,
    location_name:selectedMapboxLocation?.name || null,
    location_latitude:selectedMapboxLocation?.latitude ?? null,
    location_longitude:selectedMapboxLocation?.longitude ?? null,
@@ -857,8 +951,10 @@ async function publishVideo() {
   if(!inserted?.id)throw new Error("Database से Video ID नहीं मिली। Cloudflare Stream ID: "+cloudflareVideoId);
   databaseSaved=true;
   progress.value=100;
-  status.textContent="वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।";
-  toast("🌟 वीडियो अपलोड हो गया है।");
+  status.textContent = copyrightCleared
+   ? "वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।"
+   : "वीडियो सुरक्षित रूप से Private में सेव हुआ है। Publish review पूरा होने पर इसे Public किया जा सकेगा।";
+  toast(copyrightCleared ? "🌟 वीडियो अपलोड हो गया है।" : "वीडियो Private में सुरक्षित सेव हुआ।");
   setTimeout(()=>location.href="profile.html",1200);
  } catch(error) {
   console.error("Publish Error:",error);
