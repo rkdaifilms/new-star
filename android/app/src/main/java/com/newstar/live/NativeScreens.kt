@@ -4048,7 +4048,7 @@ internal object NativeVideoUploader {
                 readTimeout = 60000
                 setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
                 setRequestProperty("Authorization", "Bearer ${activeSession.accessToken}")
-                setRequestProperty("Origin", "https://new-star-delta.vercel.app")
+                // Native Android upload is JWT-authenticated and must not depend on a web deployment origin.
                 setRequestProperty("Tus-Resumable", "1.0.0")
                 setRequestProperty("Upload-Length", size.toString())
                 setRequestProperty("Upload-Metadata", metadata)
