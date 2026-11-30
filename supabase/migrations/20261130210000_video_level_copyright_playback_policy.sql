@@ -98,8 +98,12 @@ declare
   v_result jsonb;
   v_claim_id uuid;
 begin
-  if p_playback_policy not in ('allow','mute','block') then
+  if p_playback_policy is null or p_playback_policy not in ('allow','mute','block') then
     raise exception 'Unsupported signed playback policy';
+  end if;
+  if p_track_id is null or p_claim_reference is null or p_claim_type is null
+     or p_evidence_url is null or p_reported_by is null then
+    raise exception 'Signed copyright claim is missing required identity or evidence fields';
   end if;
   if p_playback_policy='allow'
      and (p_claim_type <> 'rights_holder_notice' or p_verified_rights_holder is distinct from true) then
