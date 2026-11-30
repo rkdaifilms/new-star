@@ -56,7 +56,7 @@ object NativeVideoUploadPolicy {
 
     fun requireUploadFormatDuration(durationSeconds: Long, format: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
-            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
+            "वीडियो की अवधि 1 सेकंड से 3 घंटे के बीच होनी चाहिए।"
         }
         when (normalizeUploadFormat(format)) {
             "short" -> require(durationSeconds <= MAX_SHORT_DURATION_SECONDS.toLong()) {
