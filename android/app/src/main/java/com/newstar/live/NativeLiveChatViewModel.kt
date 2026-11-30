@@ -81,6 +81,7 @@ internal class NativeLiveChatViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val sent = NativeLiveRepository.sendLiveChatMessage(roomId, message, session)
+                runCatching { NativeLiveRepository.recordDiscoveryEvent(roomId, "comment", session) }
                 mutableState.update { current ->
                     val id = sent.optString("id")
                     val alreadyPresent = current.messages.any { it.optString("id") == id }
@@ -111,6 +112,7 @@ internal class NativeLiveChatViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val total = NativeLiveRepository.sendReaction(roomId, reaction, session)
+                runCatching { NativeLiveRepository.recordDiscoveryEvent(roomId, "like", session) }
                 mutableState.update {
                     it.copy(reactionCounts = it.reactionCounts + (reaction to total))
                 }
