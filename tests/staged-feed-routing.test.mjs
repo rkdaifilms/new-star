@@ -76,6 +76,8 @@ test("recipient cohort migration uses unique eligible recipients and playback-co
   assert.match(cohortMigration, /v\.video_type = 'short'/);
   assert.doesNotMatch(cohortMigration, /duration_seconds is not null then v\.duration_seconds <= 60/);
   assert.match(cohortMigration, /for update;\s*if not found then\s*return 0;/);
+  assert.match(cohortMigration, /ds\.stage_reached_at is null/);
+  assert.match(cohortMigration, /and ds\.status = 'active'\s+and ds\.stage_reached_at is null/);
   assert.match(cohortMigration, /email_confirmed_at is not null/);
   assert.match(cohortMigration, /public\.user_blocks/);
   assert.match(cohortMigration, /not exists \(\s*select 1 from private\.video_feed_impressions/);
