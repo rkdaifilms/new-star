@@ -50,10 +50,23 @@ internal fun shareNativeLiveRoom(context: Context, roomId: String, roomTitle: St
 }
 
 @Composable
-internal fun NativeLiveShareButton(roomId: String, roomTitle: String, modifier: Modifier = Modifier) {
+internal fun NativeLiveShareButton(
+    session: NativeSession,
+    roomId: String,
+    roomTitle: String,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     OutlinedButton(
-        onClick = { shareNativeLiveRoom(context, roomId, roomTitle) },
+        onClick = {
+            scope.launch {
+                runCatching {
+                    NativeLiveRepository.recordDiscoveryEvent(roomId, "share", session)
+                }
+                shareNativeLiveRoom(context, roomId, roomTitle)
+            }
+        },
         enabled = roomId.isNotBlank(),
         modifier = modifier
     ) { Text("↗ Share LIVE") }
