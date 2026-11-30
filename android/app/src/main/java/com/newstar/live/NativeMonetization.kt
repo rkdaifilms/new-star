@@ -167,7 +167,7 @@ fun NativeMonetizationScreen(
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
-        item { HubRow("LIVE & LIVE Gaming", "Available from signup (0 followers), including standard LIVE and LIVE Gaming/Streaming.", if (liveAccess) "Unlocked" else "Locked / not verified") }
+        item { HubRow("LIVE & LIVE Gaming", "0 followers से LIVE host/join, LIVE Streaming और LIVE Gaming उपलब्ध। Coins खरीदकर LIVE या Gaming LIVE में gifts भेजना भी follower count से locked नहीं होगा.", if (liveAccess) "Unlocked" else "Access setup pending") }
         item { HubRow("LIVE Gifts & Treasure Box", "Coin-based LIVE gifts are available from signup (0 followers), including gaming LIVE; wallet balance and secure transaction checks still apply.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
         item { HubRow("Video Gifts", "Video Gifts remain subject to the separate approved video-monetization route; LIVE coin gifts are open from signup.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
         item { HubRow("Creator / Update Program", "Unlocks at 1,000 genuine followers.", if ((p?.followers ?: 0L) >= 1000L) "Unlocked" else "1,000 followers needed") }
