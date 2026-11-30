@@ -4362,15 +4362,21 @@ internal object NativeVideoUploader {
             try {
                 kotlinx.coroutines.coroutineScope {
                     val transfer = async(Dispatchers.IO) {
-                        NativeMuxTusUploader.upload(
+                        NativeMuxChunkUploader.upload(
                             uploadUrl = uploadUrl,
                             file = uploadFile,
                             totalBytes = size,
+                            contentType = context.contentResolver.getType(uri)
+                                ?.takeIf { it.startsWith("video/") } ?: "video/mp4",
+                            initialOffset = draft.optLong("offset", 0L),
                             onBytesUploaded = { sentBytes ->
-                                val percent = NativeMuxTusUploader.progressPercent(sentBytes, size)
+                                val percent = NativeMuxChunkUploader.progressPercent(sentBytes, size)
                                 progressScope.launch { onProgress(percent) }
                             },
-                            checkScan = checkScan
+                            onChunkCompleted = { nextOffset ->
+                                draft.put("offset", nextOffset)
+                                NativeUploadDraftStore.save(context, session.userId, draft)
+                            }
                         )
                     }
                     while (!transfer.isCompleted) {
