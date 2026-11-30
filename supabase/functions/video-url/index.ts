@@ -53,7 +53,7 @@ Deno.serve(async(req:Request)=>{
    row.visibility=scanJob.original_visibility;
    row.processing_status="published";
   }
-  const scanPassed=!scanJob||scanJob.status==="passed";
+  const scanPassed=!scanJob||["passed","match_found"].includes(scanJob.status);
   const published=(row.processing_status==null||row.processing_status==="published")&&(row.visibility==null||row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
   if(!isOwner&&(!published||!accountAllows||!scanPassed))continue;
@@ -69,7 +69,7 @@ Deno.serve(async(req:Request)=>{
     const streamPayload=await streamResponse.json();
     const streamStatus=streamPayload?.result?.status||{};
     if(streamPayload?.result?.readyToStream===true){
-     if(scanJob&&scanJob.status!=="passed"){
+     if(scanJob&&!["passed","match_found"].includes(scanJob.status)){
       if(row.visibility!=="private"||row.processing_status!=="processing"||row.provider_status!=="ready"){
        const {error:updateError}=await admin.from("videos").update({
         visibility:"private",processing_status:"processing",provider_status:"ready"
