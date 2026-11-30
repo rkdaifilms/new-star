@@ -5652,7 +5652,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(14.dp)) {
         Text("New Star Creator Studio AI", style = MaterialTheme.typography.headlineSmall)
         Text("AI chat · Images · 6–15-second video · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -5668,7 +5668,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             AssistChip(onClick = { prompt = "Create a content plan for my next 7 videos about: " }, label = { Text("7-day plan") })
         }
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+            userScrollEnabled = true,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(messages.size) { index ->
@@ -5822,7 +5823,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         } finally { busy = false }
                     }
                 }
-            ) { Text(if (busy) "Working…" else "Ask AI") }
+            ) { Text(if (busy) "Sending…" else "Send") }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
                 enabled = !busy && !recording && (prompt.isNotBlank() || editImageBytes != null) && (!privateOnly || privateImageReady),
