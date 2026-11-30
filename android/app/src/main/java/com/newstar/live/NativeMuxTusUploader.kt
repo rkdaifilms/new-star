@@ -67,8 +67,8 @@ internal object NativeMuxTusUploader {
                         if (response.isSuccessful) {
                             val nextOffset = response.header("Upload-Offset")?.toLongOrNull()
                                 ?: (offset + chunkLength)
-                            require(nextOffset == offset + chunkLength) {
-                                "Mux ने upload offset की पुष्टि नहीं की। फिर से जाँचें।"
+                            if (nextOffset != offset + chunkLength) {
+                                throw IOException("Mux ने upload offset की पुष्टि नहीं की। फिर से जाँचें।")
                             }
                             offset = nextOffset
                             completedChunk = true
