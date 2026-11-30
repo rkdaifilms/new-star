@@ -108,12 +108,6 @@ object NativeVideoUploadPolicy {
         return value.take(maxLength)
     }
 
-    fun isExpiredTusSession(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.any { cause ->
-            Regex("resume check failed \\(?(404|410)\\)?", RegexOption.IGNORE_CASE)
-                .containsMatchIn(cause.message.orEmpty())
-        }
-
     fun shouldRetry(error: Throwable, runAttemptCount: Int): Boolean {
         if (runAttemptCount < 0 || runAttemptCount >= MAX_RETRY_ATTEMPTS) return false
         val messages = generateSequence(error) { it.cause }.map { it.message.orEmpty() }.toList()
@@ -135,9 +129,7 @@ object NativeVideoUploadPolicy {
                 message.contains("timeout", ignoreCase = true) ||
                 message.contains("Cloudflare", ignoreCase = true) ||
                 message.contains("Mux", ignoreCase = true) ||
-                message.contains("offset", ignoreCase = true) ||
                 message.contains("चार कोशिशों", ignoreCase = true) ||
-                message.contains("resume check failed", ignoreCase = true) ||
                 message.contains("JWT", ignoreCase = true) ||
                 message.contains("token", ignoreCase = true) ||
                 message.contains("401", ignoreCase = true)
