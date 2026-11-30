@@ -1,6 +1,25 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+function decodeMuxPkcs8(value: string): Uint8Array {
+  const input = value.trim();
+  let pem = input;
+  if (!input.includes("-----BEGIN")) {
+    let decodedText = "";
+    try { decodedText = atob(input.replace(/\\s+/g, "")); } catch { /* raw DER may be supplied */ }
+    if (decodedText.includes("-----BEGIN")) {
+      pem = decodedText;
+    } else {
+      const binary = decodedText || atob(input.replace(/\\s+/g, ""));
+      return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    }
+  }
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\\s\\S]+?)-----END PRIVATE KEY-----/);
+  if (!match) throw new Error("Expected an unencrypted PKCS8 PRIVATE KEY.");
+  const binary = atob(match[1].replace(/\\s+/g, ""));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
 const ALLOWED_ORIGINS = new Set([
   "https://new-star-delta.vercel.app",
   "https://new-star-rkdaifilms-8858.vercel.app",
@@ -31,16 +50,12 @@ async function validateMuxSigningConfig(): Promise<{ configured: boolean; valid:
   const encoded = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim() || "";
   if (!keyId || !encoded) return { configured: false, valid: false };
   try {
-    const decoded = atob(encoded.replace(/\s+/g, ""));
-    const pem = decoded.includes("BEGIN PRIVATE KEY") ? decoded : encoded;
-    const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
-    if (!match) return { configured: true, valid: false };
-    const binary = atob(match[1].replace(/\s+/g, ""));
-    const der = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const der = decodeMuxPkcs8(encoded);
     await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
     return { configured: true, valid: true };
   } catch { return { configured: true, valid: false }; }
 }
+
 
 function muxAuthHeader() {
   const id = Deno.env.get("MUX_TOKEN_ID")?.trim();
