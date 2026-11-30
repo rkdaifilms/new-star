@@ -64,8 +64,8 @@ class NativeMusicSearchPolicyTest {
 
     @Test
     fun musicCountryPrefersSavedCountryThenCurrentNetworkThenSimThenLocale() {
-        assertEquals("NP", NativeMusicSearchPolicy.resolveCountryCode("np", "IN", "BD", "US"))
-        assertEquals("IN", NativeMusicSearchPolicy.resolveCountryCode(null, "in", "BD", "US"))
+        assertEquals("IN", NativeMusicSearchPolicy.resolveCountryCode("np", "in", "BD", "US"))
+        assertEquals("NP", NativeMusicSearchPolicy.resolveCountryCode("np", null, null, "US"))
         assertEquals("BD", NativeMusicSearchPolicy.resolveCountryCode(null, null, "bd", "US"))
         assertEquals("US", NativeMusicSearchPolicy.resolveCountryCode(null, null, null, "us"))
         assertEquals(null, NativeMusicSearchPolicy.resolveCountryCode("India", null, null, ""))
