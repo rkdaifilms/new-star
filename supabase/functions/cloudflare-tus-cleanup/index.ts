@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
   const cors = corsHeaders(origin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
+  // Native Android requests may not send an Origin header. They are still\n  // required to pass the Supabase Bearer-token check below. Browser requests\n  // with an Origin must match the explicit allowlist.\n  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
 
   const authorization = req.headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) return json({ error: "Login required." }, 401, cors);
