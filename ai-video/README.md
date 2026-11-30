@@ -1,17 +1,20 @@
-# New Star Video Model v0
+# New Star Video Model v1
 
-A from-scratch research baseline: a 3D convolutional U-Net trained with a DDPM noise-prediction objective, with temporal self-attention at its bottleneck. It does not download pretrained model weights or call a hosted video-generation API.
+A from-scratch research baseline: a 3D convolutional U-Net trained with a DDPM noise-prediction objective, temporal self-attention at its bottleneck, and optional reference-image conditioning. It does not download pretrained model weights or call a hosted video-generation API.
 
 ## Current scope — read before using
 
 - The architecture, training and sampling code are experimental.
 - Training data is stored as one folder per clip, containing ordered PNG/JPEG/WebP frames and a non-empty `caption.txt`.
+- The first sampled frame of each training clip is used as its reference image; the entire clip is the denoising target.
 - The denoiser has a trainable UTF-8 byte embedding and pooled caption conditioning. It can only learn weak associations represented in the supplied paired examples; this is not a pretrained language model or a strong semantic text encoder.
 - Temporal attention lets bottleneck features exchange information across frames at each spatial location. This is an architectural capability, not evidence of learned smooth motion.
+- Reference-image conditioning injects learned image features into the video skip features. It only becomes useful after training on suitable paired clips; the code path alone does not guarantee identity preservation.
 - The model generates a fixed number of low-resolution frames from random noise. It does not yet reliably follow arbitrary prompts, preserve subject identity, or produce coherent long motion.
 - MP4 export encodes those frames; it does not improve their visual quality or create missing motion.
 - No model has been trained on a production dataset as part of this repository change. CI tests use tiny synthetic images only.
-- Image-to-video conditioning, robust high-resolution training, audio, safety review, and New Star Android app integration remain future work.
+- Robust high-resolution training, audio, safety review, production inference service, and New Star Android app integration remain future work.
+- Checkpoints from the earlier v0 architecture are not compatible with v1 because the reference-image encoder adds parameters.
 
 ## Data layout
 
@@ -43,8 +46,21 @@ CPU is suitable only for tiny experiments and may be very slow. Meaningful train
 
 ## Generate frames and encode MP4
 
+Text-conditioned sampling:
+
 ```sh
-python ai-video/generate.py --checkpoint artifacts/newstar-video-v0.pt --prompt "a small boat moving across a lake" --output ./sample-frames --device cpu
+python ai-video/generate.py --checkpoint artifacts/newstar-video-v1.pt --prompt "a small boat moving across a lake" --output ./sample-frames --device cpu
+```
+
+Optional image-conditioned sampling:
+
+```sh
+python ai-video/generate.py --checkpoint artifacts/newstar-video-v1.pt --reference-image ./reference.jpg --prompt "the subject walking through a park" --output ./sample-frames --device cpu
+```
+
+Encode generated frames:
+
+```sh
 python ai-video/export_mp4.py --frames ./sample-frames --output ./newstar-video.mp4 --fps 8
 ```
 
