@@ -73,6 +73,15 @@ class NewStarVideoUNet(nn.Module):
         self.base_channels = base_channels
         self.time_mlp = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
         self.text_embedding = nn.Embedding(257, base_channels, padding_idx=0)
+        self.text_position = nn.Embedding(128, base_channels)
+        text_heads = min(4, base_channels)
+        while base_channels % text_heads:
+            text_heads -= 1
+        text_layer = nn.TransformerEncoderLayer(
+            d_model=base_channels, nhead=text_heads, dim_feedforward=base_channels * 4,
+            dropout=0.1, batch_first=True, norm_first=True, activation="gelu",
+        )
+        self.text_encoder = nn.TransformerEncoder(text_layer, num_layers=2)
         self.text_projection = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
         self.reference_encoder = nn.Sequential(
             nn.Conv2d(3, base_channels, 3, padding=1),
@@ -106,9 +115,16 @@ class NewStarVideoUNet(nn.Module):
         if text_tokens is not None:
             if text_tokens.ndim != 2 or text_tokens.shape[0] != noisy_video.shape[0]:
                 raise ValueError("text_tokens must have shape [B, token_length]")
+            if text_tokens.shape[1] < 1 or text_tokens.shape[1] > 128:
+                raise ValueError("text token length must be between 1 and 128")
             mask = text_tokens.ne(0)
-            embedded = self.text_embedding(text_tokens.clamp(0, 256))
-            pooled = (embedded * mask.unsqueeze(-1)).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp_min(1)
+            safe_mask = mask.clone()
+            empty_rows = ~safe_mask.any(dim=1)
+            safe_mask[empty_rows, 0] = True
+            positions = torch.arange(text_tokens.shape[1], device=text_tokens.device)
+            embedded = self.text_embedding(text_tokens.clamp(0, 256)) + self.text_position(positions)[None, :, :]
+            contextual = self.text_encoder(embedded, src_key_padding_mask=~safe_mask)
+            pooled = (contextual * mask.unsqueeze(-1)).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp_min(1)
             time = time + self.text_projection(pooled)
         skip = self.down1(self.input(noisy_video), time)
         if reference_image is not None:
