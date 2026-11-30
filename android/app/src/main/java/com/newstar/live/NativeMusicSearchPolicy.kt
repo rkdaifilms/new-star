@@ -66,6 +66,19 @@ internal object NativeMusicSearchPolicy {
         )
     }
 
+    fun resolveCountryCode(
+        savedCountry: String?,
+        networkCountry: String?,
+        simCountry: String?,
+        localeCountry: String?
+    ): String? {
+        val validCountries = Locale.getISOCountries().toSet()
+        return listOf(savedCountry, networkCountry, simCountry, localeCountry)
+            .firstNotNullOfOrNull { candidate ->
+                candidate?.trim()?.uppercase(Locale.ROOT)?.takeIf { it in validCountries }
+            }
+    }
+
     private fun normalizeLanguageTag(value: String?): String? {
         val raw = value?.trim().orEmpty()
         if (raw.isEmpty()) return null
