@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 import torch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from model import NewStarVideoUNet, VideoDiffusionSchedule
+from model import NewStarVideoUNet, TemporalAttention, VideoDiffusionSchedule
 
 class VideoModelTests(unittest.TestCase):
     def test_denoiser_preserves_clip_shape(self):
@@ -16,6 +16,15 @@ class VideoModelTests(unittest.TestCase):
         conditioned=model(video,times,tokens)
         self.assertEqual(conditioned.shape,video.shape)
         self.assertTrue(torch.isfinite(conditioned).all())
+
+    def test_temporal_attention_preserves_shape_and_backpropagates(self):
+        attention=TemporalAttention(channels=16,heads=4)
+        video=torch.randn(2,16,3,4,4,requires_grad=True)
+        output=attention(video)
+        self.assertEqual(output.shape,video.shape)
+        output.square().mean().backward()
+        self.assertIsNotNone(video.grad)
+        self.assertTrue(torch.isfinite(video.grad).all())
 
     def test_schedule_add_noise_preserves_shape(self):
         schedule=VideoDiffusionSchedule(10)
