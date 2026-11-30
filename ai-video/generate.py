@@ -1,0 +1,40 @@
+"""Sample a low-resolution clip from a trained New Star Video DDPM checkpoint."""
+from __future__ import annotations
+import argparse
+import pickle
+from pathlib import Path
+import torch
+from PIL import Image
+from model import NewStarVideoUNet, VideoDiffusionSchedule
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--checkpoint",required=True)
+    parser.add_argument("--output",default="newstar-video-clip")
+    parser.add_argument("--seed",type=int,default=7)
+    parser.add_argument("--device",default="auto")
+    args=parser.parse_args()
+    device="cuda" if args.device=="auto" and torch.cuda.is_available() else ("cpu" if args.device=="auto" else args.device)
+    try:
+        checkpoint=torch.load(args.checkpoint,map_location=device,weights_only=True)
+    except (OSError,RuntimeError,ValueError,pickle.UnpicklingError) as exc:
+        raise SystemExit("Unable to safely load video checkpoint") from exc
+    if not isinstance(checkpoint,dict) or checkpoint.get("format")!="new-star-video-ddpm-v0":
+        raise SystemExit("Unsupported New Star video checkpoint")
+    config=checkpoint.get("config",{})
+    required=("channels","frames","size","diffusion_steps")
+    if any(not isinstance(config.get(k),int) or config[k]<1 for k in required):
+        raise SystemExit("Invalid video checkpoint configuration")
+    model=NewStarVideoUNet(config["channels"]).to(device)
+    model.load_state_dict(checkpoint["state_dict"],strict=True)
+    model.eval()
+    schedule=VideoDiffusionSchedule(config["diffusion_steps"]).to(device)
+    clip=schedule.sample(model,(1,3,config["frames"],config["size"],config["size"]),device,args.seed)[0]
+    out=Path(args.output); out.mkdir(parents=True,exist_ok=True)
+    for i,frame in enumerate(clip.permute(1,2,3,0).cpu()):
+        pixels=((frame.clamp(-1,1)+1)*127.5).byte().numpy()
+        Image.fromarray(pixels,"RGB").save(out/f"frame-{i:04d}.png")
+    print(f"Saved {config['frames']} experimental frames to {out}. This is not an MP4 or prompt-conditioned generation.")
+
+if __name__=="__main__":
+    main()
