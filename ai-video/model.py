@@ -54,7 +54,6 @@ class TemporalAttention(nn.Module):
 
     def forward(self, video: torch.Tensor) -> torch.Tensor:
         batch, channels, frames, height, width = video.shape
-        # Each spatial location becomes a short frame sequence.
         sequence = video.permute(0, 3, 4, 2, 1).reshape(batch * height * width, frames, channels)
         normalized = self.norm(sequence)
         attended, _ = self.attention(normalized, normalized, normalized, need_weights=False)
@@ -63,7 +62,7 @@ class TemporalAttention(nn.Module):
 
 
 class NewStarVideoUNet(nn.Module):
-    """Denoiser for clips shaped [B, 3, T, H, W]."""
+    """Denoiser for [B,3,T,H,W], optionally conditioned on [B,3,H,W] reference images."""
     def __init__(self, base_channels: int = 32, time_width: int | None = None):
         super().__init__()
         if not isinstance(base_channels, int) or isinstance(base_channels, bool) or base_channels < 8:
@@ -75,6 +74,11 @@ class NewStarVideoUNet(nn.Module):
         self.time_mlp = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
         self.text_embedding = nn.Embedding(257, base_channels, padding_idx=0)
         self.text_projection = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
+        self.reference_encoder = nn.Sequential(
+            nn.Conv2d(3, base_channels, 3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(base_channels, base_channels, 3, padding=1),
+        )
         self.input = nn.Conv3d(3, base_channels, 3, padding=1)
         self.down1 = VideoResidualBlock(base_channels, base_channels, time_width)
         self.downsample = nn.Conv3d(base_channels, base_channels * 2, 3, stride=(1, 2, 2), padding=1)
@@ -89,7 +93,9 @@ class NewStarVideoUNet(nn.Module):
         self.output_norm = nn.GroupNorm(groups, base_channels)
         self.output = nn.Conv3d(base_channels, 3, 3, padding=1)
 
-    def forward(self, noisy_video: torch.Tensor, timesteps: torch.Tensor, text_tokens: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(self, noisy_video: torch.Tensor, timesteps: torch.Tensor,
+                text_tokens: torch.Tensor | None = None,
+                reference_image: torch.Tensor | None = None) -> torch.Tensor:
         if noisy_video.ndim != 5 or noisy_video.shape[1] != 3:
             raise ValueError("video input must have shape [B, 3, T, H, W]")
         if timesteps.ndim != 1 or timesteps.shape[0] != noisy_video.shape[0]:
@@ -105,6 +111,15 @@ class NewStarVideoUNet(nn.Module):
             pooled = (embedded * mask.unsqueeze(-1)).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp_min(1)
             time = time + self.text_projection(pooled)
         skip = self.down1(self.input(noisy_video), time)
+        if reference_image is not None:
+            if reference_image.ndim != 4 or reference_image.shape[1] != 3:
+                raise ValueError("reference_image must have shape [B, 3, H, W]")
+            if reference_image.shape[0] != noisy_video.shape[0]:
+                raise ValueError("reference_image batch size must match video")
+            reference = F.interpolate(reference_image, size=noisy_video.shape[-2:],
+                                       mode="bilinear", align_corners=False)
+            reference_features = self.reference_encoder(reference)
+            skip = skip + reference_features.unsqueeze(2)
         hidden = self.middle1(self.downsample(skip), time)
         hidden = self.temporal_attention(hidden)
         hidden = self.middle2(hidden, time)
@@ -135,15 +150,22 @@ class VideoDiffusionSchedule:
         return alpha_bar.sqrt() * clean + (1.0 - alpha_bar).sqrt() * noise
 
     @torch.no_grad()
-    def sample(self, model: NewStarVideoUNet, shape: tuple[int, int, int, int, int], device: torch.device | str, seed: int | None = None, text_tokens: torch.Tensor | None = None) -> torch.Tensor:
+    def sample(self, model: NewStarVideoUNet, shape: tuple[int, int, int, int, int],
+               device: torch.device | str, seed: int | None = None,
+               text_tokens: torch.Tensor | None = None,
+               reference_image: torch.Tensor | None = None) -> torch.Tensor:
         generator = torch.Generator(device=device)
         if seed is not None:
             generator.manual_seed(seed)
         video = torch.randn(shape, generator=generator, device=device)
+        if reference_image is not None:
+            if reference_image.ndim != 4 or tuple(reference_image.shape[:2]) != (shape[0], 3):
+                raise ValueError("reference_image must have shape [B, 3, H, W] matching sample batch")
+            reference_image = reference_image.to(device=device, dtype=video.dtype)
         for index in reversed(range(self.steps)):
             t = torch.full((shape[0],), index, device=device, dtype=torch.long)
             beta, alpha, alpha_bar = self.betas[index], self.alphas[index], self.alpha_bars[index]
-            predicted_noise = model(video, t, text_tokens)
+            predicted_noise = model(video, t, text_tokens, reference_image)
             video = (video - beta / torch.sqrt(1.0 - alpha_bar) * predicted_noise) / torch.sqrt(alpha)
             if index:
                 video = video + beta.sqrt() * torch.randn(video.shape, generator=generator, device=device)
