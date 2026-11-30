@@ -4378,9 +4378,9 @@ private object NativeFeed {
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
                 row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
                 avatarUrls[row.optString("user_id")].orEmpty(),
-                row.optString("music_copyright_status", "clear"),
-                row.optString("music_copyright_playback_policy", "review"),
-                row.optBoolean("music_copyright_strike"))
+                copyrightById[id]?.optString("music_copyright_status", "clear") ?: "clear",
+                copyrightById[id]?.optString("music_copyright_playback_policy", "review") ?: "review",
+                copyrightById[id]?.optBoolean("music_copyright_strike") ?: false)
         }
     }
 
@@ -4444,6 +4444,21 @@ private object NativeFeed {
         if (!resolved.optBoolean("ok")) throw IllegalStateException("वीडियो एक्सेस सत्यापित नहीं हुआ।")
         val urls = resolved.optJSONObject("urls") ?: JSONObject()
         val avatarUrls = creatorAvatarUrls(byId.values.toList(), session)
+        // The ranking RPC intentionally returns a compact feed projection and omits
+        // copyright fields. Load the video-level rights label separately so a match
+        // or formal strike is visible without filtering the playable video.
+        val copyrightFilter = Uri.encode("(" + byId.keys.joinToString(",") + ")")
+        val copyrightRows = runCatching {
+            NativeSupabase.get(
+                "/rest/v1/videos?select=id,music_copyright_status,music_copyright_playback_policy,music_copyright_strike&id=in.$copyrightFilter",
+                session
+            )
+        }.getOrNull()
+        val copyrightById = copyrightRows?.let { rows ->
+            (0 until rows.length()).mapNotNull { index ->
+                rows.optJSONObject(index)?.let { row -> row.optString("id").takeIf { it.isNotBlank() }?.let { it to row } }
+            }.toMap()
+        }.orEmpty()
         byId.mapNotNull { (id, row) ->
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption").takeUnless { it == "null" }.orEmpty(),
