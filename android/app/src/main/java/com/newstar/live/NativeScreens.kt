@@ -2409,6 +2409,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     var cameraStudioOpen by remember { mutableStateOf(false) }
+    var musicSearchExpanded by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
@@ -2907,6 +2908,70 @@ fun NativeUploadScreen(session: NativeSession) {
             Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !preparingSelection && !voiceRecording, modifier = Modifier.weight(1f)) { Text("＋ Gallery") }
             OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !preparingSelection && !voiceRecording, modifier = Modifier.weight(1f)) { Text("▣ Camera") }
         }
+        OutlinedButton(
+            onClick = { musicSearchExpanded = !musicSearchExpanded },
+            enabled = !uploading && !preparingSelection,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (musicSearchExpanded) "✕ Close Music Search" else "♫ Add Music") }
+        if (musicSearchExpanded) {
+                        NativeLicensedMusicSearch(
+                            session = session,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            onSelectTrack = { track ->
+                                scope.launch {
+                                    try {
+                                        val source = track.previewUrl ?: error("इस approved track की audio file उपलब्ध नहीं है।")
+                                        val audioFile = withContext(Dispatchers.IO) {
+                                            val connection = (URL(source).openConnection() as HttpURLConnection).apply {
+                                                connectTimeout = 15_000
+                                                readTimeout = 30_000
+                                                instanceFollowRedirects = true
+                                                requestMethod = "GET"
+                                            }
+                                            try {
+                                                connection.connect()
+                                                require(connection.url.protocol == "https") { "Music source ने सुरक्षित HTTPS connection नहीं दिया।" }
+                                                require(connection.responseCode in 200..299) { "Music source अभी उपलब्ध नहीं है।" }
+                                                val contentLength = connection.contentLengthLong
+                                                require(contentLength <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
+                                                val destination = File(context.cacheDir, "licensed-music-${track.id}.audio")
+                                                var total = 0L
+                                                connection.inputStream.use { input ->
+                                                    destination.outputStream().use { output ->
+                                                        val buffer = ByteArray(64 * 1024)
+                                                        while (true) {
+                                                            val count = input.read(buffer)
+                                                            if (count < 0) break
+                                                            total += count
+                                                            require(total <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
+                                                            output.write(buffer, 0, count)
+                                                        }
+                                                    }
+                                                }
+                                                require(total > 0L) { "Music source ने खाली audio file दी।" }
+                                                destination
+                                            } catch (error: Exception) {
+                                                File(context.cacheDir, "licensed-music-${track.id}.audio").delete()
+                                                throw error
+                                            } finally {
+                                                connection.disconnect()
+                                            }
+                                        }
+                                        musicUri = Uri.fromFile(audioFile)
+                                        selectedLicensedMusic = track
+                                        musicCategory = "song"
+                                        rightsConfirmed = false
+                                        copyrightReviewed = false
+                                        copyrightReviewStatus = "Licensed track चुना गया। Video और बाकी audio rights की जाँच फिर से करें।"
+                                        audioStatus = "Approved catalog track चुना गया: ${track.title}"
+                                    } catch (error: Exception) {
+                                        audioStatus = error.message ?: "Licensed music वीडियो में नहीं जुड़ सका।"
+                                    }
+                                }
+                            }
+                        )
+        }
+
         if (selected != null) Text(selected?.lastPathSegment?.take(48).orEmpty(), style = MaterialTheme.typography.labelSmall)
         if (previewPlayer != null) {
             Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
@@ -3069,62 +3134,7 @@ fun NativeUploadScreen(session: NativeSession) {
             }
             Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
             Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
-            NativeLicensedMusicSearch(
-                session = session,
-                modifier = Modifier.padding(vertical = 8.dp),
-                onSelectTrack = { track ->
-                    scope.launch {
-                        try {
-                            val source = track.previewUrl ?: error("इस approved track की audio file उपलब्ध नहीं है।")
-                            val audioFile = withContext(Dispatchers.IO) {
-                                val connection = (URL(source).openConnection() as HttpURLConnection).apply {
-                                    connectTimeout = 15_000
-                                    readTimeout = 30_000
-                                    instanceFollowRedirects = true
-                                    requestMethod = "GET"
-                                }
-                                try {
-                                    connection.connect()
-                                    require(connection.url.protocol == "https") { "Music source ने सुरक्षित HTTPS connection नहीं दिया।" }
-                                    require(connection.responseCode in 200..299) { "Music source अभी उपलब्ध नहीं है।" }
-                                    val contentLength = connection.contentLengthLong
-                                    require(contentLength <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
-                                    val destination = File(context.cacheDir, "licensed-music-${track.id}.audio")
-                                    var total = 0L
-                                    connection.inputStream.use { input ->
-                                        destination.outputStream().use { output ->
-                                            val buffer = ByteArray(64 * 1024)
-                                            while (true) {
-                                                val count = input.read(buffer)
-                                                if (count < 0) break
-                                                total += count
-                                                require(total <= 64L * 1024L * 1024L) { "Music file 64 MB से बड़ी है।" }
-                                                output.write(buffer, 0, count)
-                                            }
-                                        }
-                                    }
-                                    require(total > 0L) { "Music source ने खाली audio file दी।" }
-                                    destination
-                                } catch (error: Exception) {
-                                    File(context.cacheDir, "licensed-music-${track.id}.audio").delete()
-                                    throw error
-                                } finally {
-                                    connection.disconnect()
-                                }
-                            }
-                            musicUri = Uri.fromFile(audioFile)
-                            selectedLicensedMusic = track
-                            musicCategory = "song"
-                            rightsConfirmed = false
-                            copyrightReviewed = false
-                            copyrightReviewStatus = "Licensed track चुना गया। Video और बाकी audio rights की जाँच फिर से करें।"
-                            audioStatus = "Approved catalog track चुना गया: ${track.title}"
-                        } catch (error: Exception) {
-                            audioStatus = error.message ?: "Licensed music वीडियो में नहीं जुड़ सका।"
-                        }
-                    }
-                }
-            )
+
             Text("Music Library", style = MaterialTheme.typography.titleMedium)
             Text("Approved global catalog के गाने ऊपर से सीधे वीडियो में जोड़ें। अपने device की audio file भी चुन सकते हैं, लेकिन उसके rights आपको खुद verify करने होंगे।", style = MaterialTheme.typography.bodySmall)
             selectedLicensedMusic?.let { track ->
