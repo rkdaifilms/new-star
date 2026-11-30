@@ -58,6 +58,7 @@ test("web and native feeds prioritize assigned stage-cohort videos before ranked
   assert.match(webBody, /get_video_distribution_cohort_feed/);
   assert.match(webBody, /\.\.\.cohortVideos,\.\.\.rankedVideos/);
   assert.match(webBody, /seenVideoIds/);
+  assert.match(webBody, /rankedVideos=.*filter\(v=>String\(v\?\.video_type\|\|""\)\.toLowerCase\(\)!=="short"\)/);
 
   const nativeStart = native.indexOf("suspend fun load(");
   const nativeEnd = native.indexOf("suspend fun loadFollowing(", nativeStart);
@@ -65,6 +66,7 @@ test("web and native feeds prioritize assigned stage-cohort videos before ranked
   assert.match(nativeBody, /get_video_distribution_cohort_feed/);
   assert.match(nativeBody, /orderedRows\.putIfAbsent/);
   assert.match(nativeBody, /orderedRows\.values\.take\(PAGE_SIZE\)/);
+  assert.match(nativeBody, /video_type.*equals\("short", ignoreCase = true\).*continue/);
 });
 
 test("recipient cohort migration uses unique eligible recipients and playback-confirmed delivery", () => {
@@ -78,6 +80,8 @@ test("recipient cohort migration uses unique eligible recipients and playback-co
   assert.match(cohortMigration, /get_video_distribution_cohort_feed/);
   assert.match(cohortMigration, /status = 'delivered'/);
   assert.match(cohortMigration, /after insert on private\.video_feed_impressions/);
+  assert.match(cohortMigration, /Initialize staged state for public Shorts that existed before this migration/);
+  assert.match(cohortMigration, /on conflict \(video_id\) do nothing/);
   assert.match(cohortMigration, /grant execute on function public\.get_video_distribution_cohort_feed.*to authenticated/);
   assert.match(cohortMigration, /revoke all on private\.video_distribution_recipients from anon, authenticated/);
 });
