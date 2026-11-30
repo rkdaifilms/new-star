@@ -28,10 +28,16 @@ class NativeMuxChunkUploaderTest {
     }
 
     @Test
+    fun shortVideosUseMuxRecommendedEightMegabyteChunksAndLargeVideosUseFour() {
+        assertEquals(8L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(20L * 1024L * 1024L))
+        assertEquals(4L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(100L * 1024L * 1024L))
+    }
+
+    @Test
     fun contentRangeUsesInclusiveEndAndWholeFileLength() {
         assertEquals(
-            "bytes 0-2097151/4194304",
-            NativeMuxChunkUploader.contentRange(0L, 2L * 1024L * 1024L - 1L, 4L * 1024L * 1024L)
+            "bytes 0-8388607/16777216",
+            NativeMuxChunkUploader.contentRange(0L, 8L * 1024L * 1024L - 1L, 16L * 1024L * 1024L)
         )
     }
 
