@@ -34,7 +34,7 @@ object NativeVideoUploadPolicy {
 
     fun requireSupportedDuration(durationSeconds: Long, source: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
-            "वीडियो की अवधि 1 सेकंड से 3 घंटे के बीच होनी चाहिए।"
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
         }
         if (source == "camera") {
             require(durationSeconds <= MAX_CAMERA_RECORDING_DURATION_SECONDS.toLong()) {
@@ -50,7 +50,7 @@ object NativeVideoUploadPolicy {
 
     fun videoType(durationSeconds: Long): String {
         require(durationSeconds in 1..MAX_VIDEO_DURATION_SECONDS.toLong()) {
-            "वीडियो की अवधि 1 सेकंड से 3 घंटे के बीच होनी चाहिए।"
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
         }
         return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS) "short" else "long"
     }
@@ -63,7 +63,7 @@ object NativeVideoUploadPolicy {
 
     fun requireUploadFormatDuration(durationSeconds: Long, format: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
-            "वीडियो की अवधि 1 सेकंड से 3 घंटे के बीच होनी चाहिए।"
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
         }
         when (normalizeUploadFormat(format)) {
             "short" -> require(durationSeconds <= MAX_SHORT_DURATION_SECONDS.toLong()) {
