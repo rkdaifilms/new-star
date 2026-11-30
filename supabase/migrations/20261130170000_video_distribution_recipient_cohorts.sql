@@ -252,6 +252,7 @@ begin
     join public.videos v on v.id = ds.video_id
     where ds.video_type = 'short'
       and ds.status = 'active'
+      and ds.stage_reached_at is null
       and coalesce(v.processing_status,'published') = 'published'
       and coalesce(v.visibility,'public') = 'public'
       and coalesce(v.audience_type,'all') = 'all'
