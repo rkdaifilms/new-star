@@ -217,7 +217,16 @@ class NativeVideoUploadWorker(
                 )
             }
             suspend fun requireClearScanSession(): String {
-                val scanOutcome = scanDeferred.await()
+                val scanOutcome = try {
+                    scanDeferred.await()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (scanError: Exception) {
+                    throw IllegalStateException(
+                        "Copyright जाँच पूरी नहीं हुई। वीडियो Public नहीं होगा; Upload रोक दिया गया।",
+                        scanError
+                    )
+                }
                 if (!scanOutcome.publishAllowed || scanOutcome.holdUpload || scanOutcome.scanStatus != "no_match") {
                     val reason = if (scanOutcome.scanStatus == "match_found") {
                         "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
