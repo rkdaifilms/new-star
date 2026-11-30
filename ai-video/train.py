@@ -38,12 +38,13 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     step, losses = 0, []
     while step < args.steps:
-        for clean in loader:
+        for clean, text_tokens in loader:
             clean = clean.to(device)
+            text_tokens = text_tokens.to(device)
             noise = torch.randn_like(clean)
             t = torch.randint(0, schedule.steps, (clean.shape[0],), device=device)
             noisy = schedule.add_noise(clean, noise, t)
-            prediction = model(noisy, t)
+            prediction = model(noisy, t, text_tokens)
             loss = F.mse_loss(prediction, noise)
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
