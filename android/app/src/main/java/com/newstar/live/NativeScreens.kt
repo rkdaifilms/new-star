@@ -3819,6 +3819,7 @@ internal object NativeVideoUploader {
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
         licensedMusicTrackId: String?,
+        uploadFormat: String,
         checkScan: suspend () -> Unit,
         beforeFinalize: suspend () -> String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
@@ -3867,6 +3868,9 @@ internal object NativeVideoUploader {
             )
         } finally { retriever.release() }
         require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
+        NativeVideoUploadPolicy.requireUploadFormatDuration(duration, uploadFormat)
+        val normalizedUploadFormat = NativeVideoUploadPolicy.normalizeUploadFormat(uploadFormat)
+        val selectedAspectRatio = NativeVideoUploadPolicy.aspectRatioSetting(normalizedUploadFormat)
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
@@ -4143,12 +4147,12 @@ internal object NativeVideoUploader {
             put("caption", caption); put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
-            put("video_type", NativeVideoUploadPolicy.videoType(duration))
+            put("video_type", normalizedUploadFormat)
             put("visibility", effectiveVisibility); put("audience_type", audienceType)
             put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
-            put("aspect_ratio_setting", "original")
+            put("aspect_ratio_setting", selectedAspectRatio)
             put("quality_preference", "original"); put("source_quality", "${width}x$height")
-            put("frame_fit", "contain")
+            put("frame_fit", if (normalizedUploadFormat == "short") "cover" else "contain")
             put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_latitude", location?.optDouble("latitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
             put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
