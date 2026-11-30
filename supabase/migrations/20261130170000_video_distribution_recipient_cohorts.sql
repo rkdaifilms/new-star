@@ -329,3 +329,54 @@ where coalesce(v.processing_status,'published') = 'published'
   and not exists (select 1 from public.profiles p where p.user_id = v.user_id and p.is_private = true)
   and not exists (select 1 from public.creator_public_profiles cp where cp.user_id = v.user_id and cp.is_private = true)
 on conflict (video_id) do nothing;
+
+-- Prevent clients from manufacturing stage impressions for users outside the assigned cohort.
+-- Existing impressions remain idempotent; a new impression requires a pending recipient assignment.
+create or replace function private.require_assigned_video_distribution_recipient()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if new.surface <> 'short_feed' then
+    return new;
+  end if;
+
+  if exists (
+    select 1 from private.video_feed_impressions existing
+    where existing.video_id = new.video_id
+      and existing.viewer_id = new.viewer_id
+      and existing.surface = new.surface
+  ) then
+    return new;
+  end if;
+
+  if not exists (
+    select 1
+    from private.video_distribution_recipients r
+    join public.videos v on v.id = r.video_id
+    where r.video_id = new.video_id
+      and r.stage_number = new.stage_number
+      and r.recipient_id = new.viewer_id
+      and r.status = 'pending'
+      and coalesce(v.processing_status,'published') = 'published'
+      and coalesce(v.visibility,'public') = 'public'
+      and coalesce(v.audience_type,'all') = 'all'
+      and not exists (
+        select 1 from public.user_blocks b
+        where (b.blocker_id = new.viewer_id and b.blocked_id::text = v.user_id)
+           or (b.blocked_id = new.viewer_id and b.blocker_id::text = v.user_id)
+      )
+  ) then
+    raise exception 'Short video is not assigned to this viewer cohort';
+  end if;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists video_distribution_require_assignment on private.video_feed_impressions;
+create trigger video_distribution_require_assignment
+before insert on private.video_feed_impressions
+for each row execute function private.require_assigned_video_distribution_recipient();
