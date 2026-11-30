@@ -108,9 +108,9 @@ def generate(request: ImageRequest, authorization: Optional[str] = Header(defaul
         height, width = 1024, max(512, int(1024 * ratio_w / ratio_h) // 8 * 8)
     if source_image is not None:
         source_image = ImageOps.fit(source_image, (width, height), method=Image.Resampling.LANCZOS)
-    model = pipeline(for_edit=source_image is not None)
     try:
         with _generation_lock:
+            model = pipeline(for_edit=source_image is not None)
             if source_image is not None:
                 result = model(
                     prompt=request.prompt.strip() or "Create a polished, high-quality cartoon-style illustration. Preserve the main subject and composition.",
