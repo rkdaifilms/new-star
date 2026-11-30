@@ -1,11 +1,11 @@
 import { fetchWithTimeout } from "./fetch-with-timeout.ts";
 import { readWorkerBytes, readWorkerJson } from "./worker-response.ts";
 export type PrivateVideoStartResult =
-  | { ok: true; jobId: string; status: string; model: string }
+  | { ok: true; jobId: string; status: string; model: string; voiceoverStatus?: string }
   | { ok: false; status: number; error: string };
 
 export type PrivateVideoStatusResult =
-  | { ok: true; status: "queued" | "in_progress" | "completed" | "failed"; model: string; failureCode?: string; videoBytes?: Uint8Array }
+  | { ok: true; status: "queued" | "in_progress" | "completed" | "failed"; model: string; failureCode?: string; voiceoverStatus?: string; videoBytes?: Uint8Array }
   | { ok: false; status: number; error: string };
 
 function privateVideoBase(baseUrl: string): string | null {
@@ -29,6 +29,8 @@ export async function privateVideoStart(
   aspectRatio: string,
   resolution: string,
   duration: string,
+  voiceoverAudio = "",
+  voiceoverMimeType = "",
 ): Promise<PrivateVideoStartResult> {
   const base = privateVideoBase(baseUrl);
   if (!base || apiKey.trim().length < 32) return { ok: false, status: 503, error: "Private video worker HTTPS endpoint or API key is not configured." };
@@ -40,13 +42,13 @@ export async function privateVideoStart(
       method: "POST",
       redirect: "error",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, aspect_ratio: aspectRatio, resolution, duration }),
+      body: JSON.stringify({ prompt, aspect_ratio: aspectRatio, resolution, duration, voiceover_audio: voiceoverAudio || undefined, voiceover_mime_type: voiceoverAudio ? voiceoverMimeType : undefined }),
     }, 15000);
     const parsed = await readWorkerJson(response, 64 * 1024);
     const data = parsed.ok ? parsed.value : {};
     if (!response.ok) return { ok: false, status: response.status, error: typeof data?.detail === "string" ? data.detail.slice(0, 300) : "Private video worker rejected the request." };
     if (typeof data?.job_id !== "string" || !validJobId(data.job_id)) return { ok: false, status: 502, error: "Private video worker returned an invalid job ID." };
-    return { ok: true, jobId: data.job_id, status: String(data.status || "queued"), model: String(data.model || "New Star private video model") };
+    return { ok: true, jobId: data.job_id, status: String(data.status || "queued"), model: String(data.model || "New Star private video model"), voiceoverStatus: typeof data.voiceover_status === "string" ? data.voiceover_status : undefined };
   } catch (error) {
     return { ok: false, status: 503, error: error instanceof Error && error.name === "AbortError" ? "Private video worker request timed out." : "Private video worker is unreachable." };
   }
@@ -71,7 +73,7 @@ export async function privateVideoStatus(
     const states = new Set(["queued", "in_progress", "completed", "failed"]);
     if (typeof data?.status !== "string" || !states.has(data.status)) return { ok: false, status: 502, error: "Private video worker returned an invalid job state." };
     const jobStatus = data.status as "queued" | "in_progress" | "completed" | "failed";
-    if (jobStatus !== "completed") return { ok: true, status: jobStatus, model: String(data.model || "New Star private video model"), failureCode: typeof data.failure_code === "string" ? data.failure_code : undefined };
+    if (jobStatus !== "completed") return { ok: true, status: jobStatus, model: String(data.model || "New Star private video model"), failureCode: typeof data.failure_code === "string" ? data.failure_code : undefined, voiceoverStatus: typeof data.voiceover_status === "string" ? data.voiceover_status : undefined };
     const output = await fetchWithTimeout(base + "/v1/videos/jobs/" + jobId + "/output", {
         method: "GET",
         redirect: "error",
@@ -83,7 +85,7 @@ export async function privateVideoStatus(
       const outputBody = await readWorkerBytes(output, 50 * 1024 * 1024);
       if (!outputBody.ok || !outputBody.bytes.byteLength) return { ok: false, status: 502, error: "Private video output is empty, unreadable, or exceeds 50 MiB." };
       const bytes = outputBody.bytes;
-    return { ok: true, status: "completed", model: String(data.model || "New Star private video model"), videoBytes: bytes };
+    return { ok: true, status: "completed", model: String(data.model || "New Star private video model"), voiceoverStatus: typeof data.voiceover_status === "string" ? data.voiceover_status : undefined, videoBytes: bytes };
   } catch (error) {
     return { ok: false, status: 503, error: error instanceof Error && error.name === "AbortError" ? "Private video status request timed out." : "Private video worker is unreachable." };
   }
