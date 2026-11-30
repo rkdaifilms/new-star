@@ -96,9 +96,10 @@ def render(job_id: str) -> None:
         job = _jobs[job_id]
         prompt = job["prompt"]
         ratio = job["aspect_ratio"]
-        duration_seconds = 15 if job.get("duration") == "15s" else 6
-        segment_count = 3 if duration_seconds == 15 else 1
-        target_frames = 123 if duration_seconds == 15 else FRAME_COUNT
+        duration_seconds = {"6s": 6, "10s": 10, "15s": 15}.get(job.get("duration"), 6)
+        target_frames = {6: FRAME_COUNT, 10: 82, 15: 123}[duration_seconds]
+        segment_count = (target_frames + FRAME_COUNT - 1) // FRAME_COUNT
+        
         output_fps = FPS if duration_seconds == 6 else target_frames / duration_seconds
         output = JOB_DIR / (job_id + ".mp4")
         JOB_DIR.mkdir(parents=True, exist_ok=True)
@@ -270,14 +271,14 @@ class VideoRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=MAX_PROMPT)
     aspect_ratio: str = Field(default="16:9", pattern="^(16:9|9:16)$")
     resolution: str = Field(default="480p", pattern="^480p$")
-    duration: str = Field(default="15s", pattern="^(6s|15s)$")
+    duration: str = Field(default="15s", pattern="^(6s|10s|15s)$")
     voiceover_audio: Optional[str] = Field(default=None, max_length=28_000_000)
     voiceover_mime_type: Optional[str] = Field(default=None, max_length=40)
 
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "new-star-private-video", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available(), "queued": _queue.qsize(), "supported_durations": ["6s", "15s"], "resolution": "480p"}
+    return {"ok": True, "service": "new-star-private-video", "model_loaded": _pipeline is not None, "cuda": torch.cuda.is_available(), "queued": _queue.qsize(), "supported_durations": ["6s", "10s", "15s"], "resolution": "480p"}
 
 
 @app.post("/v1/videos/generations", status_code=202)
@@ -307,7 +308,7 @@ def create_video(request: VideoRequest, authorization: Optional[str] = Header(de
             "aspect_ratio": request.aspect_ratio,
             "resolution": request.resolution,
             "duration": request.duration,
-            "segments_total": 3 if request.duration == "15s" else 1,
+            "segments_total": ({"6s": FRAME_COUNT, "10s": 82, "15s": 123}[request.duration] + FRAME_COUNT - 1) // FRAME_COUNT,
             "segments_completed": 0,
             "progress": 0,
             "voiceover_file": voiceover_file,
