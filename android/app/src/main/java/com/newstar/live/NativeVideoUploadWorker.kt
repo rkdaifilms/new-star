@@ -46,7 +46,8 @@ object NativeVideoUploadWork {
         location: String?,
         locationVisibility: String,
         licensedMusicTrackId: String? = null,
-        copyrightScanId: String? = null
+        copyrightScanId: String? = null,
+        uploadFormat: String = "long"
     ): UUID {
         val dataBuilder = Data.Builder()
             .putString(KEY_URI, uri.toString())
@@ -57,6 +58,7 @@ object NativeVideoUploadWork {
             .putString(KEY_VISIBILITY, visibility)
             .putString(KEY_AUDIENCE, audienceType)
             .putString(KEY_MEDIA_KIND, mediaKind)
+            .putString(KEY_UPLOAD_FORMAT, NativeVideoUploadPolicy.normalizeUploadFormat(uploadFormat))
             .putString(KEY_AFFILIATE, NativeVideoUploadPolicy.bounded(affiliateLink, NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH))
             .putString(KEY_LOCATION, location?.let { NativeVideoUploadPolicy.bounded(it, NativeVideoUploadPolicy.MAX_LOCATION_LENGTH) })
             .putString(KEY_LOCATION_VISIBILITY, locationVisibility)
@@ -139,6 +141,7 @@ object NativeVideoUploadWork {
     internal const val KEY_VISIBILITY = "visibility"
     internal const val KEY_AUDIENCE = "audience_type"
     internal const val KEY_MEDIA_KIND = "media_kind"
+    internal const val KEY_UPLOAD_FORMAT = "upload_format"
     internal const val KEY_AFFILIATE = "affiliate_link"
     internal const val KEY_LOCATION = "location_json"
     internal const val KEY_LOCATION_VISIBILITY = "location_visibility"
@@ -229,6 +232,7 @@ class NativeVideoUploadWorker(
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 licensedMusicTrackId,
+                uploadFormat = inputData.getString(NativeVideoUploadWork.KEY_UPLOAD_FORMAT) ?: "long",
                 checkScan = {
                     if (copyrightScan.isCompleted) requireClearScanSession()
                 },
