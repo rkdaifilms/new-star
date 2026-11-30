@@ -67,6 +67,10 @@ class NativeRealtimeMessages(
             .build()
             socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (closed.get() || socket !== webSocket) {
+                    webSocket.close(1000, "Realtime client is no longer active")
+                    return
+                }
                 val changes = JSONArray()
                     .put(
                         JSONObject()
@@ -115,6 +119,7 @@ class NativeRealtimeMessages(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (closed.get() || socket !== webSocket) return
                 try {
                     val packet = JSONObject(text)
                     val event = packet.optString("event")
@@ -126,7 +131,8 @@ class NativeRealtimeMessages(
                             onStatus("Realtime Inbox connected")
                         } else if (status == "error") {
                             joined = false
-                            socket = null
+                            if (socket === webSocket) socket = null
+                            webSocket.close(1000, "Realtime subscription rejected")
                             onStatus("Realtime subscription असफल: ${payload.optJSONObject("response")?.toString()?.take(160).orEmpty()}")
                         }
                     } else if (event == "postgres_changes") {
@@ -142,22 +148,28 @@ class NativeRealtimeMessages(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                joined = false
-                if (socket === webSocket) socket = null
-                onStatus("Realtime connection बंद हो रहा है…")
+                if (socket === webSocket) {
+                    joined = false
+                    socket = null
+                    onStatus("Realtime connection बंद हो रहा है…")
+                }
                 webSocket.close(code, reason)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                joined = false
-                if (socket === webSocket) socket = null
-                onStatus("Realtime disconnected")
+                if (socket === webSocket) {
+                    joined = false
+                    socket = null
+                    onStatus("Realtime disconnected")
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                joined = false
-                if (socket === webSocket) socket = null
-                onStatus("Realtime unavailable: ${t.message ?: "network error"}")
+                if (socket === webSocket) {
+                    joined = false
+                    socket = null
+                    onStatus("Realtime unavailable: ${t.message ?: "network error"}")
+                }
             }
             })
         } catch (error: Exception) {
