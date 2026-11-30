@@ -5829,6 +5829,11 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             ) { Text("Create Image") }
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            AssistChip(onClick = { imageRatio = "16:9"; prompt = "Create a professional 16:9 creator video thumbnail with a clear focal subject, bold readable composition, cinematic lighting, and no misspelled text." }, label = { Text("Thumbnail") })
+            AssistChip(onClick = { prompt = "Write an engaging short story with a clear beginning, middle, and ending. Include a scene-by-scene visual outline." }, label = { Text("Story") })
+            AssistChip(onClick = { prompt = "Write clean, secure, well-commented code for the feature I describe. Explain the implementation and include tests." }, label = { Text("Code") })
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(enabled = !busy && !recording, onClick = { sourceImagePicker.launch("image/*") }) {
                 Text(if (editImageBytes == null) "Choose image to edit / cartoon" else "Source image selected")
