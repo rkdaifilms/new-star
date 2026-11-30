@@ -49,6 +49,7 @@ begin
     and ds.stage_number = p_stage_number
     and ds.status = 'active'
     and ds.video_type = 'short'
+    and ds.stage_reached_at is null
   for update;
   if not found then
     return 0;
@@ -278,6 +279,7 @@ begin
     and r.status = 'pending'
     and ds.status = 'active'
     and ds.video_type = 'short'
+    and ds.stage_reached_at is null
     and coalesce(v.processing_status,'published') = 'published'
     and coalesce(v.visibility,'public') = 'public'
     and coalesce(v.audience_type,'all') = 'all'
@@ -358,11 +360,15 @@ begin
   if not exists (
     select 1
     from private.video_distribution_recipients r
+    join private.video_distribution_state ds
+      on ds.video_id = r.video_id and ds.stage_number = r.stage_number
     join public.videos v on v.id = r.video_id
     where r.video_id = new.video_id
       and r.stage_number = new.stage_number
       and r.recipient_id = new.viewer_id
       and r.status = 'pending'
+      and ds.status = 'active'
+      and ds.stage_reached_at is null
       and coalesce(v.processing_status,'published') = 'published'
       and coalesce(v.visibility,'public') = 'public'
       and coalesce(v.audience_type,'all') = 'all'
