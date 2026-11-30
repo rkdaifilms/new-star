@@ -13,6 +13,10 @@ on:
       - ".github/workflows/new-star-video-model-checks.yml"
   workflow_dispatch:
 
+concurrency:
+  group: new-star-video-model-checks-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   video-model-tests:
     runs-on: ubuntu-latest
