@@ -35,7 +35,9 @@ test("copyright fingerprinting runs automatically without a creator-facing panel
   assert.match(html, /db\.functions\.invoke\("copyright-scan"/);
   assert.match(html, /rights_attested: true/);
   assert.match(html, /copyright_scan_id:copyrightResult\?\.scan_session_id/);
-  assert.match(html, /effectiveVisibility = copyrightCleared \? visibility : "private"/);
+  assert.match(html, /effectiveVisibility = copyrightPublishAllowed \? visibility : "private"/);
+  assert.match(html, /\["no_match", "match_found"\]/);
+  assert.match(html, /hasFingerprintMatch \? "quarantined"/);
 });
 
 test("manual copyright panel and dead manual check are not exposed", () => {
