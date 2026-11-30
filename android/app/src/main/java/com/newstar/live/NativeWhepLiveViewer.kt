@@ -203,7 +203,7 @@ internal fun NativeWhepLiveViewer(whepUrl: String) {
             message = e.message ?: "LIVE playback connect नहीं हो पाया।"
         } finally { loading = false }
     }
-    DisposableEffect(whepUrl) {
+    DisposableEffect(whepUrl, viewer) {
         onDispose {
             viewer?.let { active ->
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { active.stop() } }
