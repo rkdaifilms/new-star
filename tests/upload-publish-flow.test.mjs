@@ -92,6 +92,6 @@ test("camera LIVE and Gaming LIVE use the same normalized Cloudflare Stream cred
   assert.match(liveFunction, /Deno\.env\.get\("CLOUDFLARE_STREAM_TOKEN"[\s\S]*?\.replace\(\/\^Bearer\\s\+\/i, ""\)/);
   assert.match(liveFunction, /const authFailure = response\.status === 401 \|\| response\.status === 403/);
   assert.match(liveFunction, /Stream Write permission/);
-  assert.match(liveFunction, /\.put\("room_type", "gaming"\)/);
+  assert.match(liveFunction, /room_type: roomType/);
   assert.match(liveFunction, /const streamMode = roomType === "gaming" \? "screen" : "camera"/);
 });
