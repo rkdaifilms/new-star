@@ -154,11 +154,17 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
     'body.verified_rights_holder === true',
     '["allow", "mute", "block"].includes(playbackPolicy)',
     'playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)',
-    'music_copyright_playback_policy: playbackPolicy',
-    'music_copyright_strike: true',
-    'verified_rights_holder: verifiedRightsHolder'
+    'admin.rpc("process_signed_music_copyright_claim"',
+    'p_playback_policy: playbackPolicy',
+    'p_verified_rights_holder: verifiedRightsHolder'
   ]) {
     if (!webhook.includes(required)) throw new Error("Signed copyright playback/strike verification missing: " + required);
+  }
+
+  if (!migration.includes("process_signed_music_copyright_claim") ||
+      !migration.includes("v_result := public.quarantine_licensed_music_track") ||
+      !migration.includes("creator_monetization_excluded=true")) {
+    throw new Error("Signed claim and playback policy must be committed atomically");
   }
 
   const gift = await Deno.readTextFile(new URL("../supabase/functions/video-gift/index.ts", import.meta.url));

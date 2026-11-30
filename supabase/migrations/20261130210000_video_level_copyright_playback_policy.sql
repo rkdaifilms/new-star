@@ -85,3 +85,48 @@ end $$;
 create index if not exists videos_creator_monetization_excluded_idx
   on public.videos(creator_monetization_excluded, user_id)
   where creator_monetization_excluded = true;
+
+
+-- Process the provider claim and playback policy in one database transaction.
+create or replace function public.process_signed_music_copyright_claim(
+  p_track_id uuid,p_claim_reference text,p_claim_type text,p_evidence_url text,
+  p_details text,p_reported_by uuid,p_playback_policy text,p_verified_rights_holder boolean
+)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public,private as $$
+declare
+  v_track public.licensed_music_tracks%rowtype;
+  v_result jsonb;
+  v_claim_id uuid;
+begin
+  if p_playback_policy not in ('allow','mute','block') then
+    raise exception 'Unsupported signed playback policy';
+  end if;
+  if p_playback_policy='allow'
+     and (p_claim_type <> 'rights_holder_notice' or p_verified_rights_holder is distinct from true) then
+    raise exception 'Playback allow requires a verified rights-holder notice';
+  end if;
+  select * into v_track from public.licensed_music_tracks where id=p_track_id for update;
+  if not found then raise exception 'Licensed music track not found'; end if;
+
+  -- This update and the claim RPC below commit or roll back together.
+  update public.videos set music_copyright_playback_policy=p_playback_policy
+   where licensed_music_track_id=p_track_id;
+  v_result := public.quarantine_licensed_music_track(
+    p_track_id,p_claim_reference,p_claim_type,p_evidence_url,p_details,p_reported_by
+  );
+  v_claim_id := nullif(v_result->>'claim_id','')::uuid;
+  if v_claim_id is null then raise exception 'Copyright claim transaction returned no claim ID'; end if;
+  update private.music_copyright_claims
+     set playback_policy=p_playback_policy,verified_rights_holder=(p_verified_rights_holder is true)
+   where id=v_claim_id;
+  update public.videos
+     set music_copyright_strike=music_copyright_strike or
+           (p_verified_rights_holder is true and p_claim_type='rights_holder_notice'),
+         creator_monetization_excluded=true
+   where licensed_music_track_id=p_track_id;
+  return v_result || jsonb_build_object('playback_policy',p_playback_policy,
+    'verified_rights_holder',(p_verified_rights_holder is true));
+end;
+$$;
+revoke all on function public.process_signed_music_copyright_claim(uuid,text,text,text,text,uuid,text,boolean) from public,anon,authenticated;
+grant execute on function public.process_signed_music_copyright_claim(uuid,text,text,text,text,uuid,text,boolean) to service_role;

@@ -97,12 +97,6 @@ Deno.serve(async (req: Request) => {
     .eq("provider", provider).eq("provider_track_id", providerTrackId).maybeSingle();
   if (trackError || !track) return json({ ok: false, error: "No unique catalog track matched this provider event" }, 404);
 
-  // This policy is covered by the provider HMAC signature above.
-  const { error: policyError } = await admin.from("videos")
-    .update({ music_copyright_playback_policy: playbackPolicy })
-    .eq("licensed_music_track_id", track.id);
-  if (policyError) return json({ ok: false, error: "Could not persist the signed playback policy" }, 503);
-
   const { data: owner, error: ownerError } = await admin.schema("private").from("admin_users")
     .select("user_id").eq("role", "owner").limit(1).maybeSingle();
   if (ownerError || !owner?.user_id) return json({ ok: false, error: "Developer owner audit identity is unavailable" }, 503);
@@ -128,72 +122,44 @@ Deno.serve(async (req: Request) => {
       .eq("id", existing.id).eq("processing_status", "failed");
     if (retryError) return json({ ok: false, retry: true, error: "Could not safely retry failed event" }, 409);
     const retryReceipt = existing.id;
-    const result = await admin.rpc("quarantine_licensed_music_track", {
+    const result = await admin.rpc("process_signed_music_copyright_claim", {
       p_track_id: track.id,
       p_claim_reference: provider + ":" + claimReference,
       p_claim_type: claimType,
       p_evidence_url: evidenceUrl,
       p_details: details || ("Verified provider webhook event " + eventId),
       p_reported_by: owner.user_id,
+      p_playback_policy: playbackPolicy,
+      p_verified_rights_holder: verifiedRightsHolder,
     });
     if (result.error) {
       await admin.schema("private").from("music_copyright_webhook_events")
         .update({ processing_status: "failed", failure_reason: result.error.message.slice(0, 500) }).eq("id", retryReceipt);
       return json({ ok: false, retry: true, error: "Claim quarantine failed; provider should retry this event" }, 503);
     }
-    if (result.data?.claim_id) {
-      const { error: claimPolicyError } = await admin.schema("private").from("music_copyright_claims")
-        .update({ playback_policy: playbackPolicy, verified_rights_holder: verifiedRightsHolder })
-        .eq("id", result.data.claim_id);
-      if (claimPolicyError) {
-        await admin.schema("private").from("music_copyright_webhook_events")
-          .update({ processing_status: "failed", failure_reason: "Claim policy audit update failed" }).eq("id", retryReceipt);
-        return json({ ok: false, retry: true, error: "Claim policy audit update failed" }, 503);
-      }
-      if (verifiedRightsHolder && claimType === "rights_holder_notice") {
-        const { error: strikeError } = await admin.from("videos")
-          .update({ music_copyright_strike: true, creator_monetization_excluded: true })
-          .eq("licensed_music_track_id", track.id);
-        if (strikeError) return json({ ok: false, retry: true, error: "Video strike record update failed" }, 503);
-      }
-    }
-    await admin.schema("private").from("music_copyright_webhook_events")
+await admin.schema("private").from("music_copyright_webhook_events")
       .update({ processing_status: "processed", claim_id: result.data?.claim_id || null, processed_at: new Date().toISOString() })
       .eq("id", retryReceipt);
     return json({ ok: true, duplicate: false, retried: true, result: result.data });
   }
 
-  const result = await admin.rpc("quarantine_licensed_music_track", {
-    p_track_id: track.id,
-    p_claim_reference: provider + ":" + claimReference,
-    p_claim_type: claimType,
-    p_evidence_url: evidenceUrl,
-    p_details: details || ("Verified provider webhook event " + eventId),
-    p_reported_by: owner.user_id,
-  });
+  const result = await admin.rpc("process_signed_music_copyright_claim", {
+      p_track_id: track.id,
+      p_claim_reference: provider + ":" + claimReference,
+      p_claim_type: claimType,
+      p_evidence_url: evidenceUrl,
+      p_details: details || ("Verified provider webhook event " + eventId),
+      p_reported_by: owner.user_id,
+      p_playback_policy: playbackPolicy,
+      p_verified_rights_holder: verifiedRightsHolder,
+    });
   if (result.error) {
     await admin.schema("private").from("music_copyright_webhook_events")
       .update({ processing_status: "failed", failure_reason: result.error.message.slice(0, 500) }).eq("id", receipt.id);
     return json({ ok: false, retry: true, error: "Claim quarantine failed; provider should retry this event" }, 503);
   }
 
-  if (result.data?.claim_id) {
-    const { error: claimPolicyError } = await admin.schema("private").from("music_copyright_claims")
-      .update({ playback_policy: playbackPolicy, verified_rights_holder: verifiedRightsHolder })
-      .eq("id", result.data.claim_id);
-    if (claimPolicyError) {
-      await admin.schema("private").from("music_copyright_webhook_events")
-        .update({ processing_status: "failed", failure_reason: "Claim policy audit update failed" }).eq("id", receipt.id);
-      return json({ ok: false, retry: true, error: "Claim policy audit update failed" }, 503);
-    }
-    if (verifiedRightsHolder && claimType === "rights_holder_notice") {
-      const { error: strikeError } = await admin.from("videos")
-        .update({ music_copyright_strike: true, creator_monetization_excluded: true })
-        .eq("licensed_music_track_id", track.id);
-      if (strikeError) return json({ ok: false, retry: true, error: "Video strike record update failed" }, 503);
-    }
-  }
-  const { error: updateError } = await admin.schema("private").from("music_copyright_webhook_events")
+const { error: updateError } = await admin.schema("private").from("music_copyright_webhook_events")
     .update({ processing_status: "processed", claim_id: result.data?.claim_id || null, processed_at: new Date().toISOString() })
     .eq("id", receipt.id);
   if (updateError) return json({ ok: false, retry: true, error: "Claim processed but webhook receipt update failed" }, 503);
