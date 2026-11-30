@@ -93,6 +93,7 @@ fun NativeMonetizationScreen(
     val sponsorAccess = f?.optBoolean("sponsorship_access") == true
     val liveGiftAccess = f?.optBoolean("live_gifts_access") == true
     val videoGiftAccess = f?.optBoolean("video_gifts_access") == true
+    val adsAccess = f?.optBoolean("ads_monetization_access") == true
 
     @Composable
     fun ProgressLine(label: String, value: Double, target: Double, suffix: String) {
@@ -137,11 +138,12 @@ fun NativeMonetizationScreen(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Creator Growth Program", style = MaterialTheme.typography.titleLarge)
+                    Text("Creator Unlock Progress", style = MaterialTheme.typography.titleLarge)
                     if (p == null) {
                         Text("Progress अभी उपलब्ध नहीं है। Refresh करके फिर जाँचें।")
                     } else {
-                        ProgressLine("Genuine followers", p.followers.toDouble(), 5000.0, "followers")
+                        ProgressLine("Creator Program · Sponsorship · Campaigns", p.followers.toDouble(), 1000.0, "followers")
+                        ProgressLine("Ads Monetization dashboard unlock", p.followers.toDouble(), 5000.0, "followers")
                         ProgressLine("Public long-video watch time · last 60 days", p.watchHours, 1000.0, "hours")
                         ProgressLine("Qualified Shorts views · last 60 days", p.shortViews.toDouble(), 300000.0, "views")
                         Text(
@@ -160,16 +162,18 @@ fun NativeMonetizationScreen(
         }
         item {
             Text("Eligibility Rules", style = MaterialTheme.typography.titleLarge)
-            Text("1,000 genuine followers: LIVE, LIVE Gifts, LIVE Gaming, Sponsorship and Campaign access, subject to server feature checks.")
-            Text("5,000 genuine followers plus BOTH 1,000 eligible public long-video watch hours AND 300,000 eligible public Shorts views in the last 60 days: monetization review route.")
+            Text("0 followers: LIVE, LIVE Gaming/Streaming and coin-based LIVE Gifts are available. 1,000 genuine followers: Creator/Update Program, Sponsorship and Campaigns unlock.")
+            Text("5,000 genuine followers: Ads Monetization dashboard unlocks. Actual ads earnings/approval still require performance, age/identity, contact and policy checks.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
-        item { HubRow("LIVE & LIVE Gaming", "Live creator access is controlled by verified account eligibility.", if (liveAccess) "Unlocked" else "Locked / not verified") }
-        item { HubRow("LIVE Gifts & Treasure Box", "Old catalogue is preview-only; secure send/claim route must be active.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
-        item { HubRow("Video Gifts", "Requires qualifying video route and monetization approval.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
-        item { HubRow("Campaigns", "Brand and artist campaigns; access is verified by server.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
-        item { HubRow("Creator Sponsorship & Brand Deals", "Create a sponsorship draft or apply to eligible campaigns.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
+        item { HubRow("LIVE & LIVE Gaming", "Available from signup (0 followers), including standard LIVE and LIVE Gaming/Streaming.", if (liveAccess) "Unlocked" else "Locked / not verified") }
+        item { HubRow("LIVE Gifts & Treasure Box", "Coin-based LIVE gifts are available from signup (0 followers), including gaming LIVE; wallet balance and secure transaction checks still apply.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
+        item { HubRow("Video Gifts", "Video Gifts remain subject to the separate approved video-monetization route; LIVE coin gifts are open from signup.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
+        item { HubRow("Creator / Update Program", "Unlocks at 1,000 genuine followers.", if (p?.followers ?: 0L >= 1000L) "Unlocked" else "1,000 followers needed") }
+        item { HubRow("Campaigns", "Brand and artist campaigns; unlock at 1,000 genuine followers.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
+        item { HubRow("Creator Sponsorship & Brand Deals", "Unlock at 1,000 genuine followers.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
+        item { HubRow("Ads Monetization", "Dashboard unlocks at 5,000 genuine followers; actual earnings remain subject to separate performance and verification approval.", if (adsAccess) "Unlocked" else "5,000 followers needed") }
         item { HubRow("Affiliate & Referral Link", "Share your tracked invite link and view verified referral counts. Commission and payout features are not enabled.", "Invite link available") }
         item { HubRow("Promote & Boost Video", "अपने published और copyright-cleared वीडियो का promotion draft बनाएँ। Paid boost payment verification के बाद ही चालू होगा।", "Open") { onOpenPromoteVideo() } }
         item {
