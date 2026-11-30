@@ -4121,8 +4121,8 @@ internal object NativeVideoUploader {
         var videoFile = cachedPath.takeIf { it.isNotBlank() }
             ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
         val cacheRoot = context.cacheDir.canonicalFile
-        if (videoFile == null || !videoFile.exists() || videoFile.length() != size ||
-            videoFile.parentFile != cacheRoot) {
+        if (streamId.isBlank() && (videoFile == null || !videoFile.exists() || videoFile.length() != size ||
+            videoFile.parentFile != cacheRoot)) {
             val available = android.os.StatFs(context.cacheDir.absolutePath).availableBytes
             require(available >= size + 64L * 1024L * 1024L) {
                 "Mux upload के लिए फोन में पर्याप्त अस्थायी खाली जगह नहीं है। कम से कम वीडियो आकार से 64 MB अधिक खाली करें।"
@@ -4130,15 +4130,16 @@ internal object NativeVideoUploader {
             val stableName = MessageDigest.getInstance("SHA-256")
                 .digest((session.userId + "|" + uri + "|" + size).toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
-            videoFile = File(cacheRoot, "newstar_mux_$stableName.mp4")
-            if (!videoFile.exists() || videoFile.length() != size) {
-                videoFile.delete()
+            val targetFile = File(cacheRoot, "newstar_mux_$stableName.mp4")
+            videoFile = targetFile
+            if (!targetFile.exists() || targetFile.length() != size) {
+                targetFile.delete()
                 withContext(Dispatchers.Main) { onStatus("वीडियो को सुरक्षित Mux upload cache में तैयार किया जा रहा है…") }
                 val source = context.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("चुनी हुई वीडियो फ़ाइल दोबारा पढ़ी नहीं जा सकी।")
                 try {
                     source.use { input ->
-                        videoFile.outputStream().buffered(1024 * 1024).use { output ->
+                        targetFile.outputStream().buffered(1024 * 1024).use { output ->
                             val buffer = ByteArray(1024 * 1024)
                             var copied = 0L
                             while (true) {
@@ -4154,14 +4155,14 @@ internal object NativeVideoUploader {
                         }
                     }
                 } catch (error: Exception) {
-                    videoFile.delete()
+                    targetFile.delete()
                     throw error
                 }
             }
-            require(videoFile.length() == size) { "Mux upload cache फ़ाइल सत्यापित नहीं हुई।" }
-            draft.put("mux_file_path", videoFile.absolutePath)
+            require(targetFile.length() == size) { "Mux upload cache फ़ाइल सत्यापित नहीं हुई।" }
+            draft.put("mux_file_path", targetFile.absolutePath)
         }
-        val resolvedVideoFile = requireNotNull(videoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
+        val resolvedVideoFile = videoFile
         NativeUploadDraftStore.save(context, session.userId, draft)
 
         var uploadId = draft.optString("mux_upload_id")
@@ -4192,8 +4193,10 @@ internal object NativeVideoUploader {
         if (streamId.isBlank()) {
             withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
             MuxUploadSdk.initialize(context.applicationContext)
-            val upload = MuxUploadManager.findUploadByFile(resolvedVideoFile)
-                ?: MuxUpload.Builder(Uri.parse(uploadUrl), resolvedVideoFile)
+            val uploadFile = requireNotNull(resolvedVideoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
+            val progressScope = kotlinx.coroutines.CoroutineScope(Dispatchers.Main)
+            val upload = MuxUploadManager.findUploadByFile(uploadFile)
+                ?: MuxUpload.Builder(Uri.parse(uploadUrl), uploadFile)
                     .chunkSize(8 * 1024 * 1024)
                     .retriesPerChunk(5)
                     .build()
@@ -4201,7 +4204,7 @@ internal object NativeVideoUploader {
                 val total = progress.totalBytes.coerceAtLeast(size)
                 val sent = progress.bytesUploaded.coerceIn(0L, total)
                 val percent = (5 + (sent * 90L / total)).toInt().coerceIn(5, 95)
-                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { onProgress(percent) }
+                progressScope.launch { onProgress(percent) }
             }
             try {
                 kotlinx.coroutines.coroutineScope {
@@ -4226,6 +4229,7 @@ internal object NativeVideoUploader {
                 throw error
             } finally {
                 upload.clearListeners()
+                progressScope.cancel()
             }
             withContext(Dispatchers.Main) { onProgress(96); onStatus("Mux पर वीडियो पहुँच गया। Asset ID सत्यापित हो रही है…") }
             var uploadState = JSONObject()
@@ -4376,11 +4380,11 @@ internal object NativeVideoUploader {
         }
         // Keep a completion marker until WorkManager commits SUCCEEDED.
         // If Android kills the process in this tiny interval, the retry sees
-        // video_id + upload_complete and cannot create another Cloudflare upload.
+        // video_id + upload_complete and cannot create another Mux upload.
         draft.put("upload_complete", true)
         draft.remove("mux_file_path")
         NativeUploadDraftStore.save(context, session.userId, draft)
-        runCatching { resolvedVideoFile.delete() }
+        runCatching { resolvedVideoFile?.delete() }
         withContext(Dispatchers.Main) { onStatus(finalStatus) }
     }
 
