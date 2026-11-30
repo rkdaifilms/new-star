@@ -4378,9 +4378,9 @@ private object NativeFeed {
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
                 row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
                 avatarUrls[row.optString("user_id")].orEmpty(),
-                copyrightById[id]?.optString("music_copyright_status", "clear") ?: "clear",
-                copyrightById[id]?.optString("music_copyright_playback_policy", "review") ?: "review",
-                copyrightById[id]?.optBoolean("music_copyright_strike") ?: false)
+                row.optString("music_copyright_status", "clear"),
+                row.optString("music_copyright_playback_policy", "review"),
+                row.optBoolean("music_copyright_strike"))
         }
     }
 
