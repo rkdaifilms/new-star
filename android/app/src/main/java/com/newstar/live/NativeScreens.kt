@@ -231,6 +231,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
     var isPrivate by remember { mutableStateOf(false) }
     var locationVisibility by remember { mutableStateOf("hidden") }
     var locationQuery by remember { mutableStateOf("") }
+    var locationSearchMessage by remember { mutableStateOf("") }
     var locationResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var selectedLocation by remember { mutableStateOf<JSONObject?>(null) }
     var locationSearching by remember { mutableStateOf(false) }
@@ -303,6 +304,7 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
         if (query.length < 2) {
             locationResults = emptyList()
             locationSearching = false
+            locationSearchMessage = ""
         } else {
             kotlinx.coroutines.delay(350)
             locationSearching = true
@@ -314,9 +316,9 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 )
                 val features = result.optJSONArray("features") ?: JSONArray()
                 locationResults = (0 until features.length()).mapNotNull { features.optJSONObject(it) }
-                if (locationQuery.trim() == query && locationResults.isEmpty()) error = "इस नाम से कोई शहर या इलाका नहीं मिला।"
+                if (locationQuery.trim() == query && locationResults.isEmpty()) locationSearchMessage = "इस नाम से कोई शहर या इलाका नहीं मिला।"
             } catch (e: Exception) {
-                if (locationQuery.trim() == query) error = e.message ?: "Location search नहीं चला।"
+                if (locationQuery.trim() == query) locationSearchMessage = "Location search अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।"
                 locationResults = emptyList()
             } finally {
                 if (locationQuery.trim() == query) locationSearching = false
@@ -723,6 +725,10 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text("दुनिया भर में जगह खोज रहे हैं…", Modifier.padding(start = 8.dp))
                     }
+                }
+                if (locationSearchMessage.isNotBlank()) {
+                    Text(locationSearchMessage, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 if (locationResults.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 190.dp)) {
