@@ -58,8 +58,11 @@ Deno.serve(async(req:Request)=>{
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
   if(!isOwner&&(!published||!accountAllows||!scanPassed))continue;
   if(row.video_provider==="cloudflare"&&typeof row.provider_video_id==="string"&&row.provider_video_id){
-   const accountId=Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-   const streamToken=Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+   const accountId=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+   const streamToken=Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
+    ?.trim()
+    .replace(/^Bearer\\s+/i,"")
+    .trim();
    if(!accountId||!streamToken)continue;
    try{
     const streamResponse=await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}`,{
