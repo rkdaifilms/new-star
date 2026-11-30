@@ -247,7 +247,7 @@ The gateway uses the authenticated `/v1/audio/transcriptions` and `/v1/audio/spe
 
 ## Private image generation worker
 
-The optional `image` Compose profile runs a local Diffusers pipeline (default model: `stabilityai/sdxl-turbo`) on an NVIDIA CUDA GPU. It exposes only loopback port 8091 and serves authenticated PNG text-to-image requests. It currently supports 1K output and the configured aspect ratios; 2K/4K and image-to-image editing are deliberately rejected rather than silently downgraded.
+The optional `image` Compose profile runs a local Diffusers pipeline (default model: `stabilityai/sdxl-turbo`) on an NVIDIA CUDA GPU. It exposes only loopback port 8091 and serves authenticated PNG text-to-image requests. It currently supports 1K output, the configured aspect ratios, and local image-to-image editing from validated PNG/JPEG/WebP inputs; 2K/4K are deliberately rejected rather than silently downgraded.
 
 1. Put the model cache on persistent storage and provision a GPU with enough VRAM for the selected model.
 2. Set a unique `NEW_STAR_IMAGE_API_KEY` (at least 32 characters) in the private host's `.env`.
