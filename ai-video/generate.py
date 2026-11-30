@@ -35,7 +35,7 @@ def main():
         checkpoint=torch.load(args.checkpoint,map_location=device,weights_only=True)
     except (OSError,RuntimeError,ValueError,pickle.UnpicklingError) as exc:
         raise SystemExit("Unable to safely load video checkpoint") from exc
-    if not isinstance(checkpoint,dict) or checkpoint.get("format")!="new-star-video-ddpm-v0":
+    if not isinstance(checkpoint,dict) or checkpoint.get("format")!="new-star-video-ddpm-v1":
         raise SystemExit("Unsupported New Star video checkpoint")
     config=checkpoint.get("config",{})
     required=("channels","frames","size","diffusion_steps")
