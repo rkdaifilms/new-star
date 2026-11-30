@@ -3482,7 +3482,7 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = uploadFormat == "short", onClick = { uploadFormat = "short" }, enabled = !uploading, label = { Text("Short · 9:16") })
         }
         Text(
-            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 3 घंटे।",
+            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 10 मिनट।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
