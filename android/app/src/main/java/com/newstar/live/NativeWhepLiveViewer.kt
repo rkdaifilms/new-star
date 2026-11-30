@@ -218,26 +218,27 @@ internal class NativeWhepViewer private constructor(
 }
 
 @Composable
-internal fun NativeWhepLiveViewer(whepUrl: String) {
+internal fun NativeWhepLiveViewer(whepUrl: String, session: NativeSession) {
     val context = LocalContext.current
     var viewer by remember(whepUrl) { mutableStateOf<NativeWhepViewer?>(null) }
     var loading by remember(whepUrl) { mutableStateOf(false) }
     var message by remember(whepUrl) { mutableStateOf("LIVE host से connect किया जा रहा है…") }
 
-    LaunchedEffect(whepUrl) {
+    LaunchedEffect(whepUrl, session.userId, session.accessToken) {
         if (!whepUrl.startsWith("https://")) {
             message = "इस LIVE room का WHEP playback URL उपलब्ध नहीं है।"
             return@LaunchedEffect
         }
         loading = true
         try {
-            viewer = NativeWhepViewer.start(context, whepUrl)
+            val iceServers = NativeLiveRepository.getIceServers(session)
+            viewer = NativeWhepViewer.start(context, whepUrl, iceServers)
             message = "SDP exchange पूरा हुआ; media connection का इंतज़ार है…"
         } catch (e: Exception) {
             message = e.message ?: "LIVE playback connect नहीं हो पाया।"
         } finally { loading = false }
     }
-    DisposableEffect(whepUrl, viewer) {
+    DisposableEffect(whepUrl, session.userId, viewer) {
         onDispose {
             viewer?.let { active ->
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { active.stop() } }
