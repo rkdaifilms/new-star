@@ -79,9 +79,11 @@ internal object NativeMuxTusUploader {
                             lastFailure = IOException("Mux upload अस्थायी रूप से रुका (" + response.code + ")।")
                         } else {
                             val detail = response.body?.string().orEmpty().take(220)
-                            throw IOException("Mux upload असफल (" + response.code + "): " + detail)
+                            throw PermanentUploadException("Mux upload असफल (" + response.code + "): " + detail)
                         }
                     }
+                } catch (error: PermanentUploadException) {
+                    throw error
                 } catch (error: IOException) {
                     lastFailure = error
                 }
@@ -122,6 +124,8 @@ internal object NativeMuxTusUploader {
         }
         onBytesUploaded(totalBytes)
     }
+
+    private class PermanentUploadException(message: String) : IOException(message)
 
     private fun queryOffset(uploadUrl: String, expectedLength: Long): Long {
         val request = Request.Builder()
