@@ -1,4 +1,4 @@
-"""New Star Video v0: a from-scratch spatiotemporal diffusion backbone.
+"""New Star Video v2: a from-scratch spatiotemporal diffusion backbone.
 
 Experimental research baseline; not a pretrained or production text-to-video model.
 """
