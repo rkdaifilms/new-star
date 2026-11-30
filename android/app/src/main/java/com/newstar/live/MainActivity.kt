@@ -4369,48 +4369,10 @@ private object NativeFeed {
         val args = JSONObject().put("p_limit", PAGE_SIZE).put("p_offset", safeOffset)
             .put("p_video_type", videoType ?: JSONObject.NULL)
             .put("p_category", if (category == "All") JSONObject.NULL else category)
-        var sourceRows = emptyList<JSONObject>()
-        var rpcFailure: Exception? = null
-
-        try {
-            val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
-                ?: throw IllegalStateException("Feed response invalid.")
-            sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
-        } catch (error: Exception) {
-            rpcFailure = error
-        }
-
-        // Match the web feed's recovery path: a failed or empty recommendation RPC
-        // falls back to published, public, all-audience videos instead of blanking Home.
-        if (sourceRows.isEmpty()) {
-            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
-            val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
-                "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
-                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
-            try {
-                val direct = NativeSupabase.get(
-                    "/rest/v1/videos?select=$fields$filters&order=created_at.desc&limit=$PAGE_SIZE&offset=$safeOffset",
-                    session
-                )
-                sourceRows = (0 until direct.length()).mapNotNull { direct.optJSONObject(it) }
-                    .filter { row ->
-                        val matchesCategory = category == "All" ||
-                            row.optString("category").equals(category, ignoreCase = true)
-                        val type = row.optString("video_type").ifBlank { "short" }
-                        val matchesType = videoType == null || type.equals(videoType, ignoreCase = true)
-                        matchesCategory && matchesType
-                    }
-            } catch (directError: Exception) {
-                if (rpcFailure != null) {
-                    throw IllegalStateException(
-                        "Recommended feed unavailable: ${rpcFailure.message}. Direct feed fallback failed: ${directError.message}",
-                        directError
-                    )
-                }
-                throw directError
-            }
-        }
-
+            .put("p_search", JSONObject.NULL)
+        val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed_v2", args, session) as? JSONArray
+            ?: throw IllegalStateException("Recommended feed response invalid.")
+        var sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
         if (sourceRows.isEmpty()) return@withContext emptyList()
         val blockedIds = blockedCreatorIds(session)
         sourceRows = sourceRows.filter { it.optString("user_id") !in blockedIds }
