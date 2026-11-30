@@ -1051,13 +1051,11 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
         loading = true
         error = ""
         try {
-            val roomFocusFilter = focusedRoomId?.takeIf { it.isNotBlank() }
-                ?.let { "&id=eq.${Uri.encode(it)}" }.orEmpty()
             val loaded = if (focusedRoomId.isNullOrBlank()) {
                 val rows = NativeLiveRepository.getDiscoveryRooms(session, 50)
                 (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
             } else {
-                val roomFocusFilter = "&id=eq.${Uri.encode(focusedRoomId)}"
+                val roomFocusFilter = "&id=eq.${Uri.encode(focusedRoomId.orEmpty())}"
                 val rows = NativeSupabase.get(
                     "/rest/v1/live_rooms?select=id,creator_id,room_title,room_description,hashtags,affiliate_url,location_name,visibility,capture_width,capture_height,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true&visibility=eq.public$roomFocusFilter&limit=1",
                     session
@@ -1731,6 +1729,20 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String, roomTitle
     val chatState by chatViewModel.state.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(roomId, session.userId) {
+        while (true) {
+            delay(15_000)
+            runCatching {
+                NativeLiveRepository.recordDiscoveryEvent(
+                    roomId = roomId,
+                    eventType = "watch",
+                    session = session,
+                    watchSeconds = 15
+                )
+            }
+        }
+    }
 
     LaunchedEffect(roomId, session.userId, session.accessToken) {
         chatViewModel.start(roomId, session)
