@@ -5467,12 +5467,14 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         .put("prompt", text)
                         .put("aspectRatio", videoRatio)
                         .put("resolution", "480p")
-                        .put("duration", "15s"),
+                        .put("duration", "15s")
+                        .put("language", currentAppLanguage()),
                     session
                 )
                 if (!started.optBoolean("ok")) {
                     throw IllegalStateException(started.optString("error", "Private video job शुरू नहीं हुआ।"))
                 }
+                var voiceoverStatus = started.optString("voiceoverStatus", "not_requested")
                 val jobId = started.optString("jobId")
                 require(jobId.isNotBlank()) { "AI gateway ने valid video job ID नहीं दिया।" }
                 val deadline = System.currentTimeMillis() + 30L * 60L * 1000L
@@ -5490,6 +5492,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     when (state.optString("status")) {
                         "completed" -> {
                             signedVideoUrl = state.optString("videoUrl")
+                            voiceoverStatus = state.optString("voiceoverStatus", voiceoverStatus)
                             break
                         }
                         "failed" -> throw IllegalStateException(state.optString("error", "New Star video generation असफल हुई।"))
@@ -5558,7 +5561,14 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
                 generatedVideoFile?.delete()
                 generatedVideoFile = outputFile
-                messages = messages + NativeAiMessage("assistant", "New Star AI ने 15 सेकंड का वीडियो तैयार किया। नीचे preview करें या Gallery में save करें।")
+                val voiceoverMessage = when (voiceoverStatus) {
+                    "attached" -> "चुनी गई भाषा का voice-over भी वीडियो में जुड़ गया है।"
+                    "language_not_configured" -> "इस भाषा की private voice अभी install नहीं है; वीडियो बिना voice-over बना है।"
+                    "worker_unavailable" -> "Private voice worker उपलब्ध नहीं था; वीडियो बिना voice-over बना है।"
+                    "synthesis_failed", "failed" -> "Voice-over तैयार नहीं हो सका; वीडियो बिना voice-over बना है।"
+                    else -> "Voice-over स्थिति: $voiceoverStatus"
+                }
+                messages = messages + NativeAiMessage("assistant", "New Star AI ने 15 सेकंड का वीडियो तैयार किया। $voiceoverMessage नीचे preview करें या Gallery में save करें।")
                 videoStatus = "15 सेकंड का वीडियो तैयार है · 480p"
                 error = ""
             } catch (e: Exception) {
