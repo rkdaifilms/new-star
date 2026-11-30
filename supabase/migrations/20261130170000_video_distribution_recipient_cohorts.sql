@@ -312,3 +312,20 @@ $function$;
 
 revoke all on function public.get_video_distribution_cohort_feed(integer, text, text) from public, anon;
 grant execute on function public.get_video_distribution_cohort_feed(integer, text, text) to authenticated;
+
+-- Initialize staged state for public Shorts that existed before this migration.
+insert into private.video_distribution_state(video_id, video_type)
+select v.id, 'short'
+from public.videos v
+where coalesce(v.processing_status,'published') = 'published'
+  and coalesce(v.visibility,'public') = 'public'
+  and coalesce(v.audience_type,'all') = 'all'
+  and (
+    case
+      when v.duration_seconds is not null then v.duration_seconds <= 60
+      else v.video_type = 'short' or (v.height is not null and v.width is not null and v.height > v.width)
+    end
+  )
+  and not exists (select 1 from public.profiles p where p.user_id = v.user_id and p.is_private = true)
+  and not exists (select 1 from public.creator_public_profiles cp where cp.user_id = v.user_id and cp.is_private = true)
+on conflict (video_id) do nothing;
