@@ -925,12 +925,14 @@ async function publishVideo() {
   const videoUrl="cloudflare://"+cloudflareVideoId;
   status.textContent="वीडियो सुरक्षित किया जा रहा है...";
   const copyrightResult = await copyrightScanPromise;
-  const copyrightCleared = copyrightResult?.publish_allowed === true &&
-   copyrightResult?.hold_upload !== true && copyrightResult?.scan_status === "no_match" &&
+  const copyrightPublishAllowed = copyrightResult?.publish_allowed === true &&
+   copyrightResult?.hold_upload !== true &&
+   ["no_match", "match_found"].includes(copyrightResult?.scan_status) &&
    typeof copyrightResult?.scan_session_id === "string";
-  const effectiveVisibility = copyrightCleared ? visibility : "private";
-  const effectiveCopyrightStatus = copyrightCleared ? "clear" :
-   copyrightResult?.scan_status === "match_found" ? "quarantined" : "needs_replacement";
+  const hasFingerprintMatch = copyrightResult?.scan_status === "match_found";
+  const effectiveVisibility = copyrightPublishAllowed ? visibility : "private";
+  const effectiveCopyrightStatus = hasFingerprintMatch ? "quarantined" :
+   copyrightPublishAllowed ? "clear" : "needs_replacement";
   const payload={
    media_kind:mediaKind,aspect_ratio_setting:aspectRatioSetting,frame_fit:frameFit,quality_preference:qualityPreference,
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
@@ -952,10 +954,13 @@ async function publishVideo() {
   if(!inserted?.id)throw new Error("Database से Video ID नहीं मिली। Cloudflare Stream ID: "+cloudflareVideoId);
   databaseSaved=true;
   progress.value=100;
-  status.textContent = copyrightCleared
-   ? "वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।"
-   : "वीडियो सुरक्षित रूप से Private में सेव हुआ है। Publish review पूरा होने पर इसे Public किया जा सकेगा।";
-  toast(copyrightCleared ? "🌟 वीडियो अपलोड हो गया है।" : "वीडियो Private में सुरक्षित सेव हुआ।");
+  status.textContent = !copyrightPublishAllowed
+   ? "वीडियो सुरक्षित रूप से Private में सेव हुआ है। जाँच पूरी होने पर आगे बढ़ेगा।"
+   : hasFingerprintMatch
+     ? "वीडियो प्रकाशित होगा और चलेगा। इस वीडियो पर लाल Copyright badge रहेगा; monetization eligibility में इसकी views/watch time नहीं जुड़ेंगे।"
+     : "वीडियो अपलोड हो गया है। तैयार होते ही आपकी प्रोफ़ाइल पर दिखाई देगा।";
+  toast(!copyrightPublishAllowed ? "वीडियो Private में सुरक्षित सेव हुआ।" :
+   hasFingerprintMatch ? "वीडियो Copyright badge के साथ प्रकाशित होगा।" : "🌟 वीडियो अपलोड हो गया है।");
   setTimeout(()=>location.href="profile.html",1200);
  } catch(error) {
   console.error("Publish Error:",error);
