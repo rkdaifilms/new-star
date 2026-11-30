@@ -8,6 +8,7 @@ package com.newstar.live
  * so they must not be mislabeled as short_feed impressions.
  */
 internal object NativeFeedSurfacePolicy {
+    /** Returns null when this feed is not a recommendation cohort surface. */
     fun resolve(feedMode: String, videoType: String): String? {
         return when {
             videoType.equals("long", ignoreCase = true) -> "long_feed"
