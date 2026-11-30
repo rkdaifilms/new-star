@@ -147,11 +147,11 @@ as $$
           and m.avg_watch_seconds >= 40
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.10
           and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.04
-          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.035
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.008 then 10000
         when coalesce(m.impressions, 0) < 20000
           and m.avg_watch_seconds >= 45
           and m.positive_viewers::numeric / greatest(m.impressions, 1) >= 0.10
+          and m.returning_viewers::numeric / greatest(m.impressions, 1) >= 0.045
           and m.negative_viewers::numeric / greatest(m.impressions, 1) < 0.005 then 20000
         when coalesce(m.impressions, 0) < 50000
           and m.avg_watch_seconds >= 50
