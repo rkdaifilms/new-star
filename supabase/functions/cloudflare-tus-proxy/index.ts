@@ -10,9 +10,9 @@ const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
 const MAX_DURATION_SECONDS = 10 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-delta.vercel.app";
+  const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : null;
   return {
-    "Access-Control-Allow-Origin": allowed,
+    ...(allowed ? { "Access-Control-Allow-Origin": allowed } : {}),
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type, tus-resumable, upload-length, upload-metadata, x-http-method-override",
     "Access-Control-Expose-Headers": "Location, stream-media-id, Tus-Resumable, Upload-Offset, Upload-Length",
@@ -42,7 +42,9 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
+  // Native Android clients do not send browser Origin headers. Their access is
+  // authenticated with the Supabase user JWT below; browser origins stay allowlisted.
+  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
