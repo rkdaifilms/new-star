@@ -996,7 +996,7 @@ private fun NativeRuntimeConfigBanner(config: JSONObject) {
     val message = config.optString("announcement").trim()
         .ifBlank { config.optString("announcement_text").trim() }
     if (!enabled || message.isBlank()) return
-    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
