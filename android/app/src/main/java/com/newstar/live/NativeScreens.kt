@@ -2330,7 +2330,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var progress by remember { mutableIntStateOf(0) }
     var copyrightWorkStatus by remember { mutableStateOf("") }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 60 सेकंड से अधिक से 10 मिनट तक Long Video।") }
+    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। Portrait/Square Shorts 3 मिनट तक; बाकी वीडियो Long (10 मिनट तक)।") }
     var uploading by remember { mutableStateOf(false) }
     var preparingSelection by remember { mutableStateOf(false) }
     var copyrightScanning by remember { mutableStateOf(false) }
@@ -3488,8 +3488,8 @@ fun NativeUploadScreen(session: NativeSession) {
         )
         Text("Video format · Auto detected", style = MaterialTheme.typography.titleSmall)
         Text(
-            if (uploadFormat == "short") "Short · portrait ratio · अधिकतम 60 सेकंड।"
-            else "Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट।",
+            if (uploadFormat == "short") "Short · Portrait/Square · अधिकतम 3 मिनट (YouTube Shorts नियम)।"
+            else "Long Video · Landscape · अधिकतम 10 मिनट।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
