@@ -83,8 +83,8 @@ test("native music picker is a minimal country-aware search with no decorative c
   assert.match(musicPicker, /resolveMusicCountryCode/);
   assert.doesNotMatch(musicPicker, /Comedy|Funny|Meme|New Releases|Global Music Search|Free audio discovery/);
   assert.match(musicMigration, /territory_codes/);
-  assert.match(musicMigration, /case when upper\\(coalesce\\(t.country_code/);
-  assert.match(musicMigration, /p.country = any/);
+  assert.ok(musicMigration.includes("case when upper(coalesce(t.country_code"));
+  assert.ok(musicMigration.includes("p.country = any"));
 });
 
 test("native creator profile keeps video type filters compact", () => {
