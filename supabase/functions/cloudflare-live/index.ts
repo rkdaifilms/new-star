@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser();
   if (authError || !auth.user) return json({ error: "Valid login required." }, 401, headers);
 
-  let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
+  let body: { action?: string; room_title?: string; room_description?: string; hashtags?: string; affiliate_url?: string; location_name?: string; visibility?: string; capture_width?: number; capture_height?: number; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; gift_name?: string; coins?: number; request_id?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; battle_id?: string; battle_type?: string; max_participants?: number; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
   const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-gift-status", "live-gift-balance", "live-gift-list", "live-gift-send", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "battle-create", "battle-join", "battle-leave", "battle-status", "battle-like", "battle-finish", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
@@ -54,8 +54,18 @@ Deno.serve(async (req: Request) => {
 
   async function getActiveRoom(roomId: string) {
     if (!roomId) return { data: null, error: new Error("Room ID is required.") };
-    return await admin.from("live_rooms").select("id,creator_id,is_live,room_type,stream_mode")
+    const result = await admin.from("live_rooms").select("id,creator_id,is_live,room_type,stream_mode,visibility")
       .eq("id", roomId).eq("is_live", true).maybeSingle();
+    if (result.error || !result.data) return result;
+    if (result.data.visibility === "private" && result.data.creator_id !== creatorId) {
+      const { data: member, error: memberError } = await admin.from("live_room_participants")
+        .select("id").eq("room_id", roomId).eq("user_id", creatorId)
+        .eq("status", "admitted").maybeSingle();
+      if (memberError || !member) {
+        return { data: null, error: memberError || new Error("This is a private LIVE room.") };
+      }
+    }
+    return result;
   }
 
   if (action === "live-chat-list") {
@@ -1057,6 +1067,18 @@ Deno.serve(async (req: Request) => {
   if (!title) return json({ error: "Enter a live room title." }, 400, headers);
   const roomType = body.room_type === "gaming" ? "gaming" : "live";
   const streamMode = roomType === "gaming" ? "screen" : "camera";
+  const description = typeof body.room_description === "string" ? body.room_description.trim().slice(0, 2000) : "";
+  const hashtags = typeof body.hashtags === "string" ? body.hashtags.trim().slice(0, 500) : "";
+  const affiliateUrl = typeof body.affiliate_url === "string" ? body.affiliate_url.trim().slice(0, 500) : "";
+  const locationName = typeof body.location_name === "string" ? body.location_name.trim().slice(0, 160) : "";
+  const visibility = body.visibility === "private" ? "private" : "public";
+  const captureWidth = Number(body.capture_width) === 1280 ? 1280 : 1920;
+  const captureHeight = captureWidth === 1280 ? 720 : 1080;
+  if (affiliateUrl) {
+    let parsed: URL;
+    try { parsed = new URL(affiliateUrl); } catch { return json({ error: "Affiliate/Social link सही URL नहीं है।" }, 400, headers); }
+    if (parsed.protocol !== "https:") return json({ error: "Affiliate/Social link में HTTPS URL इस्तेमाल करें।" }, 400, headers);
+  }
   const requestedSeats = Number(body.seat_capacity || 1);
   const seatCapacity = [1, 4, 10].includes(requestedSeats) ? requestedSeats : 1;
 
@@ -1115,6 +1137,13 @@ Deno.serve(async (req: Request) => {
   const roomRecord = {
     creator_id: creatorId,
     room_title: title,
+    room_description: description,
+    hashtags,
+    affiliate_url: affiliateUrl || null,
+    location_name: locationName || null,
+    visibility,
+    capture_width: captureWidth,
+    capture_height: captureHeight,
     is_live: false,
     stream_provider: "cloudflare",
     stream_room_name: input.uid,
