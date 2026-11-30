@@ -58,7 +58,7 @@ Deno.test("copyright scan sessions are private, one-time, and required for every
     "new.licensed_music_track_id is not distinct from old.licensed_music_track_id",
     "if new.licensed_music_track_id is not null then",
     "auth.uid()::text is distinct from new.user_id",
-    "v_scan.scan_status not in ('no_match','match_found')",
+    "v_scan.scan_status <> 'no_match'",
     "v_scan.expires_at <= now()",
     "v_scan.consumed_at is not null",
     "set consumed_at = now(), video_id = new.id",
@@ -164,6 +164,15 @@ Deno.test("video-level copyright policy preserves playback only for a signed ver
   const worker = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
   if (!worker.includes("video is published with a copyright review badge")) {
     throw new Error("Cloudflare fingerprint-match playback explanation missing");
+  }
+
+  for (const required of [
+    "create or replace function public.enforce_video_copyright_scan_session()",
+    "v_scan.scan_status not in ('no_match','match_found')",
+    "new.music_copyright_status := 'quarantined'",
+    "new.creator_monetization_excluded := true"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Fingerprint match scan session policy missing: " + required);
   }
 
   const webhook = await Deno.readTextFile(new URL("../supabase/functions/music-copyright-webhook/index.ts", import.meta.url));
