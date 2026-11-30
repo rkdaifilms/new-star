@@ -2763,7 +2763,7 @@ private fun NativeHome(
                                     "Terms & Content Rules" to "Terms",
                                     "Privacy Policy" to "Privacy",
                                     "LIVE" to "Live",
-                                    "Gaming LIVE" to "Gaming"
+                                    "New Star Gaming Stream" to "Gaming"
                                 ).filter { item ->
                                     item.second in setOf("Upload", "Live", "Gaming", "Profile") ||
                                         (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
