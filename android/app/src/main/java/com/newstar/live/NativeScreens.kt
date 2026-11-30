@@ -853,11 +853,11 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 // Public profile stays focused on creator identity and videos.
                 // Contact/social fields remain editable but are not dumped as raw text below the bio.
             }
-            Text("My Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            Text("Videos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
-                    FilterChip(selected = videoTab == tab, onClick = { if (tab != videoTab) { profileTabHistory.add(videoTab); videoTab = tab } }, label = { Text(tab) })
+                listOf("All Videos" to "All", "Short Videos" to "Shorts", "Long Videos" to "Long").forEach { (tab, label) ->
+                    FilterChip(selected = videoTab == tab, onClick = { if (tab != videoTab) { profileTabHistory.add(videoTab); videoTab = tab } }, label = { Text(label) })
                 }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -2491,95 +2491,173 @@ fun NativeUploadScreen(session: NativeSession) {
             status = if (source == "camera") "Camera से वीडियो वापस नहीं मिला। दोबारा रिकॉर्ड करें या Gallery चुनें।" else status
             return
         }
-        val pendingDraft = NativeUploadDraftStore.load(context, session.userId)
-        if (pendingDraft != null && pendingDraft.optString("uri") != uri.toString()) {
-            NativeUploadDraftStore.clear(context, session.userId)
-            hasRecoverableUpload = false
-        }
-        deleteNativeEditorTemp(context, selected)
-        splitParts.forEach { deleteNativeEditorTemp(context, it) }
-        // A new video must never inherit the previous video's selected track or voiceover.
-        musicUri = null
-        selectedLicensedMusic = null
-        voiceoverFile?.delete()
-        voiceoverFile = null
-        voiceRecordingFile?.delete()
-        voiceRecordingFile = null
-        musicCategory = "song"
-        rightsConfirmed = false
-        copyrightReviewed = false
-        copyrightScanning = false
-        copyrightScanSessionId = null
-        copyrightReviewStatus = "नया वीडियो चुना गया है। इसके audio की अलग से Copyright Check जरूरी है।"
-        selected = uri
-        selectedFileSizeBytes = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).coerceAtLeast(0L) else 0L
-            } ?: 0L
-        }.getOrDefault(0L)
-        splitParts = emptyList()
-        try {
-            if (source == "gallery") {
-                require(uri.scheme == "content") {
-                    "Gallery से चुनी गई वीडियो का सुरक्षित file access नहीं मिला। Files app से वीडियो दोबारा चुनें।"
-                }
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (error: SecurityException) {
-                    throw IllegalStateException(
-                        "इस Gallery provider ने background upload के लिए स्थायी file permission नहीं दी। कृपया Files app से वीडियो चुनें।",
-                        error
-                    )
-                } catch (error: IllegalArgumentException) {
-                    throw IllegalStateException(
-                        "यह Gallery file background upload के लिए उपलब्ध नहीं रह सकती। कृपया Files app से वीडियो चुनें।",
-                        error
-                    )
-                }
-            }
-            val retriever = MediaMetadataRetriever()
+        scope.launch {
+            var durableUri = uri
             try {
-                retriever.setDataSource(context, uri)
-                sourceDurationSeconds = NativeVideoUploadPolicy.durationSecondsCeiling(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L).toInt()
-                sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
-                uploadFormat = if (sourceHeight > sourceWidth) "short" else "long"
-                NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
-            } finally {
-                retriever.release()
+                if (source == "gallery") {
+                    require(uri.scheme == "content") {
+                        "Gallery से चुनी गई वीडियो का सुरक्षित file access नहीं मिला। Files app से वीडियो चुनें।"
+                    }
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (_: SecurityException) {
+                        // Some OEM gallery providers return a temporary grant only.
+                        // Copy once into app-private storage so WorkManager can read it
+                        // after the picker Activity and app process have gone away.
+                        status = "वीडियो को सुरक्षित upload storage में तैयार किया जा रहा है…"
+                        durableUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val root = java.io.File(context.filesDir, "video-upload-source")
+                            check(root.exists() || root.mkdirs()) { "Upload के लिए सुरक्षित storage तैयार नहीं हुई।" }
+                            val sourceSize = runCatching {
+                                context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+                                } ?: -1L
+                            }.getOrDefault(-1L)
+                            require(sourceSize in 1L..(5L * 1024 * 1024 * 1024)) {
+                                "वीडियो का आकार पढ़ नहीं सके या 5 GiB से बड़ा है।"
+                            }
+                            val stat = android.os.StatFs(root.absolutePath)
+                            require(stat.availableBytes >= sourceSize + 64L * 1024 * 1024) {
+                                "फोन में वीडियो की सुरक्षित कॉपी बनाने के लिए पर्याप्त खाली जगह नहीं है।"
+                            }
+                            val copy = java.io.File(root, "upload-${java.util.UUID.randomUUID()}.mp4")
+                            try {
+                                val input = context.contentResolver.openInputStream(uri)
+                                    ?: throw IllegalStateException("Gallery से वीडियो पढ़ नहीं सके।")
+                                input.use { inputStream ->
+                                    copy.outputStream().buffered(1024 * 1024).use { output ->
+                                        val buffer = ByteArray(1024 * 1024)
+                                        var total = 0L
+                                        while (true) {
+                                            val count = inputStream.read(buffer)
+                                            if (count < 0) break
+                                            total += count
+                                            require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
+                                            output.write(buffer, 0, count)
+                                        }
+                                        require(total == sourceSize) { "वीडियो की सुरक्षित कॉपी अधूरी बनी। दोबारा चुनें।" }
+                                    }
+                                }
+                                Uri.fromFile(copy)
+                            } catch (error: Exception) {
+                                copy.delete()
+                                throw error
+                            }
+                        }
+                        status = "वीडियो सुरक्षित तैयार है। अब Publish कर सकते हैं।"
+                    } catch (error: IllegalArgumentException) {
+                        // A non-persistable provider may throw IllegalArgumentException
+                        // instead of SecurityException; use the same durable-copy path.
+                        if (durableUri == uri) {
+                            status = "Gallery permission उपलब्ध नहीं; सुरक्षित कॉपी बनाई जा रही है…"
+                            durableUri = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val root = java.io.File(context.filesDir, "video-upload-source")
+                                check(root.exists() || root.mkdirs()) { "Upload के लिए सुरक्षित storage तैयार नहीं हुई।" }
+                                val sourceSize = context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
+                                } ?: -1L
+                                require(sourceSize in 1L..(5L * 1024 * 1024 * 1024)) { "वीडियो का आकार पढ़ नहीं सके या 5 GiB से बड़ा है।" }
+                                val stat = android.os.StatFs(root.absolutePath)
+                                require(stat.availableBytes >= sourceSize + 64L * 1024 * 1024) { "फोन में सुरक्षित कॉपी के लिए खाली जगह कम है।" }
+                                val copy = java.io.File(root, "upload-${java.util.UUID.randomUUID()}.mp4")
+                                try {
+                                    val input = context.contentResolver.openInputStream(uri)
+                                        ?: throw IllegalStateException("Gallery से वीडियो पढ़ नहीं सके।")
+                                    input.use { inputStream ->
+                                        copy.outputStream().buffered(1024 * 1024).use { output ->
+                                            val buffer = ByteArray(1024 * 1024)
+                                            var total = 0L
+                                            while (true) {
+                                                val count = inputStream.read(buffer)
+                                                if (count < 0) break
+                                                total += count
+                                                require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
+                                                output.write(buffer, 0, count)
+                                            }
+                                            require(total == sourceSize) { "वीडियो की सुरक्षित कॉपी अधूरी बनी।" }
+                                        }
+                                    }
+                                    Uri.fromFile(copy)
+                                } catch (copyError: Exception) {
+                                    copy.delete()
+                                    throw copyError
+                                }
+                            }
+                        }
+                    }
+                }
+                val pendingDraft = NativeUploadDraftStore.load(context, session.userId)
+                if (pendingDraft != null && pendingDraft.optString("uri") != durableUri.toString()) {
+                    NativeUploadDraftStore.clear(context, session.userId)
+                    hasRecoverableUpload = false
+                }
+                deleteNativeEditorTemp(context, selected)
+                splitParts.forEach { deleteNativeEditorTemp(context, it) }
+                musicUri = null
+                selectedLicensedMusic = null
+                voiceoverFile?.delete()
+                voiceoverFile = null
+                voiceRecordingFile?.delete()
+                voiceRecordingFile = null
+                musicCategory = "song"
+                rightsConfirmed = false
+                copyrightReviewed = false
+                copyrightScanning = false
+                copyrightScanSessionId = null
+                copyrightReviewStatus = "नया वीडियो चुना गया है। इसके audio की अलग से Copyright Check जरूरी है।"
+                selected = durableUri
+                selectedFileSizeBytes = runCatching {
+                    context.contentResolver.query(durableUri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).coerceAtLeast(0L) else 0L
+                    } ?: if (durableUri.scheme == "file") durableUri.path?.let(::java.io.File)?.length() ?: 0L else 0L
+                }.getOrDefault(0L)
+                splitParts = emptyList()
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, durableUri)
+                    sourceDurationSeconds = NativeVideoUploadPolicy.durationSecondsCeiling(
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    ).toInt()
+                    sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                    sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                    require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
+                    uploadFormat = if (sourceHeight > sourceWidth) "short" else "long"
+                    NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
+                } finally {
+                    retriever.release()
+                }
+                trimStartSeconds = "0"
+                trimEndSeconds = sourceDurationSeconds.toString()
+                subtitleStartSeconds = "0"
+                subtitleEndSeconds = sourceDurationSeconds.toString()
+                previewPositionMs = 0L
+                splitAtSeconds = ""
+                rotationDegrees = 0
+                muteOriginalAudio = false
+                originalAudioVolume = 1f
+                selectedFilter = "none"
+                centerCrop = false
+                exportSpeed = 1f
+                overlayText = ""
+                overlayTextSize = 24
+                overlayTextColor = "#FFFFFF"
+                overlayTextPosition = "center"
+                overlayTextX = 0f
+                overlayTextY = 0f
+                videoInfoExpanded = false
+                videoInfoDetails = ""
+                rightsConfirmed = false
+                copyrightReviewed = false
+                copyrightReviewStatus = "Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।"
+                editing = false
+                status = "वीडियो तैयार है।"
+            } catch (error: Exception) {
+                selected = null
+                status = error.message ?: "वीडियो metadata पढ़ नहीं सके।"
             }
-            trimStartSeconds = "0"
-            trimEndSeconds = sourceDurationSeconds.toString()
-            subtitleStartSeconds = "0"
-            subtitleEndSeconds = sourceDurationSeconds.toString()
-            previewPositionMs = 0L
-            splitAtSeconds = ""
-            rotationDegrees = 0
-            muteOriginalAudio = false
-            originalAudioVolume = 1f
-            selectedFilter = "none"
-            centerCrop = false
-            exportSpeed = 1f
-            overlayText = ""
-            overlayTextSize = 24
-            overlayTextColor = "#FFFFFF"
-            overlayTextPosition = "center"
-            overlayTextX = 0f
-            overlayTextY = 0f
-            videoInfoExpanded = false
-            videoInfoDetails = ""
-            rightsConfirmed = false
-            copyrightReviewed = false
-            copyrightReviewStatus = "Publish से पहले अपने वीडियो और चुने हुए audio के अधिकार जाँचें।"
-            editing = false
-            status = "वीडियो तैयार है।"
-        } catch (e: Exception) {
-            selected = null
-            status = e.message ?: "वीडियो metadata पढ़ नहीं सके।"
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
