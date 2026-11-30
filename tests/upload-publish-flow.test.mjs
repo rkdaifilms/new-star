@@ -46,6 +46,7 @@ test("manual copyright panel and dead manual check are not exposed", () => {
 });
 
 const nativeScreens = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url), "utf8");
+const muxFunction = readFileSync(new URL("../supabase/functions/mux-video/index.ts", import.meta.url), "utf8");
 const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
 const liveFunction = readFileSync(new URL("../supabase/functions/cloudflare-live/index.ts", import.meta.url), "utf8");
 
@@ -74,15 +75,16 @@ test("native creator profile keeps video type filters compact", () => {
 });
 
 
-test("native Android upload enforces ten-minute gallery videos and camera recording limits", () => {
+test("native Android gallery uploads support three hours while camera recording remains capped at ten minutes", () => {
   const policy = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoUploadPolicy.kt", import.meta.url), "utf8");
-  assert.ok(policy.includes("MAX_VIDEO_DURATION_SECONDS = 10 * 60"));
+  assert.ok(policy.includes("MAX_VIDEO_DURATION_SECONDS = 3 * 60 * 60"));
   assert.ok(policy.includes("height > width"));
   assert.ok(policy.includes("MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60"));
-  assert.ok(nativeScreens.includes("Gallery upload maximum: 600 sec (10 minutes)"));
-  assert.ok(nativeScreens.includes("Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट"));
+  assert.ok(nativeScreens.includes("Gallery upload maximum: 10800 sec (3 hours)"));
+  assert.ok(nativeScreens.includes("Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 3 घंटे"));
   assert.ok(nativeScreens.includes("videoType(duration, width, height, rotation)"));
-  assert.ok(tusProxy.includes("MAX_DURATION_SECONDS = 10 * 60"));
+  assert.ok(muxFunction.includes("const MAX_VIDEO_SECONDS = 3 * 60 * 60"));
+  assert.ok(muxFunction.includes("between 1 second and 3 hours."));
 });
 
 test("native publish stays disabled while a gallery video is being prepared", () => {
