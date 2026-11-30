@@ -47,6 +47,7 @@ test("manual copyright panel and dead manual check are not exposed", () => {
 
 const nativeScreens = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url), "utf8");
 const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
+const liveFunction = readFileSync(new URL("../supabase/functions/cloudflare-live/index.ts", import.meta.url), "utf8");
 
 test("native Android upload survives gallery providers without persistable URI grants", () => {
   assert.match(nativeScreens, /takePersistableUriPermission/);
@@ -83,4 +84,14 @@ test("native publish stays disabled while a gallery video is being prepared", ()
   assert.match(nativeScreens, /var preparingSelection by remember \{ mutableStateOf\(false\) \}/);
   assert.match(nativeScreens, /selected != null && !preparingSelection && !uploading/);
   assert.match(nativeScreens, /finally \{\s*preparingSelection = false/);
+});
+
+
+test("camera LIVE and Gaming LIVE use the same normalized Cloudflare Stream credentials as TUS uploads", () => {
+  assert.match(liveFunction, /Deno\.env\.get\("CLOUDFLARE_ACCOUNT_ID"\)\?\.trim\(\)/);
+  assert.match(liveFunction, /Deno\.env\.get\("CLOUDFLARE_STREAM_TOKEN"[\s\S]*?\.replace\(\/\^Bearer\\\\s\+\/i, ""\)/);
+  assert.match(liveFunction, /const authFailure = response\.status === 401 \|\| response\.status === 403/);
+  assert.match(liveFunction, /Stream Write permission/);
+  assert.match(liveFunction, /\.put\("room_type", "gaming"\)/);
+  assert.match(liveFunction, /const streamMode = roomType === "gaming" \? "screen" : "camera"/);
 });
