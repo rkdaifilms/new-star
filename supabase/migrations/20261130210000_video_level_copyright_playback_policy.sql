@@ -60,7 +60,7 @@ declare
 begin
   select pg_get_functiondef('public.get_creator_monetization_progress()'::regprocedure) into v_def;
   v_count := (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old);
-  if v_count = 2 then
+  if v_count in (2, 4) then
     execute replace(v_def, v_old, v_new);
   elsif v_count = 0 and position(v_new in v_def) > 0 then
     null;
