@@ -147,42 +147,7 @@ fun NativeAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                try {
-                    val mime = context.contentResolver.getType(uri)?.substringBefore(";")?.lowercase()
-                        ?: throw IllegalStateException("चुनी गई image का format नहीं पहचाना गया।")
-                    require(mime in setOf("image/png", "image/jpeg", "image/webp")) {
-                        "PNG, JPEG या WebP image चुनें।"
-                    }
-                    val bytes = withContext(Dispatchers.IO) {
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: throw IllegalStateException("चुनी गई image पढ़ी नहीं जा सकी।")
-                        input.use { stream ->
-                            val output = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
-                            var total = 0
-                            while (true) {
-                                val count = stream.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= 6 * 1024 * 1024) { "Image 6 MB से छोटी होनी चाहिए।" }
-                                output.write(buffer, 0, count)
-                            }
-                            output.toByteArray()
-                        }
-                    }
-                    require(bytes.size > 100) { "चुनी गई image खाली है।" }
-                    editImageBytes = bytes
-                    editImageMime = mime
-                    error = ""
-                } catch (e: Exception) {
-                    error = e.message ?: "Image attach नहीं हो सकी।"
-                }
-            }
-        }
-    }
+
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
@@ -5257,6 +5222,42 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var generatedVideoFile by remember { mutableStateOf<File?>(null) }
     var videoStatus by remember { mutableStateOf("15 सेकंड का AI वीडियो तैयार करें।") }
     val scope = rememberCoroutineScope()
+    val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val mime = context.contentResolver.getType(uri)?.substringBefore(";")?.lowercase()
+                        ?: throw IllegalStateException("चुनी गई image का format नहीं पहचाना गया।")
+                    require(mime in setOf("image/png", "image/jpeg", "image/webp")) {
+                        "PNG, JPEG या WebP image चुनें।"
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("चुनी गई image पढ़ी नहीं जा सकी।")
+                        input.use { stream ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 6 * 1024 * 1024) { "Image 6 MB से छोटी होनी चाहिए।" }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    }
+                    require(bytes.size > 100) { "चुनी गई image खाली है।" }
+                    editImageBytes = bytes
+                    editImageMime = mime
+                    error = ""
+                } catch (e: Exception) {
+                    error = e.message ?: "Image attach नहीं हो सकी।"
+                }
+            }
+        }
+    }
     val microphonePermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { granted ->
