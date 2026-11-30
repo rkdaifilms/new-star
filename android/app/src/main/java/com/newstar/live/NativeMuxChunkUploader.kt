@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
  * more chunks remain), not the TUS PATCH protocol.
  */
 internal object NativeMuxChunkUploader {
-    private const val CHUNK_BYTES = 2L * 1024L * 1024L
+    private const val SHORT_VIDEO_CHUNK_BYTES = 8L * 1024L * 1024L
+    private const val LARGE_VIDEO_CHUNK_BYTES = 4L * 1024L * 1024L
+    private const val LARGE_VIDEO_THRESHOLD_BYTES = 25L * 1024L * 1024L
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
     private const val MAX_ATTEMPTS_PER_CHUNK = 3
     private val retryableStatuses = setOf(408, 429, 500, 502, 503, 504)
@@ -32,6 +34,10 @@ internal object NativeMuxChunkUploader {
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+
+    fun chunkSizeBytes(totalBytes: Long): Long =
+        if (totalBytes <= LARGE_VIDEO_THRESHOLD_BYTES) SHORT_VIDEO_CHUNK_BYTES
+        else LARGE_VIDEO_CHUNK_BYTES
 
     fun progressPercent(uploadedBytes: Long, totalBytes: Long): Int {
         if (totalBytes <= 0L) return 5
@@ -76,7 +82,8 @@ internal object NativeMuxChunkUploader {
             "Mux upload के लिए तैयार वीडियो फ़ाइल का आकार सत्यापित नहीं हुआ।"
         }
         require(initialOffset in 0L..totalBytes) { "Mux upload का saved offset अमान्य है।" }
-        require(initialOffset == totalBytes || initialOffset % CHUNK_BYTES == 0L) {
+        val chunkBytes = chunkSizeBytes(totalBytes)
+        require(initialOffset == totalBytes || initialOffset % chunkBytes == 0L) {
             "Mux upload का saved offset chunk सीमा से मेल नहीं खाता।"
         }
 
@@ -84,7 +91,7 @@ internal object NativeMuxChunkUploader {
         onBytesUploaded(offset)
 
         while (offset < totalBytes) {
-            val chunkLength = minOf(CHUNK_BYTES, totalBytes - offset)
+            val chunkLength = minOf(chunkBytes, totalBytes - offset)
             val chunkEnd = offset + chunkLength - 1L
             var attempt = 0
             var completedChunk = false
