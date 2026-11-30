@@ -4393,7 +4393,10 @@ private object NativeFeed {
         for (index in 0 until response.length()) {
             val row = response.optJSONObject(index) ?: continue
             // Short videos must come from the recipient cohort RPC; v2 remains the long-form ranking source.
-            if (row.optString("video_type").equals("short", ignoreCase = true)) continue
+            val rowType = row.optString("video_type").lowercase()
+            val legacyPortrait = rowType.isBlank() &&
+                row.optInt("height", 0) > row.optInt("width", 0)
+            if (rowType == "short" || legacyPortrait) continue
             val id = row.optString("id")
             if (id.isNotBlank()) orderedRows.putIfAbsent(id, row)
         }
