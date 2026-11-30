@@ -189,7 +189,7 @@ class NativeVideoUploadWorker(
         return try {
             coroutineScope {
             val licensedMusicTrackId = inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID)
-            // Start fingerprinting and the resumable Cloudflare byte transfer together.
+            // Start fingerprinting and the resumable Mux byte transfer together.
             // The uploader checks this deferred result between chunks and again before
             // creating the database row. A confirmed match may publish only when the
             // server explicitly allows it; the video-level copyright badge and
@@ -327,13 +327,13 @@ class NativeVideoUploadWorker(
                 ) {
                     runCatching {
                         if (NativeVideoUploader.cleanupOrphanedCopyrightUpload(applicationContext, session, uri)) {
-                            " सुरक्षित रूप से सत्यापित अधूरा Cloudflare upload साफ किया गया।"
+                            " सुरक्षित रूप से सत्यापित अधूरा Mux upload साफ किया गया।"
                         } else {
-                            " Cloudflare cleanup की पुष्टि नहीं हुई; स्थानीय recovery draft सुरक्षित रखा गया।"
+                            " Mux cleanup की पुष्टि नहीं हुई; स्थानीय recovery draft सुरक्षित रखा गया।"
                         }
                     }.getOrElse {
                         android.util.Log.w("NewStarUpload", "Could not clean up copyright-blocked orphan upload", it)
-                        " Cloudflare cleanup अभी सत्यापित नहीं हो सका; recovery draft सुरक्षित रखा गया।"
+                        " Mux cleanup अभी सत्यापित नहीं हो सका; recovery draft सुरक्षित रखा गया।"
                     }
                 } else ""
                 Result.failure(workDataOf(
