@@ -610,6 +610,18 @@ Deno.test("private image worker is wired only for self-hosted text-to-image", as
 });
 
 
+Deno.test("private image prompts are localized only through the New Star private language model", async () => {
+  const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
+  const privateImageBranch = gateway.slice(gateway.indexOf('if (body?.action === "image")'), gateway.indexOf('if (body?.action === "video")'));
+  if (!privateImageBranch.includes("callNewStarHostedModel(") ||
+      !privateImageBranch.includes("Convert the creator's image request into a concise, detailed English image-generation or image-editing prompt")) {
+    throw new Error("Multilingual image prompt preparation must use New Star's private language model");
+  }
+  if (privateImageBranch.includes("callGemini(") || privateImageBranch.includes("callOpenAI(") || privateImageBranch.includes("callOpenRouter(")) {
+    throw new Error("Private image prompt localization must not call external providers");
+  }
+});
+
 Deno.test("private image editing routes source images to New Star's local image-to-image model", async () => {
   const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
   const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-image.ts", import.meta.url));
