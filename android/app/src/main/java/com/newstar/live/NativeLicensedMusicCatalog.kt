@@ -256,25 +256,27 @@ internal fun NativeLicensedMusicSearch(
             val hints = NativeMusicSearchPolicy.languageHints(
                 "auto", appLanguageTag, deviceLocale.toLanguageTag()
             )
-            tracks = if (term.isBlank()) {
-                NativeLicensedMusicCatalog.browse(
+            if (term.isBlank()) {
+                tracks = NativeLicensedMusicCatalog.browse(
                     session, hints.first, hints.second, countryCode, "trending"
                 )
             } else {
-                NativeLicensedMusicCatalog.search(
-                    session, term, hints.first, hints.second, countryCode
-                )
-            }
-            // The approved in-app catalog remains the only source that can be
-            // added directly to a video. If it has no match, surface openly
-            // licensed discovery candidates as preview-only instead of silently
-            // showing an empty result list.
-            if (term.isNotBlank() && tracks.isEmpty()) {
-                discoveryTracks = OpenverseAudioDiscovery.search(session, term).first
-                    .filter { !it.audioUrl.isNullOrBlank() }
+                // A missing or empty curated catalog must not prevent the
+                // independent open-license provider search from running.
+                tracks = runCatching {
+                    NativeLicensedMusicCatalog.search(
+                        session, term, hints.first, hints.second, countryCode
+                    )
+                }.getOrDefault(emptyList())
+                if (tracks.isEmpty()) {
+                    discoveryTracks = OpenverseAudioDiscovery.search(session, term).first
+                        .filter { !it.audioUrl.isNullOrBlank() }
+                }
             }
         } catch (failure: Exception) {
-            if (tracks.isEmpty()) error = failure.message ?: "Music search अभी उपलब्ध नहीं है।"
+            if (tracks.isEmpty() && discoveryTracks.isEmpty()) {
+                error = failure.message ?: "Music search अभी उपलब्ध नहीं है।"
+            }
         } finally {
             loading = false
         }
