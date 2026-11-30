@@ -6,12 +6,14 @@ from pathlib import Path
 import torch
 from PIL import Image
 from model import NewStarVideoUNet, VideoDiffusionSchedule
+from data import encode_caption
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--checkpoint",required=True)
     parser.add_argument("--output",default="newstar-video-clip")
     parser.add_argument("--seed",type=int,default=7)
+    parser.add_argument("--prompt",default="",help="prompt learned from paired caption.txt training data")
     parser.add_argument("--device",default="auto")
     args=parser.parse_args()
     device="cuda" if args.device=="auto" and torch.cuda.is_available() else ("cpu" if args.device=="auto" else args.device)
@@ -29,12 +31,13 @@ def main():
     model.load_state_dict(checkpoint["state_dict"],strict=True)
     model.eval()
     schedule=VideoDiffusionSchedule(config["diffusion_steps"]).to(device)
-    clip=schedule.sample(model,(1,3,config["frames"],config["size"],config["size"]),device,args.seed)[0]
+    tokens=encode_caption(args.prompt).unsqueeze(0).to(device)
+    clip=schedule.sample(model,(1,3,config["frames"],config["size"],config["size"]),device,args.seed,tokens)[0]
     out=Path(args.output); out.mkdir(parents=True,exist_ok=True)
     for i,frame in enumerate(clip.permute(1,2,3,0).cpu()):
         pixels=((frame.clamp(-1,1)+1)*127.5).byte().numpy()
         Image.fromarray(pixels,"RGB").save(out/f"frame-{i:04d}.png")
-    print(f"Saved {config['frames']} experimental frames to {out}. This is not an MP4 or prompt-conditioned generation.")
+    print(f"Saved {config['frames']} experimental frames to {out}. Prompt-conditioned experimental frames; not an MP4.")
 
 if __name__=="__main__":
     main()
