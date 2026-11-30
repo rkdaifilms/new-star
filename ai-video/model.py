@@ -51,6 +51,9 @@ class NewStarVideoUNet(nn.Module):
             raise ValueError("time_width must be an integer >= 8")
         self.base_channels = base_channels
         self.time_mlp = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
+        # Prompt associations are learned from paired per-clip captions.
+        self.text_embedding = nn.Embedding(257, base_channels, padding_idx=0)
+        self.text_projection = nn.Sequential(nn.Linear(base_channels, time_width), nn.SiLU(), nn.Linear(time_width, time_width))
         self.input = nn.Conv3d(3, base_channels, 3, padding=1)
         self.down1 = VideoResidualBlock(base_channels, base_channels, time_width)
         self.downsample = nn.Conv3d(base_channels, base_channels * 2, 3, stride=(1, 2, 2), padding=1)
@@ -64,7 +67,7 @@ class NewStarVideoUNet(nn.Module):
         self.output_norm = nn.GroupNorm(groups, base_channels)
         self.output = nn.Conv3d(base_channels, 3, 3, padding=1)
 
-    def forward(self, noisy_video: torch.Tensor, timesteps: torch.Tensor) -> torch.Tensor:
+    def forward(self, noisy_video: torch.Tensor, timesteps: torch.Tensor, text_tokens: torch.Tensor | None = None) -> torch.Tensor:
         if noisy_video.ndim != 5 or noisy_video.shape[1] != 3:
             raise ValueError("video input must have shape [B, 3, T, H, W]")
         if timesteps.ndim != 1 or timesteps.shape[0] != noisy_video.shape[0]:
@@ -72,6 +75,13 @@ class NewStarVideoUNet(nn.Module):
         if noisy_video.shape[-2] < 4 or noisy_video.shape[-1] < 4:
             raise ValueError("video height and width must be at least 4")
         time = self.time_mlp(timestep_embedding(timesteps, self.base_channels))
+        if text_tokens is not None:
+            if text_tokens.ndim != 2 or text_tokens.shape[0] != noisy_video.shape[0]:
+                raise ValueError("text_tokens must have shape [B, token_length]")
+            mask = text_tokens.ne(0)
+            embedded = self.text_embedding(text_tokens.clamp(0, 256))
+            pooled = (embedded * mask.unsqueeze(-1)).sum(dim=1) / mask.sum(dim=1, keepdim=True).clamp_min(1)
+            time = time + self.text_projection(pooled)
         skip = self.down1(self.input(noisy_video), time)
         hidden = self.middle1(self.downsample(skip), time)
         hidden = self.middle2(hidden, time)
@@ -101,7 +111,7 @@ class VideoDiffusionSchedule:
         return alpha_bar.sqrt() * clean + (1.0 - alpha_bar).sqrt() * noise
 
     @torch.no_grad()
-    def sample(self, model: NewStarVideoUNet, shape: tuple[int, int, int, int, int], device: torch.device | str, seed: int | None = None) -> torch.Tensor:
+    def sample(self, model: NewStarVideoUNet, shape: tuple[int, int, int, int, int], device: torch.device | str, seed: int | None = None, text_tokens: torch.Tensor | None = None) -> torch.Tensor:
         generator = torch.Generator(device=device)
         if seed is not None:
             generator.manual_seed(seed)
@@ -109,7 +119,7 @@ class VideoDiffusionSchedule:
         for index in reversed(range(self.steps)):
             t = torch.full((shape[0],), index, device=device, dtype=torch.long)
             beta, alpha, alpha_bar = self.betas[index], self.alphas[index], self.alpha_bars[index]
-            predicted_noise = model(video, t)
+            predicted_noise = model(video, t, text_tokens)
             video = (video - beta / torch.sqrt(1.0 - alpha_bar) * predicted_noise) / torch.sqrt(alpha)
             if index:
                 video = video + beta.sqrt() * torch.randn(video.shape, generator=generator, device=device)
