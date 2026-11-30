@@ -162,13 +162,17 @@ internal object NativeMuxTusUploader {
                 val buffer = ByteArray(256 * 1024)
                 var remaining = byteCount
                 var written = 0L
+                var lastReported = 0L
                 while (remaining > 0L) {
                     val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                     if (read < 0) throw IOException("वीडियो फ़ाइल पढ़ते समय बीच में समाप्त हो गई।")
                     sink.write(buffer, 0, read)
                     remaining -= read
                     written += read
-                    onBytesWritten(written)
+                    if (written - lastReported >= 1024L * 1024L || remaining == 0L) {
+                        lastReported = written
+                        onBytesWritten(written)
+                    }
                 }
             }
         }
