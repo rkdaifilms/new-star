@@ -3480,13 +3480,10 @@ fun NativeUploadScreen(session: NativeSession) {
                 focusedBorderColor = MaterialTheme.colorScheme.primary
             )
         )
-        Text("Video format", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = uploadFormat == "long", onClick = { uploadFormat = "long" }, enabled = !uploading, label = { Text("Long · 16:9") })
-            FilterChip(selected = uploadFormat == "short", onClick = { uploadFormat = "short" }, enabled = !uploading, label = { Text("Short · 9:16") })
-        }
+        Text("Video format · Auto detected", style = MaterialTheme.typography.titleSmall)
         Text(
-            if (uploadFormat == "short") "Short वीडियो: 9:16 · अधिकतम 60 सेकंड।" else "Long वीडियो: 16:9 · अधिकतम 10 मिनट।",
+            if (uploadFormat == "short") "Short · portrait ratio · अधिकतम 60 सेकंड।"
+            else "Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
