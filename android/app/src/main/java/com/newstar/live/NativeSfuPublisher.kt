@@ -140,7 +140,10 @@ internal class NativeSfuPublisher private constructor(
             roomId: String,
             session: NativeSession,
             microphoneGranted: Boolean,
-            onConnectionState: (String) -> Unit = {}
+            onConnectionState: (String) -> Unit = {},
+            iceServers: List<PeerConnection.IceServer> = listOf(
+                PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
+            )
         ): NativeSfuPublisher {
             require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
             check(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -175,9 +178,8 @@ internal class NativeSfuPublisher private constructor(
                 }
                 val gathered = CompletableDeferred<Unit>()
                 val connected = CompletableDeferred<Unit>()
-                val config = PeerConnection.RTCConfiguration(
-                    listOf(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
-                ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
+                val config = PeerConnection.RTCConfiguration(iceServers)
+                    .apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
                 peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
                     override fun onSignalingChange(state: PeerConnection.SignalingState) {}
                     override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
