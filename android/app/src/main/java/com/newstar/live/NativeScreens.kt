@@ -3982,9 +3982,7 @@ internal object NativeVideoUploader {
         } else -1L
         val size = listOf(queriedSize, assetDescriptorSize, parcelDescriptorSize, fileUriSize)
             .firstOrNull { it > 0 } ?: -1L
-        require(size in 1..(5L * 1024 * 1024 * 1024)) {
-            "वीडियो का आकार इस फ़ाइल provider से नहीं पढ़ा जा सका या 5 GiB से बड़ा है। कृपया फ़ाइल को डिवाइस में डाउनलोड करके फिर चुनें।"
-        }
+        NativeVideoUploadPolicy.requireSupportedFileSize(size)
         val retriever = MediaMetadataRetriever()
         val (duration, width, height) = try {
             retriever.setDataSource(context, uri)
