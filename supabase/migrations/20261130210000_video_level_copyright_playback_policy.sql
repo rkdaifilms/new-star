@@ -74,6 +74,53 @@ create index if not exists videos_creator_monetization_excluded_idx
   where creator_monetization_excluded = true;
 
 
+
+-- Preserve a fingerprint-review label when the selected licensed track is also
+-- validated on INSERT. Both BEFORE triggers run for new videos; the licensed
+-- track trigger must not erase the copyright scan's video-level result.
+create or replace function public.enforce_video_music_rights_before_write()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $
+declare
+  v_track public.licensed_music_tracks%rowtype;
+begin
+  if new.licensed_music_track_id is null then
+    return new;
+  end if;
+
+  select * into v_track
+    from public.licensed_music_tracks
+   where id = new.licensed_music_track_id
+   for share;
+
+  if not found then
+    raise exception 'Licensed music track does not exist';
+  end if;
+
+  if v_track.is_active is distinct from true
+     or v_track.copyright_quarantined is distinct from false
+     or v_track.license_status is distinct from 'approved'
+     or v_track.catalog_distribution_allowed is distinct from true
+     or v_track.video_synchronization_allowed is distinct from true
+     or v_track.content_id_status is distinct from 'verified_clear'
+     or coalesce(v_track.license_id, '') not in ('cc0','pdm','by')
+     or (v_track.license_expires_at is not null and v_track.license_expires_at <= now())
+     or coalesce(cardinality(v_track.territory_codes), 0) = 0 then
+    raise exception 'Music rights are not verified for video synchronization';
+  end if;
+
+  if new.music_copyright_status is distinct from 'quarantined' then
+    new.music_copyright_status := 'clear';
+  end if;
+  new.music_copyright_claim_id := null;
+  return new;
+end;
+$;
+revoke all on function public.enforce_video_music_rights_before_write() from public, anon, authenticated;
+
 -- Process the provider claim and playback policy in one database transaction.
 create or replace function public.process_signed_music_copyright_claim(
   p_track_id uuid,p_claim_reference text,p_claim_type text,p_evidence_url text,
