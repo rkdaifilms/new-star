@@ -2399,8 +2399,11 @@ fun NativeUploadScreen(session: NativeSession) {
                     uploading = false
                     val error = info.outputData.getString("error") ?: "Background upload असफल हुआ।"
                     status = error
-                    copyrightWorkStatus = info.outputData.getString("copyright_status")
-                        ?: if (error.contains("Copyright", ignoreCase = true)) error else "Copyright Scan का परिणाम उपलब्ध नहीं है"
+                    copyrightWorkStatus = if (error.contains("Copyright", ignoreCase = true)) {
+                        error
+                    } else {
+                        info.outputData.getString("copyright_status") ?: "Copyright Scan का परिणाम उपलब्ध नहीं है"
+                    }
                     val draft = NativeUploadDraftStore.load(context, session.userId)
                     hasRecoverableUpload = draft != null
                     if (draft != null) {
@@ -3536,7 +3539,14 @@ fun NativeUploadScreen(session: NativeSession) {
                 status = "Saved upload हटाया गया। आप नया वीडियो चुन सकते हैं।"
             }) { Text("Discard saved upload") }
         }
-        Text(status, color = if (status.contains("असफल") || status.contains("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        Text(
+            status,
+            color = if (status.contains("असफल", ignoreCase = true) ||
+                status.contains("Error", ignoreCase = true) ||
+                status.contains("Copyright match", ignoreCase = true) ||
+                status.contains("जाँच पूरी नहीं", ignoreCase = true)
+            ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
