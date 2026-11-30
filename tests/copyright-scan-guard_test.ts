@@ -133,3 +133,41 @@ Deno.test("native video selection resets old copyright approval and carries the 
     throw new Error("Copyright scan session must remain valid for resumable large uploads");
   }
 });
+
+Deno.test("video-level copyright policy preserves playback only for a signed verified rights-holder allow decision", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261130210000_video_level_copyright_playback_policy.sql", import.meta.url));
+  for (const required of [
+    "music_copyright_playback_policy text not null default 'review'",
+    "music_copyright_strike boolean not null default false",
+    "creator_monetization_excluded boolean not null default false",
+    "music_copyright_playback_policy='allow' then visibility",
+    "music_copyright_status='quarantined'",
+    "music_copyright_status='needs_replacement'",
+    "creator_monetization_excluded=true",
+    "coalesce(v.creator_monetization_excluded, false) = false"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Video-level copyright migration policy missing: " + required);
+  }
+
+  const webhook = await Deno.readTextFile(new URL("../supabase/functions/music-copyright-webhook/index.ts", import.meta.url));
+  for (const required of [
+    'const playbackPolicy = clean(body.playback_policy, 20)',
+    'body.verified_rights_holder === true',
+    '["allow", "block"].includes(playbackPolicy)',
+    'playbackPolicy === "allow" && (claimType !== "rights_holder_notice" || !verifiedRightsHolder)',
+    'music_copyright_playback_policy: playbackPolicy',
+    'music_copyright_strike: true',
+    'verified_rights_holder: verifiedRightsHolder'
+  ]) {
+    if (!webhook.includes(required)) throw new Error("Signed copyright playback/strike verification missing: " + required);
+  }
+
+  const gift = await Deno.readTextFile(new URL("../supabase/functions/video-gift/index.ts", import.meta.url));
+  for (const required of [
+    'creator_monetization_excluded',
+    'music_copyright_status === "quarantined"',
+    'Video is unavailable for gifts.'
+  ]) {
+    if (!gift.includes(required)) throw new Error("Copyright video gift restriction missing: " + required);
+  }
+});
