@@ -36,6 +36,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import com.mux.video.upload.api.MuxUpload
+import com.mux.video.upload.api.MuxUploadManager
+import com.mux.video.upload.MuxUploadSdk
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -4015,66 +4018,35 @@ internal object NativeVideoUploader {
                 it.optString("user_id") == session.userId
         }
         val finalizedVideoId = savedDraft?.optString("video_id").orEmpty()
-        val createUrl = URL("https://uzsusgoetrkujmofxcmb.supabase.co/functions/v1/cloudflare-tus-proxy")
-        var streamId = savedDraft?.optString("stream_id").orEmpty()
-        var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
+        var streamId = savedDraft?.optString("mux_asset_id").orEmpty()
+        val activeSession = NativeSupabase.validSession(context)
+            ?.takeIf { it.userId == session.userId }
+            ?: throw IllegalStateException("Mux upload शुरू करने के लिए Login session सत्यापित नहीं हुआ।")
 
-        suspend fun createTusSession(): Pair<URL, String> {
-            val activeSession = NativeSupabase.validSession(context)
-                ?.takeIf { it.userId == session.userId }
-                ?: throw IllegalStateException("Upload session बनाने के लिए Login दोबारा सत्यापित नहीं हो सका।")
-            val create = (createUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 20000
-                readTimeout = 60000
-                setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
-                setRequestProperty("Authorization", "Bearer ${activeSession.accessToken}")
-                // Native Android upload is JWT-authenticated and must not depend on a web deployment origin.
-                setRequestProperty("Tus-Resumable", "1.0.0")
-                setRequestProperty("Upload-Length", size.toString())
-                setRequestProperty("Upload-Metadata", metadata)
-                setRequestProperty("Cache-Control", "no-store")
-            }
-            return try {
-                val code = create.responseCode
-                if (code !in 200..299) {
-                    val detail = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IllegalStateException("Upload session नहीं बनी ($code): ${detail.take(500)}")
+        // Old Cloudflare-only drafts cannot be resumed by the Mux SDK.
+        if (savedDraft != null && savedDraft.optString("mux_upload_id").isBlank() &&
+            savedDraft.optString("stream_id").isNotBlank() && finalizedVideoId.isBlank()) {
+            val oldStreamId = savedDraft.optString("stream_id")
+            if (oldStreamId.matches(Regex("^[0-9a-fA-F]{32}$"))) {
+                runCatching {
+                    NativeSupabase.invokeFunction(
+                        "cloudflare-tus-cleanup",
+                        JSONObject().put("stream_media_id", oldStreamId),
+                        activeSession
+                    )
                 }
-                val locationHeader = create.getHeaderField("Location")
-                val newStreamId = create.getHeaderField("stream-media-id").orEmpty()
-                require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
-                require(newStreamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
-                URL(createUrl, locationHeader) to newStreamId
-            } finally {
-                create.disconnect()
             }
-        }
-
-        if (savedDraft == null) {
             NativeUploadDraftStore.clear(context, session.userId)
-            val (newUrl, newStreamId) = createTusSession()
-            uploadUrl = newUrl
-            streamId = newStreamId
-        } else {
-            withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Cloudflare से सुरक्षित offset जाँचा जा रहा है…") }
         }
-        var resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
-        require(resolvedUploadUrl.protocol == "https" && !resolvedUploadUrl.host.isNullOrBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
-        require(resolvedUploadUrl.host == "api.cloudflare.com" || resolvedUploadUrl.host.endsWith(".cloudflarestream.com") ||
-            resolvedUploadUrl.host.endsWith(".videodelivery.net")) { "Cloudflare ने असुरक्षित या अपरिचित upload host लौटाया।" }
 
-        val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(3, TimeUnit.MINUTES)
-            .writeTimeout(10, TimeUnit.MINUTES)
-            .build()
-        val draft = savedDraft ?: JSONObject().apply {
+        val draft = (NativeUploadDraftStore.load(context, session.userId)?.takeIf {
+            it.optString("uri") == uri.toString() && it.optLong("size") == size &&
+                it.optString("user_id") == session.userId &&
+                it.optString("mux_upload_id").isNotBlank()
+        } ?: JSONObject().apply {
             put("user_id", session.userId)
             put("uri", uri.toString())
             put("size", size)
-            put("upload_url", resolvedUploadUrl.toString())
-            put("stream_id", streamId)
             put("offset", 0L)
             put("title", title)
             put("description", description)
@@ -4090,7 +4062,7 @@ internal object NativeVideoUploader {
             put("height", height)
             put("file_name", name)
             put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
-        }
+        })
         draft.put("title", title)
         draft.put("description", description)
         draft.put("category", category)
@@ -4101,147 +4073,143 @@ internal object NativeVideoUploader {
         draft.put("location", location ?: JSONObject.NULL)
         draft.put("location_visibility", locationVisibility)
         draft.put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
+
+        // Mux's native SDK accepts a File and resumes chunk uploads after process death.
+        // Copy content:// providers into app-private cache so the SDK can reopen the bytes.
+        val cachedPath = draft.optString("mux_file_path")
+        var videoFile = cachedPath.takeIf { it.isNotBlank() }
+            ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+        val cacheRoot = context.cacheDir.canonicalFile
+        if (videoFile == null || !videoFile.exists() || videoFile.length() != size ||
+            videoFile.parentFile != cacheRoot) {
+            val available = android.os.StatFs(context.cacheDir.absolutePath).availableBytes
+            require(available >= size + 64L * 1024L * 1024L) {
+                "Mux upload के लिए फोन में पर्याप्त अस्थायी खाली जगह नहीं है। कम से कम वीडियो आकार से 64 MB अधिक खाली करें।"
+            }
+            val stableName = MessageDigest.getInstance("SHA-256")
+                .digest((session.userId + "|" + uri + "|" + size).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            videoFile = File(cacheRoot, "newstar_mux_$stableName.mp4")
+            if (!videoFile.exists() || videoFile.length() != size) {
+                videoFile.delete()
+                withContext(Dispatchers.Main) { onStatus("वीडियो को सुरक्षित Mux upload cache में तैयार किया जा रहा है…") }
+                val source = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("चुनी हुई वीडियो फ़ाइल दोबारा पढ़ी नहीं जा सकी।")
+                try {
+                    source.use { input ->
+                        videoFile.outputStream().buffered(1024 * 1024).use { output ->
+                            val buffer = ByteArray(1024 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                copied += count
+                                val percent = (copied * 5L / size).toInt().coerceIn(0, 5)
+                                withContext(Dispatchers.Main) { onProgress(percent) }
+                            }
+                            output.flush()
+                            require(copied == size) { "वीडियो फ़ाइल का आकार बदल गया; upload शुरू नहीं किया गया।" }
+                        }
+                    }
+                } catch (error: Exception) {
+                    videoFile.delete()
+                    throw error
+                }
+            }
+            require(videoFile.length() == size) { "Mux upload cache फ़ाइल सत्यापित नहीं हुई।" }
+            draft.put("mux_file_path", videoFile.absolutePath)
+        }
         NativeUploadDraftStore.save(context, session.userId, draft)
-        var offset = if (finalizedVideoId.isNotBlank()) {
-            size
-        } else {
+
+        var uploadId = draft.optString("mux_upload_id")
+        var uploadUrl = draft.optString("mux_upload_url")
+        if (uploadId.isBlank() || uploadUrl.isBlank()) {
+            val create = NativeSupabase.invokeFunction(
+                "mux-video",
+                JSONObject()
+                    .put("action", "create-upload")
+                    .put("size_bytes", size)
+                    .put("duration_seconds", duration)
+                    .put("client_upload_id", UUID.randomUUID().toString()),
+                activeSession
+            )
+            uploadId = create.optString("upload_id")
+            uploadUrl = create.optString("upload_url")
+            require(create.optBoolean("ok") && uploadId.matches(Regex("^[A-Za-z0-9_-]{8,128}$")) &&
+                uploadUrl.startsWith("https://")) {
+                "Mux ने सुरक्षित Direct Upload URL नहीं लौटाया। " + create.optString("error").take(180)
+            }
+            draft.put("provider", "mux")
+            draft.put("mux_upload_id", uploadId)
+            draft.put("mux_upload_url", uploadUrl)
+            draft.put("offset", 0L)
+            NativeUploadDraftStore.save(context, session.userId, draft)
+        }
+
+        if (streamId.isBlank()) {
+            withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
+            MuxUploadSdk.initialize(context.applicationContext)
+            val upload = MuxUploadManager.findUploadByFile(videoFile)
+                ?: MuxUpload.Builder(Uri.parse(uploadUrl), videoFile)
+                    .chunkSize(8 * 1024 * 1024)
+                    .retriesPerChunk(5)
+                    .build()
+            upload.setProgressListener { progress ->
+                val total = progress.totalBytes.coerceAtLeast(size)
+                val sent = progress.bytesUploaded.coerceIn(0L, total)
+                val percent = (5 + (sent * 90L / total)).toInt().coerceIn(5, 95)
+                kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { onProgress(percent) }
+            }
             try {
-                readTusOffset(client, resolvedUploadUrl, size)
-            } catch (resumeError: Exception) {
-                val expiredSession = NativeVideoUploadPolicy.isExpiredTusSession(resumeError)
-                if (!expiredSession) throw resumeError
-
-                withContext(Dispatchers.Main) {
-                    onStatus("पुराना upload session समाप्त हो गया। नया सुरक्षित session बनाकर upload फिर शुरू किया जा रहा है…")
-                    onProgress(0)
-                }
-                val (newUrl, newStreamId) = createTusSession()
-                require(newUrl.protocol == "https" && !newUrl.host.isNullOrBlank()) {
-                    "Cloudflare ने नया सुरक्षित upload URL नहीं लौटाया।"
-                }
-                require(newUrl.host == "api.cloudflare.com" || newUrl.host.endsWith(".cloudflarestream.com") ||
-                    newUrl.host.endsWith(".videodelivery.net")) {
-                    "Cloudflare ने नया असुरक्षित upload URL लौटाया।"
-                }
-                resolvedUploadUrl = newUrl
-                streamId = newStreamId
-                draft.put("upload_url", resolvedUploadUrl.toString())
-                draft.put("stream_id", streamId)
-                draft.put("offset", 0L)
-                draft.remove("video_id")
-                draft.remove("upload_complete")
-                NativeUploadDraftStore.save(context, session.userId, draft)
-                0L
-            }
-        }
-        require(offset in 0L..size) { "Cloudflare ने upload का अमान्य resume offset दिया।" }
-        draft.put("offset", offset)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        withContext(Dispatchers.Main) { onProgress(((offset * 100L) / size).toInt().coerceIn(0, 100)) }
-        if (finalizedVideoId.isBlank()) {
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "वीडियो फ़ाइल पढ़ नहीं सकी।" }
-            var skipped = 0L
-            while (skipped < offset) {
-                val count = input.skip(offset - skipped)
-                if (count <= 0L) {
-                    val consumed = input.read()
-                    if (consumed < 0) throw IllegalStateException("Resume offset तक वीडियो फ़ाइल नहीं पढ़ सके।")
-                    skipped++
-                } else skipped += count
-            }
-            val chunkSize = 8 * 1024 * 1024
-            while (offset < size) {
-                // Stop sending further chunks as soon as the parallel scan
-                // reports a match or an inconclusive result.
-                checkScan()
-                val wanted = minOf(chunkSize.toLong(), size - offset).toInt()
-                val chunk = ByteArray(wanted)
-                var read = 0
-                while (read < wanted) {
-                    val count = input.read(chunk, read, wanted - read)
-                    if (count < 0) throw IllegalStateException("वीडियो पढ़ते समय फ़ाइल अधूरी मिली।")
-                    read += count
-                }
-
-                val expectedOffset = offset + wanted
-                var accepted = false
-                var retry = 0
-                var lastFailure: Exception? = null
-                while (!accepted && retry < 4) {
+                kotlinx.coroutines.coroutineScope {
+                    val scanMonitor = launch(Dispatchers.IO) {
+                        while (upload.isRunning || !upload.isSuccessful) {
+                            checkScan()
+                            delay(750)
+                        }
+                    }
                     try {
-                        val request = Request.Builder().url(resolvedUploadUrl)
-                            .header("Tus-Resumable", "1.0.0")
-                            .header("Upload-Offset", offset.toString())
-                            .patch(chunk.toRequestBody("application/offset+octet-stream".toMediaType()))
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            val responseOffset = response.header("Upload-Offset")?.toLongOrNull()
-                            if (response.isSuccessful && responseOffset == expectedOffset) {
-                                offset = expectedOffset
-                                accepted = true
-                            } else {
-                                if (response.code in 400..499 && response.code !in setOf(408, 409, 425, 429)) {
-                                    throw IllegalStateException(
-                                        "Cloudflare ने upload रोक दिया (${response.code}): ${response.body?.string().orEmpty().take(240)}"
-                                    )
-                                }
-                                lastFailure = IllegalStateException(
-                                    "Chunk response ${response.code}; server offset verify किया जा रहा है।"
-                                )
-                            }
+                        upload.start()
+                        val result = upload.awaitSuccess()
+                        if (result.isFailure) {
+                            throw result.exceptionOrNull() ?: IllegalStateException("Mux upload असफल हुआ।")
                         }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        if (error.message?.startsWith("Cloudflare ने upload रोक दिया") == true) throw error
-                        lastFailure = error
-                    }
-
-                    if (!accepted) {
-                        val serverOffset = try {
-                            readTusOffset(client, resolvedUploadUrl, size)
-                        } catch (headError: Exception) {
-                            lastFailure = IllegalStateException(
-                                "Upload connection और server offset दोनों verify नहीं हुए: ${headError.message ?: "network error"}",
-                                lastFailure
-                            )
-                            -1L
-                        }
-                        when (serverOffset) {
-                            expectedOffset -> {
-                                // PATCH reached Cloudflare, but its response was lost.
-                                offset = expectedOffset
-                                accepted = true
-                            }
-                            offset -> {
-                                // Cloudflare did not accept this chunk; resend identical bytes.
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            -1L -> {
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            else -> throw IllegalStateException(
-                                "Cloudflare का resumable offset अमान्य है ($serverOffset); expected $offset या $expectedOffset।",
-                                lastFailure
-                            )
-                        }
+                    } finally {
+                        scanMonitor.cancel()
                     }
                 }
-                if (!accepted) {
-                    throw IllegalStateException(
-                        "वीडियो upload चार कोशिशों के बाद भी जारी नहीं हो सका। नेटवर्क ठीक करके दोबारा Publish करें।",
-                        lastFailure
-                    )
-                }
-                draft.put("offset", offset)
-                NativeUploadDraftStore.save(context, session.userId, draft)
-                val percent = ((offset * 100) / size).toInt()
-                withContext(Dispatchers.Main) { onProgress(percent) }
+            } catch (error: Exception) {
+                upload.pause()
+                throw error
+            } finally {
+                upload.clearListeners()
             }
-        }
+            withContext(Dispatchers.Main) { onProgress(96); onStatus("Mux पर वीडियो पहुँच गया। Asset ID सत्यापित हो रही है…") }
+            var uploadState = JSONObject()
+            for (attempt in 0 until 8) {
+                uploadState = NativeSupabase.invokeFunction(
+                    "mux-video",
+                    JSONObject().put("action", "upload-status").put("upload_id", uploadId),
+                    NativeSupabase.validSession(context)?.takeIf { it.userId == session.userId } ?: activeSession
+                )
+                streamId = uploadState.optString("asset_id")
+                if (streamId.isNotBlank()) break
+                val state = uploadState.optString("status")
+                require(state !in setOf("cancelled", "errored", "timed_out")) {
+                    "Mux Direct Upload समाप्त हो गया: $state"
+                }
+                if (attempt < 7) delay(2500)
+            }
+            require(streamId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
+                "Mux ने upload पूरा होने के बाद Asset ID नहीं लौटाई। Status: " + uploadState.optString("status")
+            }
+            draft.put("mux_asset_id", streamId)
+            draft.put("stream_id", streamId)
+            draft.put("offset", size)
+            NativeUploadDraftStore.save(context, session.userId, draft)
+        } else {
+            withContext(Dispatchers.Main) { onProgress(96) }
         }
         // Upload bytes and the initial audio fingerprint run concurrently.
         // Do not create a database video row until the scan has returned a
