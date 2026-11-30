@@ -83,7 +83,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
-as $
+as $$
 declare
   v_track public.licensed_music_tracks%rowtype;
 begin
@@ -118,7 +118,7 @@ begin
   new.music_copyright_claim_id := null;
   return new;
 end;
-$;
+$$;
 revoke all on function public.enforce_video_music_rights_before_write() from public, anon, authenticated;
 
 -- Process the provider claim and playback policy in one database transaction.
