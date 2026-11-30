@@ -852,6 +852,22 @@ Deno.test("private video encodes its 49 CogVideoX frames as an exact six-second 
 });
 
 
+Deno.test("private video prompts are localized only through the New Star private language model", async () => {
+  const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
+  const privateVideoBranch = gateway.slice(gateway.indexOf('if (body?.action === "video")'), gateway.indexOf('if (body?.action === "video-status")'));
+  for (const required of [
+    "const privateModelKey = Deno.env.get(\"NEW_STAR_MODEL_API_KEY\") || \"\";",
+    "callNewStarHostedModel(",
+    "Convert the user's video request into a concise, vivid English text-to-video prompt",
+    "privateVideoPrompt"
+  ]) {
+    if (!privateVideoBranch.includes(required)) throw new Error("Multilingual private video prompt preparation is missing " + required);
+  }
+  if (privateVideoBranch.includes("callGemini(") || privateVideoBranch.includes("callOpenAI(") || privateVideoBranch.includes("callOpenRouter(")) {
+    throw new Error("Private video prompt localization must never call external providers");
+  }
+});
+
 Deno.test("private video worker assembles a fifteen-second output from three generated segments", async () => {
   const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/video-worker/main.py", import.meta.url));
   const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
