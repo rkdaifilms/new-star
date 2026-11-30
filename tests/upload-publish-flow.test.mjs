@@ -81,7 +81,9 @@ test("native Android gallery and camera uploads are capped at ten minutes", () =
   assert.ok(policy.includes("height > width"));
   assert.ok(policy.includes("MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60"));
   assert.ok(nativeScreens.includes("Gallery upload maximum: 600 sec (10 minutes)"));
-  assert.ok(nativeScreens.includes("Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट"));
+  assert.ok(nativeScreens.includes("Long Video · Landscape · अधिकतम 10 मिनट।"));
+  assert.ok(policy.includes("MAX_SHORT_DURATION_SECONDS = 3 * 60"));
+  assert.ok(nativeScreens.includes("Short · Portrait/Square · अधिकतम 3 मिनट (YouTube Shorts नियम)।"));
   assert.ok(nativeScreens.includes("videoType(duration, width, height, rotation)"));
   assert.ok(muxFunction.includes("const MAX_VIDEO_SECONDS = 10 * 60"));
   assert.ok(muxFunction.includes("between 1 second and 10 minutes."));
