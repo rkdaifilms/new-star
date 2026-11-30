@@ -21,21 +21,8 @@ alter table private.music_copyright_claims
   add column if not exists playback_policy text not null default 'review',
   add column if not exists verified_rights_holder boolean not null default false;
 
--- Keep the existing RPC signature used by creator reports and trusted provider webhooks.
-do $$
-declare
-  v_def text;
-  v_old text := 'update public.videos set visibility=''private'',music_copyright_status=''needs_replacement'',music_copyright_claim_id=v_claim_id where licensed_music_track_id=v_track.id;';
-  v_new text := 'update public.videos set visibility=case when music_copyright_playback_policy in (''allow'',''mute'') then visibility else ''private'' end,music_copyright_status=case when music_copyright_playback_policy in (''allow'',''mute'') then ''quarantined'' else ''needs_replacement'' end,music_copyright_claim_id=v_claim_id,creator_monetization_excluded=true where licensed_music_track_id=v_track.id;';
-begin
-  select pg_get_functiondef('public.quarantine_licensed_music_track(uuid,text,text,text,text,uuid)'::regprocedure) into v_def;
-  if position(v_old in v_def)>0 then
-    execute replace(v_def,v_old,v_new);
-  elsif position(v_new in v_def)=0 then
-    raise exception 'Unexpected copyright quarantine RPC definition; refusing unsafe migration';
-  end if;
-end $$;
-
+-- Visibility is restored transactionally by process_signed_music_copyright_claim after
+-- the legacy quarantine RPC has recorded the claim and revoked the catalog track.
 -- A revoked catalog track no longer forces an allowed video private.
 create or replace function public.private_videos_when_music_rights_revoke()
 returns trigger
@@ -97,6 +84,7 @@ declare
   v_track public.licensed_music_tracks%rowtype;
   v_result jsonb;
   v_claim_id uuid;
+  v_previous_visibility jsonb;
 begin
   if p_playback_policy is null or p_playback_policy not in ('allow','mute','block') then
     raise exception 'Unsupported signed playback policy';
@@ -112,7 +100,11 @@ begin
   select * into v_track from public.licensed_music_tracks where id=p_track_id for update;
   if not found then raise exception 'Licensed music track not found'; end if;
 
-  -- This update and the claim RPC below commit or roll back together.
+  -- Snapshot each linked video's visibility before the legacy quarantine RPC.
+  -- It is restored only for signed allow/mute policy, inside this same transaction.
+  select coalesce(jsonb_object_agg(id::text, visibility), '{}'::jsonb)
+    into v_previous_visibility
+    from public.videos where licensed_music_track_id=p_track_id;
   update public.videos set music_copyright_playback_policy=p_playback_policy
    where licensed_music_track_id=p_track_id;
   v_result := public.quarantine_licensed_music_track(
@@ -123,11 +115,20 @@ begin
   update private.music_copyright_claims
      set playback_policy=p_playback_policy,verified_rights_holder=(p_verified_rights_holder is true)
    where id=v_claim_id;
-  update public.videos
-     set music_copyright_strike=music_copyright_strike or
+  update public.videos v
+     set visibility = case
+           when p_playback_policy in ('allow','mute')
+             then coalesce(v_previous_visibility->>v.id::text, v.visibility)
+           else 'private'
+         end,
+         music_copyright_status = case
+           when p_playback_policy in ('allow','mute') then 'quarantined'
+           else 'needs_replacement'
+         end,
+         music_copyright_strike=music_copyright_strike or
            (p_verified_rights_holder is true and p_claim_type='rights_holder_notice'),
          creator_monetization_excluded=true
-   where licensed_music_track_id=p_track_id;
+   where v.licensed_music_track_id=p_track_id;
   return v_result || jsonb_build_object('playback_policy',p_playback_policy,
     'verified_rights_holder',(p_verified_rights_holder is true));
 end;
