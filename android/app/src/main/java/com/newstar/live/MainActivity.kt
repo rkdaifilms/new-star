@@ -1216,30 +1216,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
                                 }
                             ) { Text("Not interested") }
                         }
-                        if (playback.startsWith("https://")) {
-                            val context = LocalContext.current
-                            val player = remember(playback) {
-                                ExoPlayer.Builder(context).build().apply {
-                                    setMediaItem(MediaItem.fromUri(playback))
-                                    prepare()
-                                    playWhenReady = false
-                                }
-                            }
-                            DisposableEffect(player) { onDispose { player.release() } }
-                            AndroidView(
-                                factory = { viewContext ->
-                                    PlayerView(viewContext).apply {
-                                        useController = true
-                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                        this.player = player
-                                    }
-                                },
-                                update = { it.player = player },
-                                modifier = Modifier.fillMaxWidth().height(220.dp)
-                            )
-                        } else {
-                            Text("इस Live room का playback अभी उपलब्ध नहीं है।")
-                        }
+                        NativeWhepLiveViewer(playback)
                         NativeLiveSfuViewer(session, room.optString("id"))
                         NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
                         NativeLiveRoomChat(session, room.optString("id"), room.optString("room_title", "New Star LIVE"), room.optString("room_type", "live"), room.optString("creator_id") == session.userId, onOpenWallet)
