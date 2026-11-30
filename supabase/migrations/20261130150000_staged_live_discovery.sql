@@ -135,7 +135,7 @@ as $$
       and coalesce(r.visibility, 'public') = 'public'
       and r.creator_id <> auth.uid()::text
   )
-  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(e) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[]), '[]'::jsonb))
+  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(e) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[] order by (e.avg_watch_seconds * 1.0) + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0) - (e.negative_viewers::numeric / greatest(e.impression_count, 1) * 250.0) desc, e.started_at desc), '[]'::jsonb))
   from eligible e
   where e.impression_count < e.distribution_cap
     and not exists (
@@ -144,11 +144,6 @@ as $$
         and seen.viewer_id = auth.uid()
         and seen.event_type = 'impression'
     )
-  order by
-    (e.avg_watch_seconds * 1.0)
-      + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0)
-      - (e.negative_viewers::numeric / greatest(e.impression_count, 1) * 250.0) desc,
-    e.started_at desc
   limit greatest(1, least(coalesce(p_limit, 50), 50));
 $$;
 
