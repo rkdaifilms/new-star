@@ -137,9 +137,12 @@ Deno.serve(async (req: Request) => {
         .update({ processing_status: "failed", failure_reason: result.error.message.slice(0, 500) }).eq("id", retryReceipt);
       return json({ ok: false, retry: true, error: "Claim quarantine failed; provider should retry this event" }, 503);
     }
-await admin.schema("private").from("music_copyright_webhook_events")
+const { error: retryReceiptUpdateError } = await admin.schema("private").from("music_copyright_webhook_events")
       .update({ processing_status: "processed", claim_id: result.data?.claim_id || null, processed_at: new Date().toISOString() })
       .eq("id", retryReceipt);
+    if (retryReceiptUpdateError) {
+      return json({ ok: false, retry: true, error: "Claim processed but retry receipt update failed" }, 503);
+    }
     return json({ ok: true, duplicate: false, retried: true, result: result.data });
   }
 
