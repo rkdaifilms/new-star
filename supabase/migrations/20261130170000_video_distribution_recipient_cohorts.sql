@@ -50,10 +50,7 @@ begin
     and coalesce(v.visibility,'public') = 'public'
     and coalesce(v.audience_type,'all') = 'all'
     and (
-      case
-        when v.duration_seconds is not null then v.duration_seconds <= 60
-        else v.video_type = 'short' or (v.height is not null and v.width is not null and v.height > v.width)
-      end
+      (v.video_type = 'short' or (v.video_type is null and v.height is not null and v.width is not null and v.height > v.width))
     )
     and not exists (
       select 1 from public.profiles p
@@ -148,10 +145,7 @@ as $function$
 declare
   v_is_short boolean;
 begin
-  v_is_short := case
-    when new.duration_seconds is not null then new.duration_seconds <= 60
-    else new.video_type = 'short' or (new.height is not null and new.width is not null and new.height > new.width)
-  end;
+  v_is_short := (new.video_type = 'short' or (new.video_type is null and new.height is not null and new.width is not null and new.height > new.width));
 
   if v_is_short
      and coalesce(new.processing_status,'published') = 'published'
@@ -321,10 +315,7 @@ where coalesce(v.processing_status,'published') = 'published'
   and coalesce(v.visibility,'public') = 'public'
   and coalesce(v.audience_type,'all') = 'all'
   and (
-    case
-      when v.duration_seconds is not null then v.duration_seconds <= 60
-      else v.video_type = 'short' or (v.height is not null and v.width is not null and v.height > v.width)
-    end
+    (v.video_type = 'short' or (v.video_type is null and v.height is not null and v.width is not null and v.height > v.width))
   )
   and not exists (select 1 from public.profiles p where p.user_id = v.user_id and p.is_private = true)
   and not exists (select 1 from public.creator_public_profiles cp where cp.user_id = v.user_id and cp.is_private = true)
