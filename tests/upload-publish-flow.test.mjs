@@ -69,6 +69,10 @@ test("native Android video upload uses resumable TUS chunks with authenticated M
   assert.match(nativeScreens, /video_provider", "mux"/);
   assert.match(nativeScreens, /video-url/);
   assert.ok(!nativeScreens.includes("MuxUpload.Builder"));
+  assert.ok(!nativeScreens.includes("MuxUploadSdk"));
+  assert.ok(!nativeScreens.includes("MuxUploadManager"));
+  const gradle = readFileSync(new URL("../android/app/build.gradle.kts", import.meta.url), "utf8");
+  assert.ok(!gradle.includes("com.mux.video:upload"));
   assert.doesNotMatch(nativeScreens, /cloudflare-tus-proxy/);
 });
 test("native creator profile keeps video type filters compact", () => {
