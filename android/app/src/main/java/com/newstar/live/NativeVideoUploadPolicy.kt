@@ -18,6 +18,13 @@ object NativeVideoUploadPolicy {
     const val MAX_CAMERA_RECORDING_DURATION_SECONDS = MAX_VIDEO_DURATION_SECONDS
     const val MAX_SHORT_DURATION_SECONDS = 60
 
+    /**
+     * Metadata editability follows actual WorkManager and copyright-scan state.
+     * The screen's optimistic uploading flag can be stale after restoring the UI.
+     */
+    fun canEditMetadata(hasActiveUploadWork: Boolean, copyrightScanning: Boolean): Boolean =
+        !hasActiveUploadWork && !copyrightScanning
+
     fun requireSupportedDuration(durationSeconds: Long, source: String) {
         require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
             "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
