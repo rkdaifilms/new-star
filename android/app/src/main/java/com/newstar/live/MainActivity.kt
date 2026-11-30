@@ -2088,33 +2088,18 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     modifier = Modifier.size(88.dp).clip(RoundedCornerShape(44.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             }
-            Text(creator.optString("full_name").ifBlank { creator.optString("username") },
-                style = MaterialTheme.typography.headlineSmall)
-            Text("@${creator.optString("username")}")
-            if (creator.optString("bio").isNotBlank()) Text(creator.optString("bio"))
-            val socialLabels = listOf(
-                "website" to "Website", "facebook" to "Facebook",
-                "instagram" to "Instagram", "youtube" to "YouTube", "tiktok" to "TikTok"
-            )
-            val availableSocials = socialLabels.mapNotNull { (key, label) ->
-                extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }?.let { label to it }
-            }
-            if (availableSocials.isNotEmpty()) {
-                Text("Social Links", style = MaterialTheme.typography.titleSmall)
-                availableSocials.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { (label, rawUrl) ->
-                            TextButton(onClick = {
-                                try {
-                                    val url = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl
-                                        else "https://$rawUrl"
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                } catch (_: Exception) { error = "यह Social Link नहीं खुल सका।" }
-                            }) { Text(label) }
-                        }
-                    }
-                }
-            }
+            val creatorName = creator.optString("full_name")
+                .takeUnless { it.isBlank() || it == "null" || it == "undefined" }
+                ?: creator.optString("username").takeUnless { it.isBlank() || it == "null" || it == "undefined" }
+                ?: "New Star Creator"
+            val creatorUsername = creator.optString("username")
+                .takeUnless { it.isBlank() || it == "null" || it == "undefined" }.orEmpty()
+            Text(creatorName, color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (creatorUsername.isNotBlank()) Text("@$creatorUsername", color = androidx.compose.ui.graphics.Color(0xFFD0D0DA))
+            val creatorBio = creator.optString("bio").takeUnless { it == "null" || it == "undefined" }.orEmpty()
+            if (creatorBio.isNotBlank()) Text(creatorBio, color = androidx.compose.ui.graphics.Color(0xFFF0F0F4))
+            // Keep public creator header focused; social URLs remain in profile settings only.
             if (locationName.isNotBlank()) {
                 Text("📍 $locationName", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2135,20 +2120,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     Text(followingCount.toString(), fontWeight = FontWeight.Bold)
                     Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
-                TextButton(enabled = !countsLoading, onClick = { profileRefresh++ }) {
-                    Text(if (countsLoading) "Refreshing…" else "Refresh")
-                }
             }
-            Text(
-                when (realtimeStatus) {
-                    "Connected" -> "● Live profile sync active"
-                    "Connecting" -> "○ Connecting live sync…"
-                    "Stopped" -> "Live sync stopped"
-                    else -> "○ Live sync reconnecting"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             if (creatorId != session.userId) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2157,10 +2129,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 ) {
                     OutlinedButton(
                         onClick = onMessage,
-                        enabled = !creator.optBoolean("is_private"),
+                        enabled = !creator.optBoolean("is_private") || following,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (creator.optBoolean("is_private")) "🔒 Private Account" else "💬 Message / Chat")
+                        Text(if (creator.optBoolean("is_private") && !following) "🔒 Private Account" else "💬 Chat")
                     }
                     Button(
                         enabled = !busy,
@@ -2245,12 +2217,12 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 if (visibleVideos.isEmpty()) {
                     Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
                 } else {
-                    visibleVideos.chunked(3).forEach { gridRow ->
+                    visibleVideos.chunked(2).forEach { gridRow ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             gridRow.forEach { row ->
                                 val shortVideo = row.optString("video_type").equals("short", true)
                                 Box(
-                                    Modifier.weight(1f).aspectRatio(if (shortVideo) 9f / 16f else 4f / 5f)
+                                    Modifier.weight(1f).aspectRatio(if (shortVideo) 9f / 16f else 16f / 9f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .clickable { activePublicVideoId = row.optString("id") }
@@ -2273,7 +2245,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                                         style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                 }
                             }
-                            repeat(3 - gridRow.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(2 - gridRow.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
