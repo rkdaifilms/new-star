@@ -19,6 +19,9 @@ create unique index if not exists live_discovery_one_impression_per_viewer
 create index if not exists live_discovery_events_room_type_created
   on public.live_discovery_events(room_id, event_type, created_at desc);
 
+create index if not exists live_discovery_events_room_viewer_type_created
+  on public.live_discovery_events(room_id, viewer_id, event_type, created_at desc);
+
 alter table public.live_discovery_events enable row level security;
 revoke all on public.live_discovery_events from anon, authenticated;
 
