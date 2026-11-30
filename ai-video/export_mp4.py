@@ -33,27 +33,35 @@ def encode_mp4(frame_dir: str | Path, output: str | Path, fps: int=8) -> Path:
     if output.suffix.lower() != ".mp4":
         raise ValueError("output path must end in .mp4")
     output.parent.mkdir(parents=True,exist_ok=True)
-    first=Image.open(paths[0]).convert("RGB")
-    width,height=first.size
+    with Image.open(paths[0]) as first:
+        width,height=first.size
     if width < 2 or height < 2 or width % 2 or height % 2:
         raise ValueError("frame dimensions must be even and at least 2x2 for yuv420p")
-    writer=imageio_ffmpeg.write_frames(
-        str(output), (width,height), fps, codec="libx264",
-        pix_fmt_in="rgb24", pix_fmt_out="yuv420p",
-        macro_block_size=1, quality=8
-    )
-    writer.send(None)
+    temporary=output.with_name(output.stem + ".tmp" + output.suffix)
+    writer=None
     try:
+        writer=imageio_ffmpeg.write_frames(
+            str(temporary), (width,height), fps, codec="libx264",
+            pix_fmt_in="rgb24", pix_fmt_out="yuv420p",
+            macro_block_size=1, quality=8
+        )
+        writer.send(None)
         for path in paths:
             with Image.open(path) as image:
                 frame=image.convert("RGB")
                 if frame.size != (width,height):
                     raise ValueError("all frames must have identical dimensions")
                 writer.send(np.asarray(frame,dtype=np.uint8).tobytes())
-    finally:
         writer.close()
-    if not output.is_file() or output.stat().st_size == 0:
-        raise RuntimeError("FFmpeg did not produce an MP4 file")
+        writer=None
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RuntimeError("FFmpeg did not produce an MP4 file")
+        temporary.replace(output)
+    except Exception:
+        if writer is not None:
+            writer.close()
+        temporary.unlink(missing_ok=True)
+        raise
     return output
 
 def main():
