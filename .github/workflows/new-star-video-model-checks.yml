@@ -1,0 +1,38 @@
+name: New Star Video Model Checks
+
+on:
+  push:
+    branches:
+      - new-star-own-ai-engine-cpu
+    paths:
+      - "ai-video/**"
+      - ".github/workflows/new-star-video-model-checks.yml"
+  pull_request:
+    paths:
+      - "ai-video/**"
+      - ".github/workflows/new-star-video-model-checks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: new-star-video-model-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  video-model-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2"
+          python -m pip install "Pillow>=10.0" "numpy>=1.24" "imageio-ffmpeg>=0.5"
+      - name: Compile Python modules
+        run: python -m compileall -q ai-video
+      - name: Run model tests
+        run: python -m unittest discover -s ai-video/tests -v
