@@ -3934,6 +3934,16 @@ internal object NativeVideoUploader {
 
         val assetId = draft.optString("mux_asset_id")
         val uploadId = draft.optString("mux_upload_id")
+        val localMuxFile = draft.optString("mux_file_path").takeIf { it.isNotBlank() }?.let {
+            runCatching { File(it).canonicalFile }.getOrNull()
+        }?.takeIf { it.parentFile == context.cacheDir.canonicalFile && it.name.startsWith("newstar_mux_") }
+        if (localMuxFile != null) {
+            // Cancel any SDK-managed background retry before deleting the remote asset.
+            withContext(Dispatchers.Main) {
+                MuxUploadSdk.initialize(context.applicationContext)
+                MuxUploadManager.findUploadByFile(localMuxFile)?.cancel()
+            }
+        }
         var cleaned = false
         if (assetId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
             val result = NativeSupabase.invokeFunction(
@@ -3978,13 +3988,7 @@ internal object NativeVideoUploader {
             }
         }
         if (cleaned) {
-            draft.optString("mux_file_path").takeIf { it.isNotBlank() }?.let { path ->
-                runCatching {
-                    val file = File(path).canonicalFile
-                    if (file.parentFile == context.cacheDir.canonicalFile &&
-                        file.name.startsWith("newstar_mux_")) file.delete()
-                }
-            }
+            runCatching { localMuxFile?.delete() }
             NativeUploadDraftStore.clear(context, session.userId)
         }
         cleaned
