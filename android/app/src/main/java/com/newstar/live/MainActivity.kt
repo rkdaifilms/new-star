@@ -1050,7 +1050,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
             val roomFocusFilter = focusedRoomId?.takeIf { it.isNotBlank() }
                 ?.let { "&id=eq.${Uri.encode(it)}" }.orEmpty()
             val rows = NativeSupabase.get(
-                "/rest/v1/live_rooms?select=id,creator_id,room_title,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true$roomFocusFilter&order=started_at.desc&limit=50",
+                "/rest/v1/live_rooms?select=id,creator_id,room_title,room_description,hashtags,affiliate_url,location_name,visibility,capture_width,capture_height,stream_playback_url,viewer_count,room_type,started_at&is_live=eq.true&visibility=eq.public$roomFocusFilter&order=started_at.desc&limit=50",
                 session
             )
             val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
