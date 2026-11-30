@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
     private var queuedGamingTitle: String? = null
     private var queuedGamingShareSystemAudio = false
     private var pendingGamingShareSystemAudio = false
+    private var pendingGamingCaptureWidth = 1920
+    private var pendingGamingCaptureHeight = 1080
     private val oauthSession = mutableStateOf<NativeSession?>(null)
     private val notificationCreatorId = mutableStateOf<String?>(null)
     private val notificationRowId = mutableStateOf<String?>(null)
@@ -123,6 +125,8 @@ class MainActivity : ComponentActivity() {
         val roomId = pendingGamingRoomId
         val whip = pendingGamingWhip
         val shareSystemAudio = pendingGamingShareSystemAudio
+        val captureWidth = pendingGamingCaptureWidth
+        val captureHeight = pendingGamingCaptureHeight
         pendingGamingSession = null
         pendingGamingRoomId = null
         pendingGamingWhip = null
@@ -136,6 +140,8 @@ class MainActivity : ComponentActivity() {
                 putExtra(GamingStreamService.WHIP_URL, whip)
                 putExtra(GamingStreamService.INCLUDE_MIC, micGranted)
                 putExtra(GamingStreamService.INCLUDE_SYSTEM_AUDIO, shareSystemAudio && micGranted)
+                putExtra(GamingStreamService.CAPTURE_WIDTH, captureWidth)
+                putExtra(GamingStreamService.CAPTURE_HEIGHT, captureHeight)
             }
             ContextCompat.startForegroundService(this, intent)
         } else if (session != null && roomId != null) {
@@ -364,13 +370,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun prepareGaming(session: NativeSession, title: String, shareSystemAudio: Boolean) {
+    private fun prepareGaming(session: NativeSession, title: String, shareSystemAudio: Boolean, captureWidth: Int) {
+        val safeWidth = if (captureWidth >= 1920) 1920 else 1280
+        val safeHeight = if (safeWidth == 1920) 1080 else 720
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            createGamingRoom(session, title, true, shareSystemAudio)
+            createGamingRoom(session, title, true, shareSystemAudio, safeWidth, safeHeight)
         } else {
             queuedGamingSession = session
             queuedGamingTitle = title
             queuedGamingShareSystemAudio = shareSystemAudio
+            pendingGamingCaptureWidth = safeWidth
+            pendingGamingCaptureHeight = safeHeight
             microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -379,7 +389,9 @@ class MainActivity : ComponentActivity() {
         session: NativeSession,
         title: String,
         micGranted: Boolean,
-        shareSystemAudio: Boolean
+        shareSystemAudio: Boolean,
+        captureWidth: Int = 1920,
+        captureHeight: Int = 1080
     ) {
         lifecycleScope.launch {
             try {
@@ -395,6 +407,8 @@ class MainActivity : ComponentActivity() {
                 pendingGamingWhip = response.getString("whip_url")
                 pendingGamingShareSystemAudio = shareSystemAudio && micGranted &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+                pendingGamingCaptureWidth = captureWidth
+                pendingGamingCaptureHeight = captureHeight
                 activeGamingRoomId = roomId
                 activeGamingRoomState.value = roomId
                 activeGamingSession = session
@@ -443,7 +457,7 @@ private fun NativeApp(
     referralId: String?,
     onGoogleSignIn: () -> Unit,
     gamingRoomId: String?,
-    onStartGaming: (NativeSession, String, Boolean) -> Unit,
+    onStartGaming: (NativeSession, String, Boolean, Int) -> Unit,
     onStopGaming: (NativeSession) -> Unit
 ) {
     val context = LocalContext.current
@@ -914,7 +928,7 @@ private fun NativeApp(
                 "Gaming" -> NativeGamingScreen(
                     session = session!!,
                     roomId = gamingRoomId,
-                    onStart = { title, shareAudio -> onStartGaming(session!!, title, shareAudio) },
+                    onStart = { title, shareAudio, captureWidth -> onStartGaming(session!!, title, shareAudio, captureWidth) },
                     onStop = { onStopGaming(session!!) },
                     onBack = { navigateBack() }
                 )
