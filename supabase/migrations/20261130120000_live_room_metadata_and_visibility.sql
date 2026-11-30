@@ -24,3 +24,48 @@ end $$;
 create index if not exists live_rooms_public_active_started_idx
   on public.live_rooms (started_at desc)
   where is_live = true and visibility = 'public';
+
+-- Apply a restrictive guard as well as a permissive policy so an older broad
+-- SELECT policy cannot expose private room metadata through PostgREST.
+create or replace function public.can_view_live_room(
+  p_room_id uuid,
+  p_creator_id uuid,
+  p_visibility text
+) returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select
+    coalesce(p_visibility, 'public') = 'public'
+    or p_creator_id = auth.uid()
+    or exists (
+      select 1
+      from public.live_room_participants participant
+      where participant.room_id = p_room_id
+        and participant.user_id = auth.uid()
+        and participant.status = 'admitted'
+    );
+$$;
+
+revoke all on function public.can_view_live_room(uuid, uuid, text) from public;
+grant execute on function public.can_view_live_room(uuid, uuid, text) to anon, authenticated;
+
+alter table public.live_rooms enable row level security;
+
+drop policy if exists live_rooms_visibility_select on public.live_rooms;
+create policy live_rooms_visibility_select
+  on public.live_rooms
+  as permissive
+  for select
+  to anon, authenticated
+  using (public.can_view_live_room(id, creator_id, visibility));
+
+drop policy if exists live_rooms_visibility_guard on public.live_rooms;
+create policy live_rooms_visibility_guard
+  on public.live_rooms
+  as restrictive
+  for select
+  to anon, authenticated
+  using (public.can_view_live_room(id, creator_id, visibility));
