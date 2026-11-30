@@ -26,6 +26,22 @@ function json(body: unknown, status: number, headers: Record<string, string>) {
     headers: { ...headers, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
+async function validateMuxSigningConfig(): Promise<{ configured: boolean; valid: boolean }> {
+  const keyId = Deno.env.get("MUX_SIGNING_KEY_ID")?.trim() || "";
+  const encoded = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim() || "";
+  if (!keyId || !encoded) return { configured: false, valid: false };
+  try {
+    const decoded = atob(encoded.replace(/\s+/g, ""));
+    const pem = decoded.includes("BEGIN PRIVATE KEY") ? decoded : encoded;
+    const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
+    if (!match) return { configured: true, valid: false };
+    const binary = atob(match[1].replace(/\s+/g, ""));
+    const der = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    return { configured: true, valid: true };
+  } catch { return { configured: true, valid: false }; }
+}
+
 function muxAuthHeader() {
   const id = Deno.env.get("MUX_TOKEN_ID")?.trim();
   const secret = Deno.env.get("MUX_TOKEN_SECRET")?.trim();
@@ -96,7 +112,8 @@ Deno.serve(async (req: Request) => {
   try {
     if (action === "health") {
       await muxRequest("/video/v1/assets?limit=1");
-      return json({ ok: true, provider: "mux", api: "reachable", user_id: auth.user.id }, 200, headers);
+      const signing = await validateMuxSigningConfig();
+      return json({ ok: true, provider: "mux", api: "reachable", user_id: auth.user.id, signing_key_configured: signing.configured, signing_key_valid: signing.valid }, 200, headers);
     }
 
     if (action === "create-upload") {
