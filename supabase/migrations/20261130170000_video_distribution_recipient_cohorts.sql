@@ -42,6 +42,18 @@ begin
     return 0;
   end if;
 
+  -- Serialize concurrent refill attempts so they cannot assign more than the stage target.
+  perform 1
+  from private.video_distribution_state ds
+  where ds.video_id = p_video_id
+    and ds.stage_number = p_stage_number
+    and ds.status = 'active'
+    and ds.video_type = 'short'
+  for update;
+  if not found then
+    return 0;
+  end if;
+
   select v.user_id
     into v_creator
   from public.videos v
