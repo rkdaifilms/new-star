@@ -192,7 +192,7 @@ Deno.serve(async (req: Request) => {
     if (error) {
       const safeMessages = [
         "Active LIVE room not found.", "You cannot send a gift to your own LIVE room.",
-        "Creator is not eligible for LIVE gifts yet.", "Follow approval is required before gifting this creator.",
+        "Follow approval is required before gifting this creator.",
         "LIVE gift commission is not configured or enabled.", "Wallet not found.", "Insufficient coins.",
         "Coin deduction failed.", "LIVE gift rate limit reached. Please wait a minute.",
         "Gift name or coin price is invalid."
