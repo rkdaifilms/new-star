@@ -593,7 +593,7 @@ Deno.test("private speech health reports only installed Piper voice languages", 
   const health = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-worker-health.ts", import.meta.url));
   const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
   if (!worker.includes('"supported_languages": ready_languages') ||
-      !health.includes("supportedLanguages: Array.isArray(data.supported_languages)") ||
+      !health.includes("supportedLanguages: Array.isArray(data.supported_languages)") || !health.includes("[-_][a-z0-9]{2,8}") ||
       !gateway.includes("supportedLanguages: speech.supportedLanguages || []")) {
     throw new Error("Voice status must report the exact installed language voice set, not claim universal coverage");
   }
