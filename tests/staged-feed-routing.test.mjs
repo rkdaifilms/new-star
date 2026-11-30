@@ -126,3 +126,16 @@ test("cohort refill rotates fairly instead of starving videos beyond the first b
   assert.match(fairRefillMigration, /last_sign_in_at >= now\(\) - interval '30 days'/);
   assert.match(fairRefillMigration, /not exists \(\s*select 1 from private\.video_distribution_recipients prior/);
 });
+
+
+const recoveryMigration = await readFile(new URL("../supabase/migrations/20261130184000_recover_dormant_distribution_recipients.sql", import.meta.url), "utf8");
+
+test("dormant pending recipients expire and can recover when that viewer returns", () => {
+  assert.match(recoveryMigration, /status = 'expired'/);
+  assert.match(recoveryMigration, /queued_at < now\(\) - interval '7 days'/);
+  assert.match(recoveryMigration, /status = 'pending', queued_at = now\(\)/);
+  assert.match(recoveryMigration, /r\.recipient_id = v_viewer/);
+  assert.match(recoveryMigration, /r\.status = 'expired'/);
+  assert.match(recoveryMigration, /status in \('pending','delivered','expired'\)/);
+  assert.match(recoveryMigration, /r\.status = 'pending'/);
+});
