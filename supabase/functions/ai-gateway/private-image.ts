@@ -20,6 +20,8 @@ export async function privateImageGeneration(
   prompt: string,
   aspectRatio: string,
   imageSize: string,
+  sourceImage = "",
+  sourceMimeType = "",
 ): Promise<PrivateImageResult> {
   const endpoint = privateImageEndpoint(baseUrl);
   if (!endpoint || apiKey.trim().length < 32) {
@@ -30,7 +32,7 @@ export async function privateImageGeneration(
       method: "POST",
       redirect: "error",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, aspect_ratio: aspectRatio, image_size: imageSize }),
+      body: JSON.stringify({ prompt, aspect_ratio: aspectRatio, image_size: imageSize, image: sourceImage || undefined, mime_type: sourceImage ? sourceMimeType : undefined }),
     }, 120000);
     const parsed = await readWorkerJson(response, 16 * 1024 * 1024);
     const data = parsed.ok ? parsed.value : {};
