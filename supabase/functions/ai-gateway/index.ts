@@ -1439,9 +1439,7 @@ Deno.serve(async (req: Request) => {
         providers: {
           newStarHostedModelConfigured: hosted.configured,
           newStarApiPrimary: true,
-          openai: false,
-          gemini: false,
-          openrouter: false
+          openai: false, gemini: false, openrouter: false
         },
         capabilities: {
           chat: { supported: true, configured: hosted.configured, reachable: hosted.reachable, modelAvailable: hosted.modelAvailable },
