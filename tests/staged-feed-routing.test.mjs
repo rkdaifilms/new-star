@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const native = await readFile(new URL("../android/app/src/main/java/com/newstar/live/MainActivity.kt", import.meta.url), "utf8");
+const nativeTracker = await readFile(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoWatchTracker.kt", import.meta.url), "utf8");
 
 test("home feed uses staged recommendation RPC, not an unrestricted table fallback", () => {
   const start = html.indexOf("async function loadFeed()");
@@ -37,4 +38,14 @@ test("native Android home feed uses the same staged RPC and never bypasses it", 
   assert.doesNotMatch(body, /get_recommended_video_feed\(/);
   assert.doesNotMatch(body, /rest\/v1\/videos\?select=.*created_at\.desc/);
   assert.match(body, /Recommended feed response invalid/);
+});
+
+test("native feed records idempotent impressions only on actual feed playback", () => {
+  assert.match(native, /feedSurface = "short_feed"/);
+  assert.match(native, /feedSurface = "long_feed"/);
+  assert.match(nativeTracker, /if \(!impressionRecorded && feedSurface in setOf\("short_feed", "long_feed"\)\)/);
+  assert.match(nativeTracker, /\/rest\/v1\/rpc\/record_video_feed_impression/);
+  assert.match(nativeTracker, /\.put\("p_video_id", videoId\)/);
+  assert.match(nativeTracker, /\.put\("p_surface", feedSurface\)/);
+  assert.match(nativeTracker, /impressionRecorded = true/);
 });
