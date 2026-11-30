@@ -7,6 +7,9 @@ on:
       - "tests/upload-publish-flow.test.mjs"
       - ".github/workflows/upload-publish-flow-check.yml"
       - "android/app/src/main/java/com/newstar/live/NativeScreens.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeMuxChunkUploader.kt"
+      - "android/app/src/main/java/com/newstar/live/NativeMuxChunkUploaderTest.kt"
+      - "android/app/src/test/java/com/newstar/live/NativeMuxChunkUploaderTest.kt"
       - "android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt"
       - "android/app/src/main/java/com/newstar/live/NativeVideoUploadPolicy.kt"
   push:
