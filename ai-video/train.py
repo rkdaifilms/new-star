@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True, help="folder containing one subfolder per clip, each with ordered frame images")
     parser.add_argument("--manifest", required=True, help="dataset permission/provenance JSON")
-    parser.add_argument("--output", default="artifacts/newstar-video-v0.pt")
+    parser.add_argument("--output", default="artifacts/newstar-video-v2.pt")
     parser.add_argument("--steps", type=int, default=1000)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--frames", type=int, default=8)
@@ -64,7 +64,7 @@ def main():
                 print(json.dumps({"step": step, "loss": losses[-1]}), flush=True)
             if step >= args.steps:
                 break
-    payload = {"format": "new-star-video-ddpm-v1", "config": {
+    payload = {"format": "new-star-video-ddpm-v2", "config": {
         "channels": args.channels, "frames": args.frames, "size": args.size,
         "diffusion_steps": schedule.steps}, "state_dict": model.cpu().state_dict(),
         "losses": losses, "dataset_audit": audit, "seed": args.seed}
