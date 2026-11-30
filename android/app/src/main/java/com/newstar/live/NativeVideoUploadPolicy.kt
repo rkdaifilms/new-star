@@ -41,6 +41,27 @@ object NativeVideoUploadPolicy {
         return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS) "short" else "long"
     }
 
+    fun normalizeUploadFormat(format: String): String {
+        val normalized = format.trim().lowercase()
+        require(normalized == "short" || normalized == "long") { "Video format चुनें: Short या Long." }
+        return normalized
+    }
+
+    fun requireUploadFormatDuration(durationSeconds: Long, format: String) {
+        require(durationSeconds in 1L..MAX_VIDEO_DURATION_SECONDS.toLong()) {
+            "वीडियो की अवधि 1 सेकंड से 10 मिनट के बीच होनी चाहिए।"
+        }
+        when (normalizeUploadFormat(format)) {
+            "short" -> require(durationSeconds <= MAX_SHORT_DURATION_SECONDS.toLong()) {
+                "Short वीडियो की अवधि अधिकतम 60 सेकंड हो सकती है। Long · 16:9 चुनें।"
+            }
+            "long" -> Unit
+        }
+    }
+
+    fun aspectRatioSetting(format: String): String =
+        if (normalizeUploadFormat(format) == "short") "9:16" else "16:9"
+
     fun uniqueWorkName(userId: String): String {
         val normalized = userId.trim()
         require(normalized.isNotEmpty()) { "A user ID is required for a unique upload." }
