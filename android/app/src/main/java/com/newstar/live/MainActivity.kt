@@ -2988,6 +2988,7 @@ private fun NativeHome(
                                     session = session,
                                     isActive = active,
                                     immersive = false,
+                                    feedSurface = "long_feed",
                                     onOpenCreator = onOpenCreator
                                 )
                             }
@@ -2998,6 +2999,7 @@ private fun NativeHome(
                                 isActive = active,
                                 immersive = true,
                                 fullScreenShorts = shortsFullScreen,
+                                feedSurface = "short_feed",
                                 onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator
                             )
@@ -3095,7 +3097,8 @@ internal fun NativeVideoCard(
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
-    showPlayerControls: Boolean = !immersive
+    showPlayerControls: Boolean = !immersive,
+    feedSurface: String? = null
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
@@ -3380,7 +3383,7 @@ internal fun NativeVideoCard(
         }
     }
     val watchTracker = remember(exoPlayer, video.id, session?.userId, session?.accessToken) {
-        exoPlayer?.let { NativeVideoWatchTracker(session, video.id, it) }
+        exoPlayer?.let { NativeVideoWatchTracker(session, video.id, it, feedSurface) }
     }
     DisposableEffect(watchTracker) {
         onDispose { watchTracker?.close() }
