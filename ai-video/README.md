@@ -17,11 +17,12 @@ A from-scratch research baseline: a 3D convolutional U-Net trained with a DDPM n
 dataset/
   clip-0001/frame-0001.jpg
   clip-0001/frame-0002.jpg
+  clip-0001/caption.txt
   clip-0002/frame-0001.jpg
   clip-0002/frame-0002.jpg
 ```
 
-Provide a JSON manifest with truthful dataset_name, source, license and permission_basis. Use only material you have rights to use. The audit hashes every frame but cannot independently verify license claims.
+Put a truthful text prompt/caption in each clip folder's `caption.txt` file. The model learns only weak UTF-8 byte-token associations from paired examples; it is not a pretrained language model. Provide a JSON manifest with truthful dataset_name, source, license and permission_basis. Use only material you have rights to use. The audit hashes every frame but cannot independently verify license claims.
 
 ## Train
 
@@ -37,7 +38,7 @@ CPU is suitable only for tiny experiments and may be very slow. For meaningful t
 ## Sample
 
 ```sh
-python ai-video/generate.py --checkpoint artifacts/newstar-video-v0.pt --output ./sample-frames --device cpu
+python ai-video/generate.py --checkpoint artifacts/newstar-video-v0.pt --prompt 'a red bicycle moving along a quiet road' --output ./sample-frames --device cpu
 ```
 
-The output is a folder of PNG frames. Do not present this baseline as a production text-to-video generator.
+The output is a folder of PNG frames. Prompt control is experimental and only learns patterns represented by paired training captions. It is not a production text-to-video generator.
