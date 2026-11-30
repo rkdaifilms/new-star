@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.*
 import java.net.HttpURLConnection
@@ -25,6 +27,8 @@ internal class NativeWhepViewer private constructor(
     private val endpoint: String
 ) {
     private val stopped = AtomicBoolean(false)
+    private val mutableConnectionState = MutableStateFlow("Cloudflare LIVE से connection बनाया जा रहा है…")
+    val connectionState = mutableConnectionState.asStateFlow()
     @Volatile private var resourceUrl: String? = null
     @Volatile private var renderer: SurfaceViewRenderer? = null
     @Volatile private var video: VideoTrack? = null
@@ -45,6 +49,30 @@ internal class NativeWhepViewer private constructor(
         renderer = null
     }
 
+    private fun updateIceState(state: PeerConnection.IceConnectionState) {
+        if (stopped.get()) return
+        mutableConnectionState.value = when (state) {
+            PeerConnection.IceConnectionState.NEW -> "LIVE host से connection तैयार हो रहा है…"
+            PeerConnection.IceConnectionState.CHECKING -> "LIVE host से सुरक्षित connection बनाया जा रहा है…"
+            PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> "LIVE host connected"
+            PeerConnection.IceConnectionState.DISCONNECTED -> "Network connection रुका है; reconnect का इंतज़ार है…"
+            PeerConnection.IceConnectionState.FAILED -> "LIVE connection fail हुआ। Network जाँचकर दोबारा कोशिश करें।"
+            PeerConnection.IceConnectionState.CLOSED -> "LIVE playback बंद है।"
+        }
+    }
+
+    private fun updatePeerState(state: PeerConnection.PeerConnectionState) {
+        if (stopped.get()) return
+        when (state) {
+            PeerConnection.PeerConnectionState.CONNECTING -> mutableConnectionState.value = "LIVE host से connect हो रहा है…"
+            PeerConnection.PeerConnectionState.CONNECTED -> mutableConnectionState.value = "LIVE host connected"
+            PeerConnection.PeerConnectionState.DISCONNECTED -> mutableConnectionState.value = "Network connection रुका है; reconnect का इंतज़ार है…"
+            PeerConnection.PeerConnectionState.FAILED -> mutableConnectionState.value = "LIVE connection fail हुआ। Network जाँचकर दोबारा कोशिश करें।"
+            PeerConnection.PeerConnectionState.CLOSED -> mutableConnectionState.value = "LIVE playback बंद है।"
+            else -> Unit
+        }
+    }
+
     private fun onTrack(track: MediaStreamTrack) {
         when (track.kind()) {
             "video" -> {
@@ -60,6 +88,7 @@ internal class NativeWhepViewer private constructor(
     suspend fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         renderer?.let { target -> runCatching { video?.removeSink(target) } }
+        mutableConnectionState.value = "LIVE playback बंद है।"
         renderer = null
         video = null
         resourceUrl?.let { location ->
@@ -133,7 +162,7 @@ internal class NativeWhepViewer private constructor(
             val observer = object : PeerConnection.Observer {
                 var viewer: NativeWhepViewer? = null
                 override fun onSignalingChange(s: PeerConnection.SignalingState) {}
-                override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {}
+                override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) { viewer?.updateIceState(s) }
                 override fun onIceConnectionReceivingChange(receiving: Boolean) {}
                 override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
                 override fun onIceCandidate(candidate: IceCandidate) {}
@@ -148,7 +177,7 @@ internal class NativeWhepViewer private constructor(
                 override fun onTrack(transceiver: RtpTransceiver) {
                     transceiver.receiver.track()?.let { viewer?.onTrack(it) }
                 }
-                override fun onConnectionChange(s: PeerConnection.PeerConnectionState) {}
+                override fun onConnectionChange(s: PeerConnection.PeerConnectionState) { viewer?.updatePeerState(s) }
                 override fun onStandardizedIceConnectionChange(s: PeerConnection.IceConnectionState) {}
             }
             val config = PeerConnection.RTCConfiguration(
@@ -198,7 +227,7 @@ internal fun NativeWhepLiveViewer(whepUrl: String) {
         loading = true
         try {
             viewer = NativeWhepViewer.start(context, whepUrl)
-            message = "LIVE host video/audio connected."
+            message = "SDP exchange पूरा हुआ; media connection का इंतज़ार है…"
         } catch (e: Exception) {
             message = e.message ?: "LIVE playback connect नहीं हो पाया।"
         } finally { loading = false }
@@ -214,6 +243,8 @@ internal fun NativeWhepLiveViewer(whepUrl: String) {
         if (loading) CircularProgressIndicator()
         Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         viewer?.let { active ->
+            val connectionState by active.connectionState.collectAsState()
+            Text(connectionState, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val renderer = remember(active) { SurfaceViewRenderer(context) }
             DisposableEffect(active, renderer) {
                 active.attach(renderer)
