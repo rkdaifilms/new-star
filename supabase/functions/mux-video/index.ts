@@ -120,6 +120,20 @@ Deno.serve(async (req: Request) => {
       }, 200, headers);
     }
 
+    if (action === "asset-status") {
+      const id = String(body?.asset_id || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(id)) return json({ error: "Invalid Mux asset ID." }, 400, headers);
+      const asset = await muxRequest("/video/v1/assets/" + encodeURIComponent(id));
+      const playback = Array.isArray(asset.playback_ids) ? asset.playback_ids : [];
+      return json({
+        ok: true, provider: "mux", asset_id: asset.id, status: asset.status,
+        duration: asset.duration || null, aspect_ratio: asset.aspect_ratio || null,
+        max_stored_resolution: asset.max_stored_resolution || null,
+        playback_ids: playback.map((item: any) => ({ id: item.id, policy: item.policy })),
+        errors: asset.errors || null,
+      }, 200, headers);
+    }
+
     if (action === "create-live") {
       const title = String(body?.title || "New Star Live").trim().slice(0, 100) || "New Star Live";
       const stream = await muxRequest("/video/v1/live-streams", "POST", {
