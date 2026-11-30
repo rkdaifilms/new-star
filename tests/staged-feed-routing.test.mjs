@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const native = await readFile(new URL("../android/app/src/main/java/com/newstar/live/MainActivity.kt", import.meta.url), "utf8");
 const nativeTracker = await readFile(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoWatchTracker.kt", import.meta.url), "utf8");
+const cohortMigration = await readFile(new URL("../supabase/migrations/20261130170000_video_distribution_recipient_cohorts.sql", import.meta.url), "utf8");
 
 test("home feed uses staged recommendation RPC, not an unrestricted table fallback", () => {
   const start = html.indexOf("async function loadFeed()");
@@ -48,4 +49,35 @@ test("native feed records idempotent impressions only on actual feed playback", 
   assert.match(nativeTracker, /\.put\("p_video_id", videoId\)/);
   assert.match(nativeTracker, /\.put\("p_surface", feedSurface\)/);
   assert.match(nativeTracker, /impressionRecorded = true/);
+});
+
+test("web and native feeds prioritize assigned stage-cohort videos before ranked results", () => {
+  const webStart = html.indexOf("async function loadFeed()");
+  const webEnd = html.indexOf("async function getFollowingIds()", webStart);
+  const webBody = html.slice(webStart, webEnd);
+  assert.match(webBody, /get_video_distribution_cohort_feed/);
+  assert.match(webBody, /\.\.\.cohortVideos,\.\.\.rankedVideos/);
+  assert.match(webBody, /seenVideoIds/);
+
+  const nativeStart = native.indexOf("suspend fun load(");
+  const nativeEnd = native.indexOf("suspend fun loadFollowing(", nativeStart);
+  const nativeBody = native.slice(nativeStart, nativeEnd);
+  assert.match(nativeBody, /get_video_distribution_cohort_feed/);
+  assert.match(nativeBody, /orderedRows\.putIfAbsent/);
+  assert.match(nativeBody, /orderedRows\.values\.take\(PAGE_SIZE\)/);
+});
+
+test("recipient cohort migration uses unique eligible recipients and playback-confirmed delivery", () => {
+  assert.match(cohortMigration, /create table if not exists private\.video_distribution_recipients/);
+  assert.match(cohortMigration, /primary key \(video_id, stage_number, recipient_id\)/);
+  assert.match(cohortMigration, /last_sign_in_at >= now\(\) - interval '30 days'/);
+  assert.match(cohortMigration, /email_confirmed_at is not null/);
+  assert.match(cohortMigration, /public\.user_blocks/);
+  assert.match(cohortMigration, /not exists \(\s*select 1 from private\.video_feed_impressions/);
+  assert.match(cohortMigration, /after insert or update of stage_number on private\.video_distribution_state/);
+  assert.match(cohortMigration, /get_video_distribution_cohort_feed/);
+  assert.match(cohortMigration, /status = 'delivered'/);
+  assert.match(cohortMigration, /after insert on private\.video_feed_impressions/);
+  assert.match(cohortMigration, /grant execute on function public\.get_video_distribution_cohort_feed.*to authenticated/);
+  assert.match(cohortMigration, /revoke all on private\.video_distribution_recipients from anon, authenticated/);
 });
