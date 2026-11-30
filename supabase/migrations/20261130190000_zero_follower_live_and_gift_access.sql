@@ -74,7 +74,7 @@ begin
   -- self-gift, private-profile, commission, idempotency and rate-limit checks.
   v_updated := regexp_replace(
     v_def,
-    'if not \\(v_followers >= 5000.*?end if;',
+    'if not \(v_followers >= 5000.*?end if;',
     '  -- LIVE coin gifting is available to every creator, including zero-follower creators.',
     'i'
   );
