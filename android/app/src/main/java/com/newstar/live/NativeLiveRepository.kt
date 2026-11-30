@@ -580,6 +580,35 @@ internal object NativeLiveRepository {
             throw IllegalStateException(result.optString("error", "LIVE permission update नहीं हुआ।"))
         }
     }
+    suspend fun getDiscoveryRooms(session: NativeSession, limit: Int = 50): JSONArray {
+        val response = NativeSupabase.post(
+            "/rest/v1/rpc/get_live_discovery_rooms",
+            JSONObject().put("p_limit", limit.coerceIn(1, 50)),
+            session
+        )
+        return JSONObject(response).optJSONArray("rooms") ?: JSONArray()
+    }
+
+    suspend fun recordDiscoveryEvent(
+        roomId: String,
+        eventType: String,
+        session: NativeSession,
+        watchSeconds: Int = 0
+    ) {
+        require(roomId.isNotBlank())
+        require(eventType in setOf("impression", "watch", "like", "comment", "share", "follow", "hide", "report"))
+        require(watchSeconds in 0..30 && (eventType == "watch" || watchSeconds == 0))
+        NativeSupabase.post(
+            "/rest/v1/rpc/record_live_discovery_event",
+            JSONObject()
+                .put("p_event_id", java.util.UUID.randomUUID().toString())
+                .put("p_room_id", roomId)
+                .put("p_event_type", eventType)
+                .put("p_watch_seconds", watchSeconds),
+            session
+        )
+    }
+
 }
 
 /**
