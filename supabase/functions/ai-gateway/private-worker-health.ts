@@ -59,7 +59,7 @@ export async function probePrivateWorker(
       modelLoaded,
       service: typeof data.service === "string" ? data.service.slice(0, 80) : null,
       supportedLanguages: Array.isArray(data.supported_languages)
-        ? data.supported_languages.filter((value: unknown): value is string => typeof value === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i.test(value)).slice(0, 100)
+        ? data.supported_languages.filter((value: unknown): value is string => typeof value === "string" && /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})?$/i.test(value)).slice(0, 100)
         : [],
     };
   } catch (error) {
