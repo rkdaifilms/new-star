@@ -33,8 +33,13 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const token = Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+  // Use the same normalized Stream credentials as the native TUS upload proxy.
+  // This avoids accidental 10000/401 auth failures from pasted whitespace or a Bearer prefix.
+  const token = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
+    ?.trim()
+    .replace(/^Bearer\\s+/i, "")
+    .trim();
   if (!url || !anon || !service) return json({ error: "Server configuration incomplete." }, 503, headers);
 
   const authorization = req.headers.get("authorization") || "";
@@ -1112,7 +1117,13 @@ Deno.serve(async (req: Request) => {
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.success || !payload?.result?.uid) {
       console.error("Cloudflare live input creation failed:", response.status, payload?.errors || payload);
-      return json({ error: response.status === 403 ? "Cloudflare denied live-input creation. Check that the token has Stream Write permission and Live is enabled on the account." : "Cloudflare could not create a live input.", providerStatus: response.status }, 502, headers);
+      const authFailure = response.status === 401 || response.status === 403;
+      return json({
+        error: authFailure
+          ? "Cloudflare rejected the Stream API token. Check that CLOUDFLARE_STREAM_TOKEN is active, has Stream Write permission, and belongs to CLOUDFLARE_ACCOUNT_ID; confirm Live is enabled on the account."
+          : "Cloudflare could not create a live input.",
+        providerStatus: response.status
+      }, 502, headers);
     }
     input = payload.result;
   }
