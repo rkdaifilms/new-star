@@ -18,6 +18,8 @@ import androidx.work.WorkerParameters
 import androidx.work.ExistingWorkPolicy
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -185,52 +187,50 @@ class NativeVideoUploadWorker(
         ))
 
         return try {
+            coroutineScope {
             val licensedMusicTrackId = inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID)
-            val scanOutcome = NativeCopyrightScan.scan(
-                applicationContext,
-                uri,
-                session,
-                rightsAttested = true,
-                licensedMusicTrackId = licensedMusicTrackId,
-                onStatus = { scanMessage ->
-                    copyrightStatus.set(scanMessage)
-                    setProgress(workDataOf(
-                        "progress" to 0,
-                        "message" to scanMessage,
-                        "copyright_status" to scanMessage
-                    ))
-                    setForeground(
-                        NativeVideoUploadWork.foregroundInfo(
-                            applicationContext,
-                            0,
-                            scanMessage
-                        )
-                    )
-                }
-            )
-            if (!scanOutcome.publishAllowed || scanOutcome.holdUpload || scanOutcome.scanStatus != "no_match") {
-                val reason = if (scanOutcome.scanStatus == "match_found") {
-                    "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
-                } else {
-                    "Copyright जाँच पूरी नहीं हुई। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा।"
-                }
-                throw IllegalStateException(reason)
-            }
-            val scanSessionId = scanOutcome.scanSessionId
-                ?: throw IllegalStateException("Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।")
-            copyrightStatus.set("Copyright Scan: सुरक्षित · Upload शुरू हो रहा है")
-            setProgress(workDataOf(
-                "progress" to 0,
-                "message" to "Copyright Scan पूरा · Upload शुरू हो रहा है…",
-                "copyright_status" to copyrightStatus.get()
-            ))
-            setForeground(
-                NativeVideoUploadWork.foregroundInfo(
+            // Start fingerprinting and the resumable Cloudflare byte transfer together.
+            // The uploader checks this deferred result between chunks and again before
+            // creating the database row, so a match can never become a public video.
+            val scanDeferred = async(Dispatchers.IO) {
+                NativeCopyrightScan.scan(
                     applicationContext,
-                    0,
-                    "Copyright Scan पूरा · Upload शुरू हो रहा है…"
+                    uri,
+                    session,
+                    rightsAttested = true,
+                    licensedMusicTrackId = licensedMusicTrackId,
+                    onStatus = { scanMessage ->
+                        copyrightStatus.set(scanMessage)
+                        setProgress(workDataOf(
+                            "progress" to latestProgress,
+                            "message" to scanMessage,
+                            "copyright_status" to scanMessage
+                        ))
+                        setForeground(
+                            NativeVideoUploadWork.foregroundInfo(
+                                applicationContext,
+                                latestProgress,
+                                scanMessage
+                            )
+                        )
+                    }
                 )
-            )
+            }
+            suspend fun requireClearScanSession(): String {
+                val scanOutcome = scanDeferred.await()
+                if (!scanOutcome.publishAllowed || scanOutcome.holdUpload || scanOutcome.scanStatus != "no_match") {
+                    val reason = if (scanOutcome.scanStatus == "match_found") {
+                        "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
+                    } else {
+                        "Copyright जाँच पूरी नहीं हुई। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा।"
+                    }
+                    throw IllegalStateException(reason)
+                }
+                val scanSessionId = scanOutcome.scanSessionId
+                    ?: throw IllegalStateException("Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।")
+                copyrightStatus.set("Copyright Scan: सुरक्षित · Upload पूरा हो रहा है")
+                return scanSessionId
+            }
             NativeVideoUploader.upload(
                 applicationContext,
                 uri,
@@ -246,8 +246,8 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 licensedMusicTrackId,
                 uploadFormat = inputData.getString(NativeVideoUploadWork.KEY_UPLOAD_FORMAT) ?: "long",
-                checkScan = { scanSessionId },
-                beforeFinalize = { scanSessionId },
+                checkScan = { if (scanDeferred.isCompleted) requireClearScanSession() },
+                beforeFinalize = { requireClearScanSession() },
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
@@ -281,6 +281,7 @@ class NativeVideoUploadWorker(
                 }
             )
             Result.success(workDataOf("progress" to 100, "message" to latestMessage))
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
