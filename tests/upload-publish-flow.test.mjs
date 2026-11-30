@@ -47,6 +47,7 @@ test("manual copyright panel and dead manual check are not exposed", () => {
 
 const nativeScreens = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url), "utf8");
 const muxFunction = readFileSync(new URL("../supabase/functions/mux-video/index.ts", import.meta.url), "utf8");
+const tusUploader = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeMuxTusUploader.kt", import.meta.url), "utf8");
 const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
 const liveFunction = readFileSync(new URL("../supabase/functions/cloudflare-live/index.ts", import.meta.url), "utf8");
 
@@ -57,18 +58,19 @@ test("native Android upload survives gallery providers without persistable URI g
   assert.match(nativeScreens, /fileUriSize/);
 });
 
-test("native Android video upload uses the Mux SDK with authenticated Direct Upload creation", () => {
-  assert.match(nativeScreens, /MuxUploadSdk\.initialize/);
-  assert.match(nativeScreens, /MuxUploadManager\.findUploadByFile/);
-  assert.match(nativeScreens, /MuxUpload\.Builder/);
-  assert.match(nativeScreens, /retriesPerChunk\(5\)/);
+test("native Android video upload uses resumable TUS chunks with authenticated Mux Direct Upload creation", () => {
+  assert.match(nativeScreens, /NativeMuxTusUploader\\.upload/);
+  assert.match(tusUploader, /Tus-Resumable/);
+  assert.match(tusUploader, /Upload-Offset/);
+  assert.match(tusUploader, /application\\/offset\\+octet-stream/);
+  assert.match(tusUploader, /queryOffset/);
   assert.match(nativeScreens, /"action", "create-upload"/);
   assert.match(nativeScreens, /"action", "upload-status"/);
   assert.match(nativeScreens, /video_provider", "mux"/);
   assert.match(nativeScreens, /video-url/);
+  assert.doesNotMatch(nativeScreens, /MuxUpload\\.Builder/);
   assert.doesNotMatch(nativeScreens, /cloudflare-tus-proxy/);
 });
-
 test("native creator profile keeps video type filters compact", () => {
   assert.match(nativeScreens, /Text\("Videos"/);
   assert.match(nativeScreens, /"All Videos" to "All", "Short Videos" to "Shorts", "Long Videos" to "Long"/);
