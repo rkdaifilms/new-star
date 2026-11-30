@@ -95,6 +95,9 @@ def generate(request: ImageRequest, authorization: Optional[str] = Header(defaul
                 raise ValueError("source image too large")
             source_image = Image.open(io.BytesIO(decoded))
             source_image.load()
+            actual_mime = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}.get(source_image.format or "")
+            if actual_mime != request.mime_type:
+                raise ValueError("source image content does not match its MIME type")
             if source_image.width < 1 or source_image.height < 1 or source_image.width * source_image.height > 20_000_000:
                 raise ValueError("source image dimensions exceed the limit")
             source_image = source_image.convert("RGB")
