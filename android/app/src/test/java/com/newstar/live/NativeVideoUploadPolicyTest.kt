@@ -24,13 +24,32 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun galleryDurationValidationAllowsThreeHoursAndRejectsAnythingLonger() {
+    fun galleryDurationValidationAllowsTenMinutesAndThreeHoursButRejectsAnythingLonger() {
+        NativeVideoUploadPolicy.requireSupportedDuration(600L, "gallery")
         NativeVideoUploadPolicy.requireSupportedDuration(10_800L, "gallery")
         try {
             NativeVideoUploadPolicy.requireSupportedDuration(10_801L, "gallery")
             throw AssertionError("Expected gallery duration over three hours to be rejected")
         } catch (_: IllegalArgumentException) {
             // Expected: the server and uploader both cap videos at three hours.
+        }
+    }
+
+    @Test
+    fun fileSizePolicyAllowsExactlyFiveGiBAndRejectsLargerOrUnknownFiles() {
+        NativeVideoUploadPolicy.requireSupportedFileSize(5L * 1024L * 1024L * 1024L)
+        NativeVideoUploadPolicy.requireSupportedFileSize(10L * 1024L * 1024L)
+        try {
+            NativeVideoUploadPolicy.requireSupportedFileSize(5L * 1024L * 1024L * 1024L + 1L)
+            throw AssertionError("Expected a file larger than 5 GiB to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: backend and native uploader share the 5 GiB limit.
+        }
+        try {
+            NativeVideoUploadPolicy.requireSupportedFileSize(-1L)
+            throw AssertionError("Expected unknown file size to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: exact ContentResolver length is required for resumable upload.
         }
     }
 
@@ -151,9 +170,15 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun permanentValidationErrorsAreNotRetried() {
+    fun permanentValidationAndCloudflareCredentialErrorsAreNotRetried() {
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalArgumentException("Unsupported video format"), 0))
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException("Login account missing"), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Upload session failed: Cloudflare rejected the Stream API token; providerStatus: 401"
+        ), 0))
+        assertFalse(NativeVideoUploadPolicy.shouldRetry(IllegalStateException(
+            "Cloudflare upstream returned 403"
+        ), 0))
     }
 
     @Test
