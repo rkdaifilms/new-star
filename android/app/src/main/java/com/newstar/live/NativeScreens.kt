@@ -148,7 +148,7 @@ fun NativeAuthScreen(
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
         Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
@@ -583,11 +583,27 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("@${username.ifBlank { "creator" }}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("@${username.ifBlank { "creator" }}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(
+                        onClick = { editing = !editing },
+                        modifier = Modifier.padding(start = 4.dp).size(32.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                    ) {
+                        Text(if (editing) "✓" else "✎", fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
                 if (bio.isNotBlank()) Text(bio, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -614,7 +630,6 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Button(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit Profile") }
                     OutlinedButton(onClick = { onNavigate("Inbox") }) { Text("💬 Chat / Inbox") }
                 }
             }
@@ -5631,7 +5646,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
         Text("New Star Creator Studio AI", style = MaterialTheme.typography.headlineSmall)
         Text("AI chat · Images · 6–15-second video · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
