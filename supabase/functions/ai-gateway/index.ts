@@ -1233,7 +1233,7 @@ Deno.serve(async (req: Request) => {
             const narration = await callNewStarHostedModel(
               privateModelKey,
               [{ role: "user", content: prompt }],
-              "Write a short, natural spoken voice-over for the creator's 15-second video in " + languageName + ". Keep it concise (about 20 to 30 words), suitable for narration, and faithful to the requested scene. Do not add claims or unrelated events. Return only the words to be spoken."
+              "Write a short, natural spoken voice-over for the creator's " + duration + " video in " + languageName + ". Keep it concise and timed to the clip: about " + (duration === "6s" ? "8 to 12" : duration === "10s" ? "12 to 18" : "20 to 30") + " words. Stay faithful to the requested scene; do not add claims or unrelated events. Return only the words to be spoken."
             );
             const speech = await privateSpeechSynthesis(
               Deno.env.get("NEW_STAR_SPEECH_BASE_URL") || "",
