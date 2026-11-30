@@ -24,7 +24,8 @@ as $function$
     (select min(target) from milestones where target > p_current_target),
     case
       when p_current_target is null or p_current_target < 1 then 200::bigint
-      when p_current_target > 4611686018427387903 then null::bigint
+      when p_current_target >= 9223372036854775807 then null::bigint
+      when p_current_target > 4611686018427387903 then 9223372036854775807::bigint
       else p_current_target * 2
     end
   );
