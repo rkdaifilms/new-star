@@ -76,7 +76,7 @@ begin
     v_def,
     'if not \(v_followers >= 5000.*?end if;',
     '  -- LIVE coin gifting is available to every creator, including zero-follower creators.',
-    'i'
+    'is'
   );
 
   if v_updated = v_def and position(
