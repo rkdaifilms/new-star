@@ -583,11 +583,12 @@ fun NativeProfileScreen(session: NativeSession, onOpenSettings: () -> Unit, onNa
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(fullName.ifBlank { username.ifBlank { session.email.substringBefore("@") } },
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("@${username.ifBlank { "creator" }}", color = androidx.compose.ui.graphics.Color(0xFFD0D0DA))
+                Text("@${username.ifBlank { "creator" }}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (bio.isNotBlank()) Text(bio, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                    color = androidx.compose.ui.graphics.Color(0xFFF0F0F4),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 val creatorLocation = profile?.optString("creator_location_name")
                     ?.takeUnless { it.isBlank() || it == "null" || it == "undefined" }.orEmpty()
