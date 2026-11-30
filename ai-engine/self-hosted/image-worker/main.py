@@ -1,21 +1,24 @@
 import base64
+import binascii
 import io
 import os
 import threading
 
 import torch
-from diffusers import AutoPipelineForText2Image
+from diffusers import AutoPipelineForImage2Image, AutoPipelineForText2Image
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional
-from PIL import Image
+from PIL import Image, ImageOps
 
 app = FastAPI(title="New Star Private Image Worker", docs_url=None, redoc_url=None)
 API_KEY = os.getenv("NEW_STAR_IMAGE_API_KEY", "")
 MODEL_ID = os.getenv("NEW_STAR_IMAGE_MODEL", "stabilityai/sdxl-turbo")
 MODEL_CACHE = os.getenv("NEW_STAR_IMAGE_CACHE", "/models/huggingface")
 _pipeline = None
+_pipeline_mode = None
 _pipeline_lock = threading.Lock()
+Image.MAX_IMAGE_PIXELS = 20_000_000
 _generation_lock = threading.Lock()
 RATIOS = {"1:1": (1, 1), "3:4": (3, 4), "4:3": (4, 3), "9:16": (9, 16), "16:9": (16, 9)}
 
@@ -27,15 +30,22 @@ def require_auth(authorization: Optional[str]) -> None:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-def pipeline():
-    global _pipeline
+def pipeline(for_edit: bool = False):
+    global _pipeline, _pipeline_mode
+    mode = "image_to_image" if for_edit else "text_to_image"
     with _pipeline_lock:
-        if _pipeline is None:
+        if _pipeline is None or _pipeline_mode != mode:
             if not torch.cuda.is_available():
                 raise HTTPException(status_code=503, detail="A CUDA GPU is required by the private image worker")
+            if _pipeline is not None:
+                del _pipeline
+                _pipeline = None
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
             os.makedirs(MODEL_CACHE, exist_ok=True)
             try:
-                _pipeline = AutoPipelineForText2Image.from_pretrained(
+                pipeline_type = AutoPipelineForImage2Image if for_edit else AutoPipelineForText2Image
+                _pipeline = pipeline_type.from_pretrained(
                     MODEL_ID,
                     torch_dtype=torch.float16,
                     variant="fp16",
@@ -43,15 +53,20 @@ def pipeline():
                     cache_dir=MODEL_CACHE,
                 ).to("cuda")
                 _pipeline.enable_attention_slicing()
+                _pipeline_mode = mode
             except Exception as exc:
+                _pipeline = None
+                _pipeline_mode = None
                 raise HTTPException(status_code=503, detail="Private image model weights could not be loaded") from exc
     return _pipeline
 
 
 class ImageRequest(BaseModel):
-    prompt: str = Field(min_length=1, max_length=1800)
+    prompt: str = Field(default="", max_length=1800)
     aspect_ratio: str = Field(default="1:1", min_length=3, max_length=5)
     image_size: str = Field(default="1K", pattern="^(1K|2K|4K)$")
+    image: Optional[str] = Field(default=None, max_length=8_500_000)
+    mime_type: Optional[str] = Field(default=None, max_length=40)
 
 
 @app.get("/health")
@@ -66,29 +81,59 @@ def generate(request: ImageRequest, authorization: Optional[str] = Header(defaul
         raise HTTPException(status_code=400, detail="Unsupported aspect ratio")
     if request.image_size != "1K":
         raise HTTPException(status_code=422, detail="This GPU worker currently supports 1K image output only")
+    if not request.prompt.strip() and not request.image:
+        raise HTTPException(status_code=400, detail="A text prompt or source image is required")
+    source_image = None
+    if request.image:
+        if request.mime_type not in {"image/png", "image/jpeg", "image/webp"}:
+            raise HTTPException(status_code=400, detail="Unsupported source image MIME type")
+        if len(request.image) < 100 or len(request.image) > 8_500_000:
+            raise HTTPException(status_code=413, detail="Source image exceeds the request size limit")
+        try:
+            decoded = base64.b64decode(request.image, validate=True)
+            if len(decoded) > 6 * 1024 * 1024:
+                raise ValueError("source image too large")
+            source_image = Image.open(io.BytesIO(decoded))
+            source_image.load()
+            if source_image.width < 1 or source_image.height < 1 or source_image.width * source_image.height > 20_000_000:
+                raise ValueError("source image dimensions exceed the limit")
+            source_image = source_image.convert("RGB")
+        except (binascii.Error, OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise HTTPException(status_code=400, detail="Source image is invalid or exceeds the supported dimensions") from exc
     ratio_w, ratio_h = RATIOS[request.aspect_ratio]
     # Keep the long edge at 1024 and round dimensions to multiples of 8.
     if ratio_w >= ratio_h:
         width, height = 1024, max(512, int(1024 * ratio_h / ratio_w) // 8 * 8)
     else:
         height, width = 1024, max(512, int(1024 * ratio_w / ratio_h) // 8 * 8)
-    model = pipeline()
+    if source_image is not None:
+        source_image = ImageOps.fit(source_image, (width, height), method=Image.Resampling.LANCZOS)
+    model = pipeline(for_edit=source_image is not None)
     try:
         with _generation_lock:
-            result = model(
-                prompt=request.prompt,
-                width=width,
-                height=height,
-                num_inference_steps=4,
-                guidance_scale=0.0,
-            )
+            if source_image is not None:
+                result = model(
+                    prompt=request.prompt.strip() or "Create a polished, high-quality cartoon-style illustration. Preserve the main subject and composition.",
+                    image=source_image,
+                    strength=0.65,
+                    num_inference_steps=4,
+                    guidance_scale=0.0,
+                )
+            else:
+                result = model(
+                    prompt=request.prompt.strip(),
+                    width=width,
+                    height=height,
+                    num_inference_steps=4,
+                    guidance_scale=0.0,
+                )
         image = result.images[0]
         output = io.BytesIO()
         image.save(output, format="PNG", optimize=True)
         encoded = base64.b64encode(output.getvalue()).decode("ascii")
         if len(encoded) > 12_000_000:
             raise HTTPException(status_code=502, detail="Generated image exceeds the response size limit")
-        return {"image": encoded, "mimeType": "image/png", "width": image.width, "height": image.height, "model": MODEL_ID}
+        return {"image": encoded, "mimeType": "image/png", "width": image.width, "height": image.height, "model": MODEL_ID, "generationMode": "image_to_image" if source_image is not None else "text_to_image"}
     except HTTPException:
         raise
     except Exception as exc:
