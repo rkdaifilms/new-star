@@ -1,6 +1,25 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+function decodeMuxPkcs8(value: string): Uint8Array {
+  const input = value.trim();
+  let pem = input;
+  if (!input.includes("-----BEGIN")) {
+    let decodedText = "";
+    try { decodedText = atob(input.replace(/\\s+/g, "")); } catch { /* raw DER may be supplied */ }
+    if (decodedText.includes("-----BEGIN")) {
+      pem = decodedText;
+    } else {
+      const binary = decodedText || atob(input.replace(/\\s+/g, ""));
+      return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    }
+  }
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\\s\\S]+?)-----END PRIVATE KEY-----/);
+  if (!match) throw new Error("Expected an unencrypted PKCS8 PRIVATE KEY.");
+  const binary = atob(match[1].replace(/\\s+/g, ""));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
 const ALLOWED_ORIGINS = new Set(["https://new-star-nepal.netlify.app","https://new-star-delta.vercel.app","https://new-star-rkdaifilms-8858.vercel.app"]);
 function corsHeaders(req: Request) {
   const origin=req.headers.get("Origin")||"";
@@ -11,13 +30,9 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 function decodeMuxPrivateKey(value: string): Uint8Array {
-  const decoded = atob(value.trim().replace(/\s+/g, ""));
-  const pem = decoded.includes("BEGIN PRIVATE KEY") ? decoded : value;
-  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
-  if (!match) throw new Error("Mux signing private key is not a valid base64-encoded PKCS8 PEM key.");
-  const binary = atob(match[1].replace(/\s+/g, ""));
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return decodeMuxPkcs8(value);
 }
+
 async function createMuxPlaybackToken(playbackId: string): Promise<string> {
   const keyId = Deno.env.get("MUX_SIGNING_KEY_ID")?.trim();
   const privateKeyValue = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim();
