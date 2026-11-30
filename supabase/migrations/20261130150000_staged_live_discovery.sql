@@ -81,7 +81,7 @@ returns jsonb
 language sql
 stable
 security definer
-set search_path = public, auth, pg_temp
+set search_path = ''
 as $$
   with event_metrics as (
     select
