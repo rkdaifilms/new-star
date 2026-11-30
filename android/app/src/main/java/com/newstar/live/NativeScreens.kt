@@ -2329,7 +2329,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var progress by remember { mutableIntStateOf(0) }
     var copyrightWorkStatus by remember { mutableStateOf("") }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("10 मिनट तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 10 मिनट तक Long Video।") }
+    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। 60 सेकंड तक Shorts, 61 सेकंड से 3 घंटे तक Long Video।") }
     var uploading by remember { mutableStateOf(false) }
     var preparingSelection by remember { mutableStateOf(false) }
     var copyrightScanning by remember { mutableStateOf(false) }
@@ -2485,7 +2485,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 600 sec (10 minutes)"
+                "Gallery upload maximum: 10800 sec (3 hours)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
@@ -3488,7 +3488,7 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("Video format · Auto detected", style = MaterialTheme.typography.titleSmall)
         Text(
             if (uploadFormat == "short") "Short · portrait ratio · अधिकतम 60 सेकंड।"
-            else "Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 10 मिनट।",
+            else "Long Video · landscape/square ratio या 60 सेकंड से अधिक · अधिकतम 3 घंटे।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -4051,7 +4051,7 @@ internal object NativeVideoUploader {
             Triple(duration, width, height) to rotation
         } finally { retriever.release() }
         val (duration, width, height) = dimensions
-        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
+        require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 3 घंटे से अधिक है।" }
         val effectiveFormat = NativeVideoUploadPolicy.videoType(duration, width, height, rotation)
         NativeVideoUploadPolicy.requireUploadFormatDuration(duration, effectiveFormat)
         val normalizedUploadFormat = effectiveFormat
