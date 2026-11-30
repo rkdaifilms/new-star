@@ -135,7 +135,7 @@ as $$
       and coalesce(r.visibility, 'public') = 'public'
       and r.creator_id <> auth.uid()::text
   )
-  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(selected) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[] order by selected.score desc, selected.started_at desc), '[]'::jsonb))
+  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(selected) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap','score']::text[] order by selected.score desc, selected.started_at desc), '[]'::jsonb))
   from (
     select e.*, (e.avg_watch_seconds * 1.0)
       + (e.positive_viewers::numeric / greatest(e.impression_count, 1) * 100.0)
