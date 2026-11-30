@@ -66,3 +66,19 @@ test("native creator profile keeps video type filters compact", () => {
   assert.match(nativeScreens, /Text\("Videos"/);
   assert.match(nativeScreens, /"All Videos" to "All", "Short Videos" to "Shorts", "Long Videos" to "Long"/);
 });
+
+
+test("native Android upload supports three-hour gallery videos without extending camera recording", () => {
+  const policy = readFileSync(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoUploadPolicy.kt", import.meta.url), "utf8");
+  assert.match(policy, /MAX_VIDEO_DURATION_SECONDS = 3 \\* 60 \\* 60/);
+  assert.match(policy, /MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 \\* 60/);
+  assert.match(nativeScreens, /Gallery upload maximum: 10800 sec \\(3 hours\\)/);
+  assert.match(nativeScreens, /Long वीडियो: 16:9 · अधिकतम 3 घंटे/);
+  assert.match(tusProxy, /MAX_DURATION_SECONDS = 3 \\* 60 \\* 60/);
+});
+
+test("native publish stays disabled while gallery video is being prepared", () => {
+  assert.match(nativeScreens, /var preparingSelection by remember \\{ mutableStateOf\\(false\\) \\}/);
+  assert.match(nativeScreens, /selected != null && !preparingSelection && !uploading/);
+  assert.match(nativeScreens, /finally \\{\\s*preparingSelection = false/);
+});
