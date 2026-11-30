@@ -1174,6 +1174,11 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
                                                         session
                                                     )
                                                     followingIds = followingIds + creatorId
+                                                    runCatching {
+                                                        NativeLiveRepository.recordDiscoveryEvent(
+                                                            roomId, "follow", session
+                                                        )
+                                                    }
                                                 }
                                             }
                                         } catch (e: Exception) {
