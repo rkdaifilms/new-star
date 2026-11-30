@@ -1376,7 +1376,20 @@ Deno.serve(async (req: Request) => {
     if (imageLimitError || imageAllowed !== true) return json({ ok: false, error: imageLimitError ? "Security rate-limit check unavailable." : "Too many requests. Please wait one minute." }, imageLimitError ? 503 : 429, headers);
 
     if (Deno.env.get("NEW_STAR_AI_MODE") === "self_hosted") {
-      const privateImagePrompt = localizedImagePrompt || (sourceImage ? "Create a polished cartoon-style transformation of this image while preserving its main subject and composition." : "Create a high-quality image based on the creator request.");
+      let privateImagePrompt = localizedImagePrompt || (sourceImage ? "Create a polished cartoon-style transformation of this image while preserving its main subject and composition." : "Create a high-quality image based on the creator request.");
+      const privateImageModelKey = Deno.env.get("NEW_STAR_MODEL_API_KEY") || "";
+      if (localizedImagePrompt && privateImageModelKey.length >= 32) {
+        try {
+          const translatedPrompt = await callNewStarHostedModel(
+            privateImageModelKey,
+            [{ role: "user", content: localizedImagePrompt }],
+            "Convert the creator's image request into a concise, detailed English image-generation or image-editing prompt. Preserve the exact requested subject, composition, style, colors, and purpose. Any requested visible words must remain exactly in the language specified by the creator. Return only the final prompt."
+          );
+          if (translatedPrompt.length > 0 && translatedPrompt.length <= 1800) privateImagePrompt = translatedPrompt;
+        } catch (error) {
+          console.warn("Private image prompt localization failed; using the original creator prompt.", error instanceof Error ? error.message : "UNKNOWN");
+        }
+      }
       const result = await privateImageGeneration(Deno.env.get("NEW_STAR_IMAGE_BASE_URL") || "", Deno.env.get("NEW_STAR_IMAGE_API_KEY") || "", privateImagePrompt, aspectRatio, imageSize, sourceImage, sourceMimeType);
       if (!result.ok) return json({ ok: false, error: result.error, code: "NEW_STAR_PRIVATE_IMAGE_UNAVAILABLE" }, result.status, headers);
       return json({ ok: true, image: result.image, mimeType: result.mimeType, aspectRatio, provider: "new_star_private" }, 200, headers);
