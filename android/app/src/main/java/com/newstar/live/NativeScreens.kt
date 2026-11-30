@@ -2597,7 +2597,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                     sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                     require(sourceWidth > 0 && sourceHeight > 0) { "वीडियो की resolution पढ़ नहीं सके।" }
-                    uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong())
+                    uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight)
                     NativeVideoUploadPolicy.requireSupportedDuration(sourceDurationSeconds.toLong(), source)
                 } finally {
                     retriever.release()
@@ -2830,7 +2830,7 @@ fun NativeUploadScreen(session: NativeSession) {
         if (preparingSelection || uploading || activeUploadWork != null || voiceRecording || copyrightScanning) return
         try { NativeVideoUploadPolicy.normalizedPostLink(affiliateLink) }
         catch (error: Exception) { status = error.message ?: "लिंक सही नहीं है।"; advancedOptionsOpen = true; return }
-        try { uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong()) }
+        try { uploadFormat = NativeVideoUploadPolicy.videoType(sourceDurationSeconds.toLong(), sourceWidth, sourceHeight) }
         catch (error: Exception) { status = error.message ?: "Video format और duration मेल नहीं खाते।"; return }
         if (pendingAudioEdits) {
             status = "पहले ⋮ > Edit में Apply edits करें।"
@@ -3993,7 +3993,7 @@ internal object NativeVideoUploader {
             )
         } finally { retriever.release() }
         require(duration in 1..NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS.toLong() && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 10 मिनट से अधिक है।" }
-        val effectiveFormat = NativeVideoUploadPolicy.videoType(duration)
+        val effectiveFormat = NativeVideoUploadPolicy.videoType(duration, width, height)
         NativeVideoUploadPolicy.requireUploadFormatDuration(duration, effectiveFormat)
         val normalizedUploadFormat = effectiveFormat
         val selectedAspectRatio = NativeVideoUploadPolicy.aspectRatioSetting(normalizedUploadFormat)
