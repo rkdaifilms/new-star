@@ -4195,6 +4195,23 @@ internal object NativeVideoUploader {
             NativeUploadDraftStore.save(context, session.userId, draft)
         }
 
+        // Recover the rare case where Mux finished the bytes but Android died
+        // before the asset ID was persisted in the encrypted local draft.
+        if (streamId.isBlank() && uploadId.matches(Regex("^[A-Za-z0-9_-]{8,128}$"))) {
+            val recovered = NativeSupabase.invokeFunction(
+                "mux-video",
+                JSONObject().put("action", "upload-status").put("upload_id", uploadId),
+                NativeSupabase.validSession(context)?.takeIf { it.userId == session.userId } ?: activeSession
+            )
+            streamId = recovered.optString("asset_id")
+            if (streamId.isNotBlank()) {
+                draft.put("mux_asset_id", streamId)
+                draft.put("stream_id", streamId)
+                draft.put("offset", size)
+                NativeUploadDraftStore.save(context, session.userId, draft)
+            }
+        }
+
         if (streamId.isBlank()) {
             withContext(Dispatchers.Main) { onStatus("Mux Direct Upload शुरू हो रहा है…") }
             val uploadFile = requireNotNull(resolvedVideoFile) { "Mux upload cache फ़ाइल उपलब्ध नहीं है।" }
