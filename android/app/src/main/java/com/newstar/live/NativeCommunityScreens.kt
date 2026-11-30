@@ -294,12 +294,13 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                     preparedRoom = prepared.getString("room_id")
                     val sfuHealth = NativeLiveRepository.getSfuHealth(session)
                     val useSfu = sfuHealth.optBoolean("configured")
+                    val iceServers = NativeLiveRepository.getIceServers(session)
                     if (useSfu) {
                         val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
                             org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
                                 .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
                         if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
+                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted, iceServers = iceServers)
                         createdPublisher = sfuPublisher
                         roomId = preparedRoom
                         publisher = sfuPublisher
@@ -308,7 +309,7 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                         notice = if (microphoneGranted) "आप Cloudflare Realtime SFU पर LIVE हैं। Camera और microphone publish हो रहे हैं।"
                             else "आप Cloudflare Realtime SFU पर LIVE हैं। केवल camera publish हो रहा है।"
                     } else {
-                        val whipPublisher = NativeWhipPublisher.start(context, prepared.getString("whip_url"), microphoneGranted)
+                        val whipPublisher = NativeWhipPublisher.start(context, prepared.getString("whip_url"), microphoneGranted, iceServers)
                         createdPublisher = whipPublisher
                         val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
                             org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
@@ -693,7 +694,7 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                                         try {
                                             sfuSubscriber?.stop()
                                             sfuSubscriber = null
-                                            sfuSubscriber = NativeSfuSubscriber.start(context, roomId!!, session)
+                                            sfuSubscriber = NativeSfuSubscriber.start(context, roomId!!, session, NativeLiveRepository.getIceServers(session))
                                             subscriberNotice = "Remote SFU media connected."
                                         } catch (e: Exception) {
                                             subscriberNotice = e.message ?: "SFU remote media connect नहीं हुआ।"
