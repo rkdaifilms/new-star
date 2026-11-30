@@ -20,6 +20,7 @@ data class NativeGamingUiState(
     val title: String = "",
     val preparing: Boolean = false,
     val streaming: Boolean = false,
+    val paused: Boolean = false,
     val micAvailable: Boolean = false,
     val micEnabled: Boolean = false,
     val statusMessage: String = "Gaming LIVE Android screen capture",
@@ -95,9 +96,14 @@ class NativeGamingViewModel(private val session: NativeSession) : ViewModel() {
                 statusMessage = message ?: "Gaming LIVE status update",
                 preparing = status == "starting" || status == "connecting",
                 streaming = when (status) {
-                    "connected" -> true
+                    "connected", "paused" -> true
                     "error", "stopped" -> false
                     else -> current.streaming
+                },
+                paused = when (status) {
+                    "paused" -> true
+                    "connected", "error", "stopped" -> false
+                    else -> current.paused
                 },
                 micAvailable = micAvailable ?: current.micAvailable,
                 micEnabled = micEnabled ?: current.micEnabled
