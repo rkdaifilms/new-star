@@ -1218,7 +1218,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession, focusedRoomId: Str
                                 }
                             ) { Text("Not interested") }
                         }
-                        NativeWhepLiveViewer(playback)
+                        NativeWhepLiveViewer(playback, session)
                         NativeLiveSfuViewer(session, room.optString("id"))
                         NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
                         NativeLiveRoomChat(session, room.optString("id"), room.optString("room_title", "New Star LIVE"), room.optString("room_type", "live"), room.optString("creator_id") == session.userId, onOpenWallet)
@@ -1410,7 +1410,8 @@ private fun NativeLiveGuestControls(session: NativeSession, roomId: String, isHo
                 busy = true
                 var created: NativeLivePublisher? = null
                 try {
-                    val active = NativeSfuPublisher.start(context, roomId, session, micGranted)
+                    val iceServers = NativeLiveRepository.getIceServers(session)
+                    val active = NativeSfuPublisher.start(context, roomId, session, micGranted, iceServers = iceServers)
                     created = active
                     guestPublisher = active
                     guestMicEnabled = micGranted
