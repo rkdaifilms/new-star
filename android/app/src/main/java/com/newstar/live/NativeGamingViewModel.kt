@@ -23,7 +23,7 @@ data class NativeGamingUiState(
     val paused: Boolean = false,
     val micAvailable: Boolean = false,
     val micEnabled: Boolean = false,
-    val statusMessage: String = "Gaming LIVE Android screen capture",
+    val statusMessage: String = "New Star Gaming Stream · Android screen capture",
     val chatText: String = "",
     val chatMessages: List<JSONObject> = emptyList(),
     val reactionCounts: Map<String, Int> = mapOf("like" to 0, "heart" to 0, "clap" to 0, "fire" to 0),
