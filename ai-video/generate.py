@@ -16,6 +16,10 @@ def main():
     parser.add_argument("--prompt",default="",help="prompt learned from paired caption.txt training data")
     parser.add_argument("--device",default="auto")
     args=parser.parse_args()
+    if args.device not in ("auto", "cpu", "cuda"):
+        parser.error("device must be auto, cpu, or cuda")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA was requested but is not available")
     device="cuda" if args.device=="auto" and torch.cuda.is_available() else ("cpu" if args.device=="auto" else args.device)
     try:
         checkpoint=torch.load(args.checkpoint,map_location=device,weights_only=True)
@@ -25,8 +29,10 @@ def main():
         raise SystemExit("Unsupported New Star video checkpoint")
     config=checkpoint.get("config",{})
     required=("channels","frames","size","diffusion_steps")
-    if any(not isinstance(config.get(k),int) or config[k]<1 for k in required):
+    if any(not isinstance(config.get(k),int) or isinstance(config[k], bool) for k in required):
         raise SystemExit("Invalid video checkpoint configuration")
+    if config["channels"] < 8 or config["frames"] < 2 or config["size"] < 8 or config["size"] % 2 or config["diffusion_steps"] < 2:
+        raise SystemExit("Unsupported video checkpoint dimensions")
     model=NewStarVideoUNet(config["channels"]).to(device)
     model.load_state_dict(checkpoint["state_dict"],strict=True)
     model.eval()
