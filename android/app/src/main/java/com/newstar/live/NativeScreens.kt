@@ -4319,7 +4319,7 @@ internal object NativeVideoUploader {
 fun NativeGamingScreen(
     session: NativeSession,
     roomId: String?,
-    onStart: (String, Boolean) -> Unit,
+    onStart: (String, Boolean, Int, JSONObject) -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -4328,6 +4328,12 @@ fun NativeGamingScreen(
     var submittedGameSearch by remember { mutableStateOf("") }
     var gameLaunchMessage by remember { mutableStateOf("") }
     var shareGameAudio by remember { mutableStateOf(false) }
+    var roomDescription by remember { mutableStateOf("") }
+    var roomHashtags by remember { mutableStateOf("") }
+    var affiliateUrl by remember { mutableStateOf("") }
+    var roomLocation by remember { mutableStateOf("") }
+    var roomVisibility by remember { mutableStateOf("public") }
+    var captureWidth by remember { mutableIntStateOf(1280) }
     val launchableApps = remember(context.packageName) {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
@@ -4595,14 +4601,47 @@ fun NativeGamingScreen(
             enabled = !state.preparing && !state.streaming,
             singleLine = true
         )
+        Text("LIVE वीडियो: Landscape 16:9", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = captureWidth == 1280, onClick = { captureWidth = 1280 },
+                label = { Text("720p · 1280×720") }, enabled = !state.preparing && !state.streaming)
+            FilterChip(selected = captureWidth == 1920, onClick = { captureWidth = 1920 },
+                label = { Text("1080p · 1920×1080") }, enabled = !state.preparing && !state.streaming)
+        }
+        OutlinedTextField(roomDescription, { roomDescription = it.take(2000) },
+            Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2,
+            enabled = !state.preparing && !state.streaming)
+        OutlinedTextField(roomHashtags, { roomHashtags = it.take(500) },
+            Modifier.fillMaxWidth(), label = { Text("Hashtags") },
+            placeholder = { Text("#gaming #newstar") }, enabled = !state.preparing && !state.streaming)
+        OutlinedTextField(affiliateUrl, { affiliateUrl = it.take(500) },
+            Modifier.fillMaxWidth(), label = { Text("Affiliate / Social link") },
+            placeholder = { Text("https://…") }, enabled = !state.preparing && !state.streaming,
+            singleLine = true)
+        OutlinedTextField(roomLocation, { roomLocation = it.take(160) },
+            Modifier.fillMaxWidth(), label = { Text("Location (optional)") },
+            enabled = !state.preparing && !state.streaming, singleLine = true)
+        Text("LIVE visibility", style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilterChip(selected = roomVisibility == "public", onClick = { roomVisibility = "public" },
+                label = { Text("Public") }, enabled = !state.preparing && !state.streaming)
+            FilterChip(selected = roomVisibility == "private", onClick = { roomVisibility = "private" },
+                label = { Text("Private · invited viewers") }, enabled = !state.preparing && !state.streaming)
+        }
         Button(
             enabled = !state.preparing && !state.streaming && state.title.trim().isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 gamingViewModel.beginPreparing()
-                onStart(state.title.trim(), shareGameAudio)
+                val metadata = JSONObject()
+                    .put("room_description", roomDescription.trim())
+                    .put("hashtags", roomHashtags.trim())
+                    .put("affiliate_url", affiliateUrl.trim())
+                    .put("location_name", roomLocation.trim())
+                    .put("visibility", roomVisibility)
+                onStart(state.title.trim(), shareGameAudio, captureWidth, metadata)
             }
-        ) { Text(if (state.preparing) "Preparing…" else "Start Gaming LIVE") }
+        ) { Text(if (state.preparing) "Preparing…" else "Start New Star Gaming Stream") }
 
         if (!state.streaming || roomId.isNullOrBlank()) {
             Card(Modifier.fillMaxWidth()) {
