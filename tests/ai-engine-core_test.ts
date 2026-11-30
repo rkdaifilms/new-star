@@ -571,6 +571,23 @@ Deno.test("private speech adapter requires a protected HTTPS endpoint", () => {
   }
 });
 
+Deno.test("private video generation attaches a language-matched New Star voice-over when a voice is installed", async () => {
+  const gateway = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/index.ts", import.meta.url));
+  const adapter = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
+  const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/video-worker/main.py", import.meta.url));
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261130030000_ai_video_voiceover_status.sql", import.meta.url));
+  const videoStart = gateway.slice(gateway.indexOf('if (body?.action === "video")'), gateway.indexOf('if (body?.action === "video-status")'));
+  for (const required of ["privateSpeechSynthesis(", "speechHealth.supportedLanguages", "voiceoverAudio", "voiceoverStatus"]) {
+    if (!videoStart.includes(required)) throw new Error("Private video voice-over orchestration is missing " + required);
+  }
+  for (const required of ["voiceover_audio", "base64.b64decode", '"ffmpeg"', '"-af", "apad"', '"voiceover_status": voiceover_status']) {
+    if (!worker.includes(required)) throw new Error("Private video worker voice-over mux is missing " + required);
+  }
+  if (!adapter.includes("voiceover_audio: voiceoverAudio || undefined") || !migration.includes("voiceover_status")) {
+    throw new Error("Voice-over status must be passed to the worker and persisted with the video job");
+  }
+});
+
 Deno.test("private speech health reports only installed Piper voice languages", async () => {
   const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/speech-worker/main.py", import.meta.url));
   const health = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-worker-health.ts", import.meta.url));
