@@ -50,7 +50,7 @@ as $$
 $$;
 
 revoke all on function public.can_view_live_room(uuid, text, text) from public;
-grant execute on function public.can_view_live_room(uuid, uuid, text) to anon, authenticated;
+grant execute on function public.can_view_live_room(uuid, text, text) to anon, authenticated;
 
 alter table public.live_rooms enable row level security;
 
