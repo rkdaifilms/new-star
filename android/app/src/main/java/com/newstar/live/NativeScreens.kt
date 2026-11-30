@@ -5219,8 +5219,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var privateSpeechReady by remember { mutableStateOf(false) }
     var privateVideoReady by remember { mutableStateOf(false) }
     var videoRatio by remember { mutableStateOf("16:9") }
+    var videoDuration by remember { mutableStateOf("15s") }
     var generatedVideoFile by remember { mutableStateOf<File?>(null) }
-    var videoStatus by remember { mutableStateOf("15 सेकंड का AI वीडियो तैयार करें।") }
+    var videoStatus by remember { mutableStateOf("चुनी गई अवधि का AI वीडियो तैयार करें।") }
     val scope = rememberCoroutineScope()
     val sourceImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -5457,7 +5458,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         prompt = ""
         busy = true
         error = ""
-        videoStatus = "New Star private GPU पर 15 सेकंड का वीडियो job शुरू हो रहा है…"
+        videoStatus = "New Star private GPU पर ${videoDuration.removeSuffix("s")} सेकंड का वीडियो job शुरू हो रहा है…"
         scope.launch {
             try {
                 val started = NativeSupabase.invokeFunction(
@@ -5467,7 +5468,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         .put("prompt", text)
                         .put("aspectRatio", videoRatio)
                         .put("resolution", "480p")
-                        .put("duration", "15s")
+                        .put("duration", videoDuration)
                         .put("language", currentAppLanguage()),
                     session
                 )
@@ -5852,6 +5853,12 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Video length", style = MaterialTheme.typography.labelMedium)
+            FilterChip(selected = videoDuration == "6s", onClick = { videoDuration = "6s" }, enabled = !busy, label = { Text("6s") })
+            FilterChip(selected = videoDuration == "10s", onClick = { videoDuration = "10s" }, enabled = !busy, label = { Text("10s") })
+            FilterChip(selected = videoDuration == "15s", onClick = { videoDuration = "15s" }, enabled = !busy, label = { Text("15s") })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Video ratio", style = MaterialTheme.typography.labelMedium)
             FilterChip(selected = videoRatio == "16:9", onClick = { videoRatio = "16:9" }, label = { Text("16:9") })
             FilterChip(selected = videoRatio == "9:16", onClick = { videoRatio = "9:16" }, label = { Text("9:16") })
@@ -5860,7 +5867,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             modifier = Modifier.fillMaxWidth(),
             enabled = privateOnly && privateVideoReady && !busy && !recording && prompt.isNotBlank(),
             onClick = { generatePrivateVideo() }
-        ) { Text(if (busy) "Generating…" else "Generate 15-second AI video") }
+        ) { Text(if (busy) "Generating…" else "Generate ${videoDuration.removeSuffix("s")}-second AI video") }
         Text(if (privateVideoReady) videoStatus else "New Star private video GPU worker अभी ready नहीं है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
