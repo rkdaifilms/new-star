@@ -676,7 +676,7 @@ Deno.test("private image editing routes source images to New Star's local image-
 
 Deno.test("private video adapter accepts only protected HTTPS and supported job settings", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/ai-gateway/private-video.ts", import.meta.url));
-  if (!source.includes('endpoint.protocol !== "https:"') || !source.includes('resolution !== "480p"') || !source.includes('duration !== "6s" && duration !== "15s"')) {
+  if (!source.includes('endpoint.protocol !== "https:"') || !source.includes('resolution !== "480p"') || !source.includes('duration !== "6s" && duration !== "10s" && duration !== "15s"')) {
     throw new Error("Private video adapter must validate HTTPS and enforce supported generation settings");
   }
   for (const required of ["redirect: \"error\"", "/v1/videos/generations", "/v1/videos/jobs/", "video/mp4", "50 * 1024 * 1024"]) {
@@ -687,7 +687,7 @@ Deno.test("private video adapter accepts only protected HTTPS and supported job 
 Deno.test("private video worker persists jobs and rejects unauthenticated or unsupported requests", async () => {
   const worker = await Deno.readTextFile(new URL("../ai-engine/self-hosted/video-worker/main.py", import.meta.url));
   const compose = await Deno.readTextFile(new URL("../ai-engine/self-hosted/compose.yaml", import.meta.url));
-  for (const required of ["require_auth", "CogVideoXPipeline", "/v1/videos/generations", "/v1/videos/jobs/{job_id}", "restore_jobs", "VIDEO_WORKER_RESTARTED", "torch.cuda.is_available", "FRAME_COUNT = 49", "target_frames = 123 if duration_seconds == 15 else FRAME_COUNT", "segment_count = 3 if duration_seconds == 15 else 1"]) {
+  for (const required of ["require_auth", "CogVideoXPipeline", "/v1/videos/generations", "/v1/videos/jobs/{job_id}", "restore_jobs", "VIDEO_WORKER_RESTARTED", "torch.cuda.is_available", "FRAME_COUNT = 49", 'duration_seconds = {"6s": 6, "10s": 10, "15s": 15}.get(job.get("duration"), 6)', "target_frames = {6: FRAME_COUNT, 10: 82, 15: 123}[duration_seconds]", "segment_count = (target_frames + FRAME_COUNT - 1) // FRAME_COUNT"]) {
     if (!worker.includes(required)) throw new Error("Private video worker is missing " + required);
   }
   if (!compose.includes('profiles: ["video"]') || !compose.includes('127.0.0.1:8092:8092') || !compose.includes("new-star-video-jobs:")) {
