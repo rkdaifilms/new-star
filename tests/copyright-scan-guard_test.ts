@@ -136,7 +136,7 @@ Deno.test("native video selection resets old copyright approval and carries the 
   }
 });
 
-Deno.test("video-level copyright policy preserves playback only for a signed verified rights-holder allow decision", async () => {
+Deno.test("fingerprint review playback and signed rights-holder policy remain separate", async () => {
   const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261130210000_video_level_copyright_playback_policy.sql", import.meta.url));
   for (const required of [
     "music_copyright_playback_policy text not null default 'review'",
