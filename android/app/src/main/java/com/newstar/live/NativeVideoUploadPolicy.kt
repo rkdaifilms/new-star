@@ -55,7 +55,7 @@ object NativeVideoUploadPolicy {
         require(width > 0 && height > 0) { "वीडियो का aspect ratio पढ़ा नहीं जा सका।" }
         // MediaMetadataRetriever may report encoded dimensions before rotation.
         // Swap them for 90°/270° videos so portrait phone recordings classify correctly.
-        val quarterTurn = Math.floorMod(rotationDegrees, 180) != 0
+        val quarterTurn = rotationDegrees % 180 != 0
         val isPortrait = if (quarterTurn) width > height else height > width
         return if (durationSeconds <= MAX_SHORT_DURATION_SECONDS && isPortrait) "short" else "long"
     }
