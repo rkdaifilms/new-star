@@ -66,7 +66,7 @@ revoke all on function public.record_live_discovery_event(uuid, uuid, text, inte
 grant execute on function public.record_live_discovery_event(uuid, uuid, text, integer) to authenticated;
 
 create or replace function public.get_live_discovery_rooms(p_limit integer default 50)
-returns setof public.live_rooms
+returns jsonb
 language sql
 stable
 security definer
@@ -135,7 +135,7 @@ as $$
       and coalesce(r.visibility, 'public') = 'public'
       and r.creator_id <> auth.uid()::text
   )
-  select e.*
+  select jsonb_build_object('rooms', coalesce(jsonb_agg(to_jsonb(e) - array['impression_count','positive_viewers','negative_viewers','avg_watch_seconds','distribution_cap']::text[]), '[]'::jsonb))
   from eligible e
   where e.impression_count < e.distribution_cap
     and not exists (
