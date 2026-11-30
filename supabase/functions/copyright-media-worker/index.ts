@@ -194,7 +194,7 @@ Deno.serve(async (req: Request) => {
       note: status === "passed"
         ? "ACRCloud returned no reference match for both samples. This is not legal copyright clearance."
         : status === "match_found"
-          ? "A reference recording was identified. The video remains private for rights review; this is not by itself a legal claim."
+          ? "A reference recording was identified. The video is published with a copyright review badge; monetization is excluded pending rights review. A fingerprint match alone is not a legal claim."
           : "The result was inconclusive. The video remains private.",
     });
   }
