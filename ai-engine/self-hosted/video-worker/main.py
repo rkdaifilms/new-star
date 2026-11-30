@@ -213,8 +213,14 @@ def render(job_id: str) -> None:
             })
             persist(job_id)
     except Exception as exc:
+        voiceover_name = _jobs.get(job_id, {}).get("voiceover_file")
+        if voiceover_name:
+            try:
+                (JOB_DIR / voiceover_name).unlink(missing_ok=True)
+            except OSError:
+                pass
         with _jobs_lock:
-            _jobs[job_id].update({"status": "failed", "failure_code": "PRIVATE_VIDEO_GENERATION_FAILED", "error": str(exc)[:240], "updated_at": int(time.time())})
+            _jobs[job_id].update({"status": "failed", "failure_code": "PRIVATE_VIDEO_GENERATION_FAILED", "error": str(exc)[:240], "voiceover_status": "failed" if voiceover_name else "not_requested", "updated_at": int(time.time())})
             persist(job_id)
 
 def queue_worker() -> None:
@@ -235,7 +241,13 @@ def restore_jobs() -> None:
             if saved.name != job_id + ".json":
                 continue
             if job.get("status") in {"queued", "in_progress"}:
-                job.update({"status": "failed", "failure_code": "VIDEO_WORKER_RESTARTED", "updated_at": int(time.time())})
+                voiceover_name = job.get("voiceover_file")
+                if voiceover_name:
+                    try:
+                        (JOB_DIR / voiceover_name).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                job.update({"status": "failed", "failure_code": "VIDEO_WORKER_RESTARTED", "voiceover_status": "failed" if voiceover_name else "not_requested", "updated_at": int(time.time())})
                 temporary = JOB_DIR / (job_id + ".json.tmp")
                 temporary.write_text(json.dumps(job), encoding="utf-8")
                 temporary.replace(saved)
