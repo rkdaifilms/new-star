@@ -41,16 +41,18 @@ test("native Android home feed uses the same staged RPC and never bypasses it", 
   assert.match(body, /Recommended feed response invalid/);
 });
 
-test("native feed records idempotent impressions only on actual feed playback", () => {
-  assert.match(native, /feedSurface = "short_feed"/);
-  assert.match(native, /feedSurface = "long_feed"/);
-  assert.match(nativeTracker, /if \(!impressionRecorded && feedSurface in setOf\("short_feed", "long_feed"\)\)/);
-  assert.match(nativeTracker, /\/rest\/v1\/rpc\/record_video_feed_impression/);
-  assert.match(nativeTracker, /\.put\("p_video_id", videoId\)/);
-  assert.match(nativeTracker, /\.put\("p_surface", feedSurface\)/);
-  assert.match(nativeTracker, /impressionRecorded = true/);
-});
+const nativeFeedSurfacePolicy = await readFile(new URL("../android/app/src/main/java/com/newstar/live/NativeFeedSurfacePolicy.kt", import.meta.url), "utf8");
 
+test("native feed records impressions only for the matching recommendation surface", () => {
+  assert.match(native, /feedSurface = NativeFeedSurfacePolicy\\.resolve\\(feedMode, video\\.type\\)/);
+  assert.match(nativeTracker, /if \\(!impressionRecorded && feedSurface in setOf\\("short_feed", "long_feed"\\)\\)/);
+  assert.match(nativeTracker, /\\/rest\\/v1\\/rpc\\/record_video_feed_impression/);
+  assert.match(nativeTracker, /\\.put\\("p_video_id", videoId\\)/);
+  assert.match(nativeTracker, /\\.put\\("p_surface", feedSurface\\)/);
+  assert.match(nativeTracker, /impressionRecorded = true/);
+  assert.match(nativeFeedSurfacePolicy, /feedMode\\.equals\\("Following", ignoreCase = true\\)/);
+  assert.match(nativeFeedSurfacePolicy, /feedMode\\.equals\\("Friends", ignoreCase = true\\)/);
+});
 test("web and native feeds prioritize assigned stage-cohort videos before ranked results", () => {
   const webStart = html.indexOf("async function loadFeed()");
   const webEnd = html.indexOf("async function getFollowingIds()", webStart);
