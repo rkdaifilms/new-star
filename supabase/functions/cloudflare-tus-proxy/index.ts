@@ -10,15 +10,16 @@ const MAX_FILE_BYTES = 29 * 1000 * 1000 * 1000; // Cloudflare Stream accepts fil
 const MAX_DURATION_SECONDS = 3 * 60 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  const allowed = origin && ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-delta.vercel.app";
-  return {
-    "Access-Control-Allow-Origin": allowed,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "authorization, apikey, x-client-info, content-type, tus-resumable, upload-length, upload-metadata, x-http-method-override",
     "Access-Control-Expose-Headers": "Location, stream-media-id, Tus-Resumable, Upload-Offset, Upload-Length",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
+  // Native Android clients do not send Origin. Browser clients must use an approved origin.
+  if (origin && ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
+  return headers;
 }
 
 function json(body: unknown, status: number, cors: Record<string, string>) {
@@ -42,12 +43,12 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
+  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "Origin not allowed" }, 403, cors);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")?.trim().replace(/^Bearer\\s+/i, "").trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !accountId || !streamToken) {
     return json({ error: "Video upload service is not configured yet." }, 503, cors);
@@ -74,7 +75,7 @@ Deno.serve(async (req: Request) => {
 
   const uploadLength = Number(uploadLengthHeader);
   if (!Number.isSafeInteger(uploadLength) || uploadLength <= 0 || uploadLength > MAX_FILE_BYTES) {
-    return json({ error: "Maximum upload size is 5 GiB per video." }, 413, cors);
+    return json({ error: "Maximum upload size is 29 GB per video." }, 413, cors);
   }
 
   const metadata = new Map<string, string>();
