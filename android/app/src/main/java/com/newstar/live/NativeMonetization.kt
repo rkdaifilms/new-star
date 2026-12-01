@@ -200,7 +200,7 @@ fun NativeMonetizationScreen(
                     if (policyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (policyError.isNotBlank()) Text(policyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { showPolicyDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (policyAccepted) "View Monetization Rules" else "Read & Accept Rules")
+                        Text("View Monetization Rules")
                     }
                 }
             }
