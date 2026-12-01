@@ -493,22 +493,36 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
         }
         if (loading) CircularProgressIndicator()
         else {
-            if (coverUrl.isNotBlank() && !editing) {
+            if (!editing) {
                 Box(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(12.dp))
+                        .then(if (coverUrl.isBlank()) Modifier.clickable { editing = true } else Modifier),
+                    contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = coverUrl,
-                        contentDescription = "Creator banner",
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
-                            translationX = coverX / 100f * size.width
-                            translationY = coverY / 100f * size.height
-                        },
-                        contentScale = ContentScale.Crop
-                    )
+                    if (coverUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = coverUrl,
+                            contentDescription = "Creator banner",
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = coverScale
+                                scaleY = coverScale
+                                translationX = coverX / 100f * size.width
+                                translationY = coverY / 100f * size.height
+                            },
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("＋", style = MaterialTheme.typography.headlineMedium)
+                            Text("Add Cover Photo", style = MaterialTheme.typography.titleMedium)
+                            Text("16:9 banner", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
