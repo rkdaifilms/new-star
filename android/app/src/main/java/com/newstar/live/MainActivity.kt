@@ -3336,6 +3336,15 @@ private fun NativeVideoCard(
                     if (video.caption.isNotBlank()) {
                         Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
                     }
+                    if (copyrightStatusLabel.isNotBlank()) {
+                        TextButton(
+                            onClick = { copyrightDialogOpen = true },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                        ) {
+                            Text("©  $copyrightStatusLabel", color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     if (likeError != null) Text(likeError.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
                         style = MaterialTheme.typography.labelSmall)
                     if (followLabel.isNotBlank()) {
