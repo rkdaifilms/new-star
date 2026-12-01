@@ -2632,13 +2632,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
-                enabled = !uploading && selected != null,
-                modifier = Modifier.weight(1f)
-            ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
-        }
         if (showThemeDialog) {
             AlertDialog(
                 onDismissRequest = { showThemeDialog = false },
@@ -2721,18 +2714,45 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         if (previewPlayer != null) {
-            Box(Modifier.fillMaxWidth().height(300.dp).onSizeChanged { previewTextSize = it }) {
+            val availableScreenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+            val isPortraitVideo = sourceHeight >= sourceWidth
+            val responsivePreviewHeight = (availableScreenHeight * if (isPortraitVideo) 0.82f else 0.62f).dp
+            Box(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 280.dp, max = responsivePreviewHeight)
+                    .height(responsivePreviewHeight)
+                    .onSizeChanged { previewTextSize = it }
+            ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             player = previewPlayer
                             useController = true
+                            // Preserve the complete source frame on phones, tablets and desktop-sized windows.
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
                     },
                     update = { it.player = previewPlayer }
                 )
+                // Floating controls sit directly over the video; no opaque toolbar/background.
+                Row(
+                    Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = { musicPicker.launch(arrayOf("audio/*")) },
+                        enabled = !uploading,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    ) {
+                        Text("♫", color = androidx.compose.ui.graphics.Color(0xFFFFD54F), style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (musicUri == null) "Add Music" else "Music Added")
+                    }
+                }
                 val subtitleStartMsForPreview = subtitleStartSeconds.toLongOrNull()?.times(1000L)
                 val subtitleEndMsForPreview = subtitleEndSeconds.toLongOrNull()?.times(1000L)
                 val subtitleVisible = subtitleStartMsForPreview != null && subtitleEndMsForPreview != null && previewPositionMs in subtitleStartMsForPreview..subtitleEndMsForPreview && subtitleEndMsForPreview > subtitleStartMsForPreview
