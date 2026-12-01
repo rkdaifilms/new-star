@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 internal object NativeMuxChunkUploader {
     private const val CHUNK_BYTES = 20L * 1024L * 1024L
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
+    private const val MUX_RANGE_ALIGNMENT_BYTES = 256L * 1024L
     private const val MAX_ATTEMPTS_PER_CHUNK = 3
     private val retryableStatuses = setOf(408, 429, 500, 502, 503, 504)
 
@@ -47,22 +48,9 @@ internal object NativeMuxChunkUploader {
         return "bytes $start-$endInclusive/$total"
     }
 
-    fun isSuccessfulChunkResponse(status: Int, rangeHeader: String?, chunkEnd: Long): Boolean {
-        if (status in setOf(200, 201, 202, 204)) return true
-        if (status != 308) return false
-        val acceptedEnd = parseRangeEnd(rangeHeader) ?: return true
-        return acceptedEnd >= chunkEnd
-    }
-
-    fun isIncompleteChunkResponse(status: Int, rangeHeader: String?, chunkEnd: Long): Boolean {
-        if (status != 308) return false
-        val acceptedEnd = parseRangeEnd(rangeHeader) ?: return false
-        return acceptedEnd < chunkEnd
-    }
-
-    private fun parseRangeEnd(value: String?): Long? =
-        value?.let { Regex("bytes=\\d+-(\\d+)", RegexOption.IGNORE_CASE).find(it) }
-            ?.groupValues?.getOrNull(1)?.toLongOrNull()
+    /** Mux documents HTTP 308 as acknowledgement that a non-final chunk was accepted. */
+    fun isSuccessfulChunkResponse(status: Int): Boolean =
+        status in setOf(200, 201, 202, 204, 308)
 
     suspend fun upload(
         uploadUrl: String,
@@ -79,10 +67,10 @@ internal object NativeMuxChunkUploader {
             "Mux upload के लिए तैयार वीडियो फ़ाइल का आकार सत्यापित नहीं हुआ।"
         }
         require(initialOffset in 0L..totalBytes) { "Mux upload का saved offset अमान्य है।" }
-        val chunkBytes = chunkSizeBytes(totalBytes)
-        require(initialOffset == totalBytes || initialOffset % chunkBytes == 0L) {
-            "Mux upload का saved offset chunk सीमा से मेल नहीं खाता।"
+        require(initialOffset == totalBytes || initialOffset % MUX_RANGE_ALIGNMENT_BYTES == 0L) {
+            "Mux upload का saved offset 256 KiB सीमा से मेल नहीं खाता।"
         }
+        val chunkBytes = chunkSizeBytes(totalBytes)
 
         var offset = initialOffset
         onBytesUploaded(offset)
@@ -107,15 +95,12 @@ internal object NativeMuxChunkUploader {
                         .build()
 
                     client.newCall(request).execute().use { response ->
-                        val rangeHeader = response.header("Range")
-                        if (isSuccessfulChunkResponse(response.code, rangeHeader, chunkEnd)) {
+                        if (isSuccessfulChunkResponse(response.code)) {
                             offset += chunkLength
                             completedChunk = true
                             onBytesUploaded(offset)
                             onChunkCompleted(offset)
-                        } else if (isIncompleteChunkResponse(response.code, rangeHeader, chunkEnd) ||
-                            response.code in retryableStatuses
-                        ) {
+                        } else if (response.code in retryableStatuses) {
                             lastFailure = IOException(
                                 "Mux ने chunk पूरा स्वीकार नहीं किया (HTTP ${response.code})।"
                             )
