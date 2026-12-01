@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.time.Instant
 
 private data class MonetizationProgress(
     val followers: Long = 0,
@@ -52,6 +53,12 @@ fun NativeMonetizationScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    var policyAccepted by remember { mutableStateOf(false) }
+    var policyLoading by remember { mutableStateOf(true) }
+    var policyBusy by remember { mutableStateOf(false) }
+    var policyError by remember { mutableStateOf("") }
+    var showPolicyDialog by remember { mutableStateOf(false) }
+    val policyVersion = "newstar-creator-monetization-2026-12-v1"
 
     LaunchedEffect(session.userId, refresh) {
         loading = true
@@ -73,6 +80,23 @@ fun NativeMonetizationScreen(
         } catch (e: Exception) {
             error = e.message ?: "Creator progress सत्यापित नहीं हो पाया।"
         } finally { loading = false }
+    }
+
+    LaunchedEffect(session.userId, refresh) {
+        policyLoading = true
+        policyError = ""
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/creator_monetization_policy_acceptances?select=policy_version&user_id=eq.${Uri.encode(session.userId)}&policy_version=eq.${Uri.encode(policyVersion)}&limit=1",
+                session
+            )
+            policyAccepted = rows.length() > 0
+        } catch (e: Exception) {
+            policyAccepted = false
+            policyError = e.message ?: "Creator policy acceptance status लोड नहीं हुआ।"
+        } finally {
+            policyLoading = false
+        }
     }
 
     LaunchedEffect(session.userId, refresh) {
@@ -163,6 +187,23 @@ fun NativeMonetizationScreen(
             Text("5,000 genuine followers plus either 1,000 eligible public long-video watch hours OR 300,000 eligible public Shorts views in the last 60 days: video/ads monetization review route.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Creator Monetization Rules", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (policyAccepted) "Policy version v1 accepted and saved for this account."
+                        else "Monetization activate करने से पहले Creator Rules पढ़ना और स्वीकार करना ज़रूरी है।",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (policyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (policyError.isNotBlank()) Text(policyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { showPolicyDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (policyAccepted) "View Monetization Rules" else "Read & Accept Rules")
+                    }
+                }
+            }
+        }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
         item { HubRow("LIVE & LIVE Gaming", "Live creator access is controlled by verified account eligibility.", if (liveAccess) "Unlocked" else "Locked / not verified") }
         item { HubRow("LIVE Gifts & Treasure Box", "Old catalogue is preview-only; secure send/claim route must be active.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
@@ -198,6 +239,68 @@ fun NativeMonetizationScreen(
             Text("Payment and payout setup is not enabled here. For any future financial account or payout configuration, an adult parent/guardian must manage the verified account. No payment or earnings are promised.",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+
+    if (showPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!policyBusy) showPolicyDialog = false },
+            title = { Text("New Star Creator Monetization Rules") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Policy version: $policyVersion", style = MaterialTheme.typography.labelSmall)
+                    Text("ये New Star के creator rules हैं। ये Google की official policy का विकल्प नहीं हैं और AdMob approval या कमाई की guarantee नहीं देते।")
+                    Text("1. Genuine audience: bots, purchased views, fake followers, fake likes/comments, automated playback या engagement exchange इस्तेमाल न करें।")
+                    Text("2. Ads पर clicks: अपने ads पर खुद click न करें, दूसरों से click करने को न कहें, click के बदले reward न दें और ads को Like/Comment/Share या playback controls के पास भ्रामक तरीके से न रखें।")
+                    Text("3. Invalid traffic: repeated/forced ad impressions, hidden ads, scripts, refresh loops या किसी भी तरह ad activity बढ़ाने की कोशिश मना है।")
+                    Text("4. Original content: वही video, music, image और material publish करें जिसके rights आपके पास हों या जिसकी अनुमति हो। Copyright complaint या unresolved rights issue पर monetization रोकी जा सकती है।")
+                    Text("5. Safe content: illegal, deceptive, hateful, exploitative या अन्यथा advertiser-ineligible content पर ads सीमित या बंद हो सकते हैं। Comments और अन्य user-generated content भी moderation के दायरे में हैं।")
+                    Text("6. Honest promotion: sponsorship, paid promotion और affiliate relationship को साफ़ disclose करें। Misleading claims या fake giveaways न करें।")
+                    Text("7. Revenue: views, followers या ad requests से निश्चित payment का वादा नहीं है। Ad revenue केवल valid, finalized reporting और applicable adjustments के बाद तय होगा।")
+                    Text("8. Enforcement: उल्लंघन की गंभीरता के अनुसार content removal, warning, ad restriction, monetization suspension या account action हो सकता है। गलती लगे तो in-app Help Center में review/appeal request भेजें; appeal outcome की guarantee नहीं है।")
+                    Text("9. Eligibility: New Star monetization application के लिए account holder का 18+ होना, age/identity verification, verified contact, eligible original public content और policy review आवश्यक हैं।")
+                    Text("10. Google rules: Google Publisher Policies, AdMob Policies and Restrictions तथा Invalid Traffic rules भी लागू होते हैं। New Star की यह सूची उनका पूरा पुनर्लेखन नहीं है।")
+                    Text("Google policy links:")
+                    Text("• https://support.google.com/admob/answer/6128543")
+                    Text("• https://support.google.com/admob/answer/3342054")
+                    Text("• https://support.google.com/admob/answer/10502938")
+                    Text("स्वीकार करने से पहले पढ़ें: acceptance केवल verified 18+ account holder के लिए है।")
+                    if (policyError.isNotBlank()) Text(policyError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !policyBusy && !policyLoading && p?.ageVerified == true,
+                    onClick = {
+                        policyBusy = true
+                        policyError = ""
+                        scope.launch {
+                            try {
+                                NativeSupabase.upsert(
+                                    "/rest/v1/creator_monetization_policy_acceptances?on_conflict=user_id,policy_version",
+                                    JSONObject()
+                                        .put("user_id", session.userId)
+                                        .put("policy_version", policyVersion)
+                                        .put("accepted_at", Instant.now().toString()),
+                                    session
+                                )
+                                policyAccepted = true
+                                showPolicyDialog = false
+                            } catch (e: Exception) {
+                                policyError = e.message ?: "Policy acceptance save नहीं हुआ। दोबारा कोशिश करें।"
+                            } finally {
+                                policyBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (policyBusy) "Saving…" else "I have read and accept") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPolicyDialog = false }, enabled = !policyBusy) { Text("Close") }
+            }
+        )
     }
 
     if (showReferralDialog) {
