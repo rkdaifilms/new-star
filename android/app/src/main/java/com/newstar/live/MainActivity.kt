@@ -2054,8 +2054,8 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
                             label = { Text("$tab (${when (tab) {
-                                "Shorts" -> videos.count { it.optString("video_type").equals("short", true) }
-                                "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
+                                "Shorts" -> videos.count(::isShortCreatorVideo)
+                                "Long videos" -> videos.count { !isShortCreatorVideo(it) }
                                 else -> videos.size
                             }})") }
                         )
