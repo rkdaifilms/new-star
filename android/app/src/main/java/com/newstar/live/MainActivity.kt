@@ -336,6 +336,9 @@ class MainActivity : ComponentActivity() {
     private fun createGamingRoom(session: NativeSession, title: String, micGranted: Boolean) {
         lifecycleScope.launch {
             try {
+                // Fetch short-lived ICE credentials before creating the room, so a network/configuration
+                // error cannot leave an unstarted LIVE room behind.
+                val iceServers = NativeLiveRepository.getTurnIceServers(session).toString()
                 val response = NativeSupabase.invokeFunction("cloudflare-live", JSONObject()
                     .put("action", "prepare")
                     .put("room_title", title)
@@ -347,7 +350,7 @@ class MainActivity : ComponentActivity() {
                 pendingGamingRoomId = roomId
                 pendingGamingWhip = response.getString("whip_url")
                 // TURN credentials are short-lived and generated server-side; never store the TURN key in the app.
-                pendingGamingIceServers = NativeLiveRepository.getTurnIceServers(session).toString()
+                pendingGamingIceServers = iceServers
                 activeGamingRoomId = roomId
                 activeGamingRoomState.value = roomId
                 activeGamingSession = session
