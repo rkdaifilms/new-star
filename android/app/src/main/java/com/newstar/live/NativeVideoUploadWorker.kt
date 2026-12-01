@@ -154,6 +154,26 @@ object NativeVideoUploadWork {
     private const val NOTIFICATION_ID = 7318
 }
 
+internal object NativeUploadProgressStore {
+    private const val PREFS = "newstar_upload_progress"
+    private fun key(id: UUID) = "work_" + id.toString()
+
+    fun load(context: Context, id: UUID): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(key(id), 0).coerceIn(0, 95)
+
+    fun save(context: Context, id: UUID, progress: Int) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val safe = progress.coerceIn(0, 95)
+        val previous = prefs.getInt(key(id), 0)
+        if (safe > previous) prefs.edit().putInt(key(id), safe).apply()
+    }
+
+    fun clear(context: Context, id: UUID) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key(id)).apply()
+    }
+}
+
 class NativeVideoUploadWorker(
     appContext: Context,
     params: WorkerParameters
@@ -176,12 +196,18 @@ class NativeVideoUploadWorker(
             ?.takeIf { it.isNotBlank() }
             ?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
 
-        var latestProgress = 0
-        var latestMessage = "Upload शुरू हो रहा है…"
+        // WorkManager reruns the same request after a transient network failure.
+        // Keep the last visible percentage instead of flashing back to 0 on every retry.
+        var latestProgress = if (runAttemptCount > 0) {
+            NativeUploadProgressStore.load(applicationContext, id)
+        } else 0
+        var latestMessage = if (runAttemptCount > 0) {
+            "नेटवर्क दोबारा जुड़ रहा है… पिछली अपलोड प्रगति सुरक्षित है।"
+        } else "Upload शुरू हो रहा है…"
         val copyrightStatus = AtomicReference("Copyright Scan शुरू हो रहा है…")
-        setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, 0, latestMessage))
+        setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
         setProgress(workDataOf(
-            "progress" to 0,
+            "progress" to latestProgress,
             "message" to latestMessage,
             "copyright_status" to copyrightStatus.get()
         ))
@@ -265,7 +291,8 @@ class NativeVideoUploadWorker(
                 checkScan = { if (scanDeferred.isCompleted) requirePublishableScanSession() },
                 beforeFinalize = { requirePublishableScanSession() },
                 onProgress = { value ->
-                    latestProgress = value.coerceIn(0, 100)
+                    latestProgress = maxOf(latestProgress, value.coerceIn(0, 100))
+                    NativeUploadProgressStore.save(applicationContext, id, latestProgress)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
                     setProgress(workDataOf(
                         "progress" to latestProgress,
@@ -282,6 +309,7 @@ class NativeVideoUploadWorker(
                 },
                 onStatus = { message ->
                     latestMessage = message
+                    NativeUploadProgressStore.save(applicationContext, id, latestProgress)
                     setProgress(workDataOf(
                         "progress" to latestProgress,
                         "message" to message.take(500),
@@ -311,6 +339,7 @@ class NativeVideoUploadWorker(
                     android.util.Log.w("NewStarUpload", "Could not remove completed private gallery copy", it)
                 }
             }
+            NativeUploadProgressStore.clear(applicationContext, id)
             Result.success(workDataOf("progress" to 100, "message" to latestMessage))
             }
         } catch (cancelled: CancellationException) {
