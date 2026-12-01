@@ -2023,6 +2023,10 @@ fun NativeUploadScreen(session: NativeSession) {
     var description by remember { mutableStateOf("") }
     var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
+    var categoryOptions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showVisibilityMenu by remember { mutableStateOf(false) }
+    var showAudienceMenu by remember { mutableStateOf(false) }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
     var mediaKind by remember { mutableStateOf("video") }
@@ -2343,6 +2347,25 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.accessToken) {
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/app_settings?select=value&key=eq.video_categories&limit=1",
+                session
+            )
+            val raw = rows.optJSONObject(0)?.optString("value").orEmpty()
+            val parsed = runCatching { org.json.JSONArray(raw) }.getOrNull()
+            categoryOptions = if (parsed == null) emptyList() else buildList {
+                for (index in 0 until parsed.length()) {
+                    val value = parsed.optString(index).trim()
+                    if (value.isNotBlank() && value.length <= 100) add(value)
+                }
+            }.distinct()
+            if (categoryOptions.isNotEmpty() && category !in categoryOptions) category = categoryOptions.first()
+        } catch (_: Exception) {
+            categoryOptions = emptyList()
+        }
+    }
     LaunchedEffect(locationQuery, session.accessToken) {
         val query = locationQuery.trim()
         if (query.length < 2) {
@@ -2901,19 +2924,43 @@ fun NativeUploadScreen(session: NativeSession) {
                 )
             }
         }
-        OutlinedTextField(category, { category = it.take(80) }, Modifier.fillMaxWidth(),
-            label = { Text("Category") }, enabled = !uploading)
-        Text("Audience age", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" },
-                enabled = !uploading, label = { Text("All audiences") })
-            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" },
-                enabled = !uploading, label = { Text("Made for Kids") })
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("▦  Category  ·  ${category.ifBlank { "Select" }}")
+            }
+            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
+                if (categoryOptions.isEmpty()) {
+                    DropdownMenuItem(text = { Text("अभी Category सूची configure नहीं है") }, onClick = { showCategoryMenu = false }, enabled = false)
+                } else {
+                    categoryOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { category = option; showCategoryMenu = false })
+                    }
+                }
+            }
         }
-        Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
-                FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showAudienceMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("♙  Audience  ·  ${when (audienceType) {
+                    "kids" -> "बच्चों के लिए"
+                    "adult" -> "18+ के लिए"
+                    "under18" -> "18 से कम के लिए"
+                    else -> "दोनों के लिए"
+                }}")
+            }
+            DropdownMenu(expanded = showAudienceMenu, onDismissRequest = { showAudienceMenu = false }) {
+                listOf("kids" to "बच्चों के लिए है", "adult" to "18+ के लिए है", "under18" to "18 से कम के लिए है", "all" to "दोनों के लिए है").forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { audienceType = value; showAudienceMenu = false }, enabled = !uploading)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showVisibilityMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("◉  Visibility  ·  ${visibility.replaceFirstChar { it.uppercase() }}")
+            }
+            DropdownMenu(expanded = showVisibilityMenu, onDismissRequest = { showVisibilityMenu = false }) {
+                listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { visibility = value; showVisibilityMenu = false }, enabled = !uploading)
+                }
             }
         }
         Text("Video Location · जगह खोजें", style = MaterialTheme.typography.titleSmall)
