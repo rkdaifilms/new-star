@@ -2845,7 +2845,7 @@ fun NativeUploadScreen(session: NativeSession) {
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate Link (optional)") }, singleLine = true, enabled = !uploading)
         OutlinedTextField(videoLink, { videoLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Video Link (optional)") }, singleLine = true, enabled = !uploading)
         OutlinedTextField(socialMediaLink, { socialMediaLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Social Media Link (optional)") }, singleLine = true, enabled = !uploading)
-        Text("10. Audience / Age", style = MaterialTheme.typography.titleSmall)
+        Text("10. Audience", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("All audiences") })
             FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for kids") })
@@ -3253,21 +3253,26 @@ internal object NativeVideoUploader {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
-        val metadata = listOf(
-            "maxDurationSeconds " + b64(duration.toString()),
-            "name " + b64(name.take(180)),
-            "filetype " + b64(context.contentResolver.getType(uri) ?: "video/mp4")
-        ).joinToString(",")
+        val mimeType = context.contentResolver.getType(uri) ?: "video/mp4"
+        val extension = name.substringAfterLast('.', "mp4").lowercase().filter { it.isLetterOrDigit() }.take(8).ifBlank { "mp4" }
+        val newStoragePath = "${session.userId}/${java.util.UUID.randomUUID()}.$extension"
+        val storageHost = URL(SUPABASE_URL).host.removeSuffix(".supabase.co") + ".storage.supabase.co"
+        val createUrl = URL("https://$storageHost/storage/v1/upload/resumable")
         val savedDraft = NativeUploadDraftStore.load(context, session.userId)?.takeIf {
             it.optString("uri") == uri.toString() && it.optLong("size") == size &&
-                it.optString("user_id") == session.userId
+                it.optString("user_id") == session.userId && it.optString("storage_path").isNotBlank()
         }
         val finalizedVideoId = savedDraft?.optString("video_id").orEmpty()
-        val createUrl = URL("$SUPABASE_URL/functions/v1/cloudflare-tus-proxy")
-        var streamId = savedDraft?.optString("stream_id").orEmpty()
+        var storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank { newStoragePath }
         var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
         if (savedDraft == null) {
             NativeUploadDraftStore.clear(context, session.userId)
+            val metadata = listOf(
+                "bucketName " + b64("videos"),
+                "objectName " + b64(storagePath),
+                "contentType " + b64(mimeType),
+                "cacheControl " + b64("3600")
+            ).joinToString(",")
             val create = (createUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000
                 setRequestProperty("apikey", SUPABASE_KEY)
@@ -3275,40 +3280,30 @@ internal object NativeVideoUploader {
                 setRequestProperty("Tus-Resumable", "1.0.0")
                 setRequestProperty("Upload-Length", size.toString())
                 setRequestProperty("Upload-Metadata", metadata)
+                setRequestProperty("x-upsert", "false")
                 setRequestProperty("Cache-Control", "no-store")
             }
             val code = create.responseCode
             if (code !in 200..299) {
                 val responseBody = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 create.disconnect()
-                val serviceMessage = runCatching {
-                    JSONObject(responseBody).optString("error").takeIf { it.isNotBlank() }
+                val message = runCatching {
+                    JSONObject(responseBody).optString("message").takeIf { it.isNotBlank() }
+                        ?: JSONObject(responseBody).optString("error").takeIf { it.isNotBlank() }
                 }.getOrNull()
-                val providerCode = runCatching {
-                    JSONObject(responseBody).optString("code").takeIf { it.isNotBlank() }
-                }.getOrNull()
-                val message = when (providerCode) {
-                    "CLOUDFLARE_STREAM_NOT_ENABLED_OR_PERMISSION_MISSING" ->
-                        "Cloudflare Stream चालू नहीं है या token में Account > Stream > Edit अनुमति नहीं है। Cloudflare खाते की सेटिंग ठीक होने के बाद फिर Publish करें।"
-                    "CLOUDFLARE_STREAM_TOKEN_INVALID" ->
-                        "Cloudflare Stream token अमान्य या expire है। सही account का Stream Edit token सेट करना होगा।"
-                    else -> serviceMessage ?: "Upload session नहीं बनी ($code): ${responseBody.take(300)}"
-                }
-                throw IllegalStateException(message)
+                throw IllegalStateException(message ?: "Supabase Storage upload session नहीं बनी ($code): ${responseBody.take(300)}")
             }
             val locationHeader = create.getHeaderField("Location")
-            streamId = create.getHeaderField("stream-media-id").orEmpty()
             create.disconnect()
-            require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
-            require(streamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
+            require(!locationHeader.isNullOrBlank()) { "Supabase Storage upload location नहीं मिली।" }
             uploadUrl = URL(createUrl, locationHeader)
         } else {
-            withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Cloudflare से सुरक्षित offset जाँचा जा रहा है…") }
+            withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Supabase Storage से सुरक्षित offset जाँचा जा रहा है…") }
         }
-        val resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
-        require(resolvedUploadUrl.protocol == "https" && resolvedUploadUrl.host.isNotBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
-        require(resolvedUploadUrl.host == "api.cloudflare.com" || resolvedUploadUrl.host.endsWith(".cloudflarestream.com") ||
-            resolvedUploadUrl.host.endsWith(".videodelivery.net")) { "Cloudflare ने असुरक्षित या अपरिचित upload host लौटाया।" }
+        val resolvedUploadUrl = requireNotNull(uploadUrl) { "Supabase Storage upload URL उपलब्ध नहीं है।" }
+        require(resolvedUploadUrl.protocol == "https" && resolvedUploadUrl.host == storageHost) {
+            "Supabase Storage ने असुरक्षित या अपरिचित upload host लौटाया।"
+        }
 
         val client = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -3320,7 +3315,7 @@ internal object NativeVideoUploader {
             put("uri", uri.toString())
             put("size", size)
             put("upload_url", resolvedUploadUrl.toString())
-            put("stream_id", streamId)
+            put("storage_path", storagePath)
             put("offset", 0L)
             put("title", title)
             put("description", description)
@@ -3348,8 +3343,8 @@ internal object NativeVideoUploader {
         draft.put("location", location ?: JSONObject.NULL)
         draft.put("location_visibility", locationVisibility)
         NativeUploadDraftStore.save(context, session.userId, draft)
-        var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size)
-        require(offset in 0L..size) { "Cloudflare ने upload का अमान्य resume offset दिया।" }
+        var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size, session)
+        require(offset in 0L..size) { "Supabase Storage ने upload का अमान्य resume offset दिया।" }
         draft.put("offset", offset)
         NativeUploadDraftStore.save(context, session.userId, draft)
         withContext(Dispatchers.Main) { onProgress(((offset * 100L) / size).toInt().coerceIn(0, 100)) }
@@ -3365,7 +3360,7 @@ internal object NativeVideoUploader {
                     skipped++
                 } else skipped += count
             }
-            val chunkSize = 8 * 1024 * 1024
+            val chunkSize = 6 * 1024 * 1024
             while (offset < size) {
                 val wanted = minOf(chunkSize.toLong(), size - offset).toInt()
                 val chunk = ByteArray(wanted)
@@ -3384,6 +3379,8 @@ internal object NativeVideoUploader {
                     try {
                         val request = Request.Builder().url(resolvedUploadUrl)
                             .header("Tus-Resumable", "1.0.0")
+                            .header("apikey", SUPABASE_KEY)
+                            .header("Authorization", "Bearer ${session.accessToken}")
                             .header("Upload-Offset", offset.toString())
                             .patch(chunk.toRequestBody("application/offset+octet-stream".toMediaType()))
                             .build()
@@ -3395,7 +3392,7 @@ internal object NativeVideoUploader {
                             } else {
                                 if (response.code in 400..499 && response.code !in setOf(408, 409, 425, 429)) {
                                     throw IllegalStateException(
-                                        "Cloudflare ने upload रोक दिया (${response.code}): ${response.body?.string().orEmpty().take(240)}"
+                                        "Supabase Storage ने upload रोक दिया (${response.code}): ${response.body?.string().orEmpty().take(240)}"
                                     )
                                 }
                                 lastFailure = IllegalStateException(
@@ -3406,13 +3403,13 @@ internal object NativeVideoUploader {
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        if (error.message?.startsWith("Cloudflare ने upload रोक दिया") == true) throw error
+                        if (error.message?.startsWith("Supabase Storage ने upload रोक दिया") == true) throw error
                         lastFailure = error
                     }
 
                     if (!accepted) {
                         val serverOffset = try {
-                            readTusOffset(client, resolvedUploadUrl, size)
+                            readTusOffset(client, resolvedUploadUrl, size, session)
                         } catch (headError: Exception) {
                             lastFailure = IllegalStateException(
                                 "Upload connection और server offset दोनों verify नहीं हुए: ${headError.message ?: "network error"}",
@@ -3427,7 +3424,7 @@ internal object NativeVideoUploader {
                                 accepted = true
                             }
                             offset -> {
-                                // Cloudflare did not accept this chunk; resend identical bytes.
+                                // Supabase Storage did not accept this chunk; resend identical bytes.
                                 retry++
                                 if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
                             }
@@ -3436,7 +3433,7 @@ internal object NativeVideoUploader {
                                 if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
                             }
                             else -> throw IllegalStateException(
-                                "Cloudflare का resumable offset अमान्य है ($serverOffset); expected $offset या $expectedOffset।",
+                                "Supabase Storage का resumable offset अमान्य है ($serverOffset); expected $offset या $expectedOffset।",
                                 lastFailure
                             )
                         }
@@ -3470,9 +3467,9 @@ internal object NativeVideoUploader {
         require(audienceType in setOf("all", "kids")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
-            put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
-            put("video_provider", "cloudflare"); put("provider_video_id", streamId)
-            put("provider_status", "processing"); put("processing_status", "processing")
+            put("user_id", session.userId); put("video_url", "storage://videos/$storagePath")
+            put("video_provider", "supabase_storage"); put("provider_video_id", storagePath)
+            put("provider_status", "ready"); put("processing_status", "published")
             put("caption", caption); put("tags", JSONArray(NativeVideoUploadPolicy.normalizeHashtags(hashtags)))
             put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
@@ -3505,7 +3502,7 @@ internal object NativeVideoUploader {
             val insertedId = savedRows.optJSONObject(0)?.optString("id").orEmpty()
             val existingId = if (insertedId.isNotBlank()) insertedId else {
                 val existingRows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id&video_provider=eq.cloudflare" +
+                    "/rest/v1/videos?select=id&video_provider=eq.supabase_storage" +
                         "&provider_video_id=eq.${Uri.encode(streamId)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     session
@@ -3513,43 +3510,25 @@ internal object NativeVideoUploader {
                 existingRows.optJSONObject(0)?.optString("id").orEmpty()
             }
             require(existingId.isNotBlank()) {
-                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Stream ID: $streamId"
+                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Storage path: $storagePath"
             }
             draft.put("video_id", existingId)
             NativeUploadDraftStore.save(context, session.userId, draft)
             existingId
         }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Cloudflare processing status जाँचा जा रहा है…") }
-        var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
-        for (attempt in 0 until 6) {
-            try {
-                NativeSupabase.invokeFunction(
-                    "video-url",
-                    JSONObject().put("video_ids", JSONArray().put(videoId)),
-                    session
-                )
-                val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=processing_status,provider_status&id=eq.${Uri.encode(videoId)}&limit=1",
-                    session
-                )
-                val rowStatus = rows.optJSONObject(0)
-                val processing = rowStatus?.optString("processing_status").orEmpty()
-                val provider = rowStatus?.optString("provider_status").orEmpty()
-                if (processing == "published" && provider == "ready") {
-                    finalStatus = "वीडियो सफलतापूर्वक तैयार और प्रकाशित हो गया है।"
-                    break
-                }
-                if (processing == "failed" || provider == "error") {
-                    finalStatus = "Cloudflare processing असफल हुआ। वीडियो रिकॉर्ड सुरक्षित है; Stream ID: $streamId"
-                    break
-                }
-                finalStatus = "वीडियो upload पूरा है। Cloudflare processing जारी है (${attempt + 1}/6)…"
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                finalStatus = "वीडियो upload सुरक्षित है। Processing status अभी नहीं मिल सका: ${error.message?.take(160) ?: "अस्थायी त्रुटि"}"
-            }
-            if (attempt < 5) kotlinx.coroutines.delay(5000)
+        withContext(Dispatchers.Main) { onStatus("वीडियो Supabase Storage में सेव हो गया। Playback URL जाँचा जा रहा है…") }
+        var finalStatus = "वीडियो Storage में सेव हो गया।"
+        try {
+            NativeSupabase.invokeFunction(
+                "video-url",
+                JSONObject().put("video_ids", JSONArray().put(videoId)),
+                session
+            )
+            finalStatus = "वीडियो सफलतापूर्वक Supabase Storage में सेव और प्रकाशित हो गया है।"
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            finalStatus = "वीडियो Storage और database में सेव है, लेकिन Playback URL जाँच नहीं हो सकी: ${error.message?.take(160) ?: "अस्थायी त्रुटि"}"
         }
         // Keep a completion marker until WorkManager commits SUCCEEDED.
         // If Android kills the process in this tiny interval, the retry sees
@@ -3559,24 +3538,26 @@ internal object NativeVideoUploader {
         withContext(Dispatchers.Main) { onStatus(finalStatus) }
     }
 
-    private fun readTusOffset(client: OkHttpClient, uploadUrl: URL, expectedSize: Long): Long {
+    private fun readTusOffset(client: OkHttpClient, uploadUrl: URL, expectedSize: Long, session: NativeSession): Long {
         val request = Request.Builder().url(uploadUrl)
             .header("Tus-Resumable", "1.0.0")
+            .header("apikey", SUPABASE_KEY)
+            .header("Authorization", "Bearer ${session.accessToken}")
             .head()
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException("Cloudflare resume check failed (${response.code}).")
+                throw IllegalStateException("Supabase Storage resume check failed (${response.code}).")
             }
             val serverLength = response.header("Upload-Length")?.toLongOrNull()
-                ?: throw IllegalStateException("Cloudflare ने Upload-Length नहीं लौटाया।")
+                ?: throw IllegalStateException("Supabase Storage ने Upload-Length नहीं लौटाया।")
             require(serverLength == expectedSize) {
-                "Cloudflare upload session का file size चुनी गई वीडियो से अलग है।"
+                "Supabase Storage upload session का file size चुनी गई वीडियो से अलग है।"
             }
             val serverOffset = response.header("Upload-Offset")?.toLongOrNull()
-                ?: throw IllegalStateException("Cloudflare ने resumable Upload-Offset नहीं लौटाया।")
+                ?: throw IllegalStateException("Supabase Storage ने resumable Upload-Offset नहीं लौटाया।")
             require(serverOffset in 0L..expectedSize) {
-                "Cloudflare ने upload session का अमान्य offset लौटाया।"
+                "Supabase Storage ने upload session का अमान्य offset लौटाया।"
             }
             return serverOffset
         }
