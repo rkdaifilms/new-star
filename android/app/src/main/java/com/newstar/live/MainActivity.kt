@@ -423,26 +423,6 @@ private fun NativeApp(
     var liveInviteAlertRefreshBusy by remember(session?.userId) { mutableStateOf(false) }
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    suspend fun loadVideoComments(viewer: NativeSession?) {
-        val rows = NativeSupabase.get(
-            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-            viewer
-        )
-        val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-        commentRows = loaded
-        val ids = loaded.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.distinct()
-        if (ids.isEmpty()) {
-            commentProfiles = emptyMap()
-        } else {
-            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
-            val profiles = NativeSupabase.get(
-                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
-                viewer
-            )
-            commentProfiles = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
-                .associateBy { it.optString("user_id") }
-        }
-    }
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
 
@@ -2841,6 +2821,42 @@ private fun NativeVideoCard(
     var commentProfiles by remember(video.id) { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var activeCommentMenuId by remember(video.id) { mutableStateOf<String?>(null) }
     var commentActionBusy by remember(video.id) { mutableStateOf(false) }
+    var commentLikes by remember(video.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
+    var replyTarget by remember(video.id) { mutableStateOf<JSONObject?>(null) }
+    var replyDraft by remember(video.id) { mutableStateOf("") }
+    suspend fun loadVideoComments(viewer: NativeSession?) {
+        val rows = NativeSupabase.get(
+            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at,parent_comment_id&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+            viewer
+        )
+        val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        commentRows = loaded
+        val commentIds = loaded.mapNotNull { it.optString("id").takeIf(String::isNotBlank) }.distinct()
+        if (commentIds.isEmpty()) {
+            commentLikes = emptyMap()
+        } else {
+            val commentFilter = Uri.encode("(" + commentIds.joinToString(",") + ")")
+            val likes = NativeSupabase.get(
+                "/rest/v1/video_comment_likes?select=comment_id,user_id&comment_id=in.$commentFilter&limit=5000",
+                viewer
+            )
+            commentLikes = (0 until likes.length()).mapNotNull { likes.optJSONObject(it) }
+                .groupBy { it.optString("comment_id") }
+                .mapValues { entry -> entry.value.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.toSet() }
+        }
+        val ids = loaded.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.distinct()
+        if (ids.isEmpty()) {
+            commentProfiles = emptyMap()
+        } else {
+            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+            val profiles = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                viewer
+            )
+            commentProfiles = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                .associateBy { it.optString("user_id") }
+        }
+    }
     var giftDialogOpen by remember(video.id) { mutableStateOf(false) }
     var giftBusy by remember(video.id) { mutableStateOf(false) }
     var giftBalance by remember(video.id) { mutableIntStateOf(-1) }
