@@ -176,7 +176,7 @@ internal class NativeSfuPublisher private constructor(
                 val gathered = CompletableDeferred<Unit>()
                 val connected = CompletableDeferred<Unit>()
                 val config = PeerConnection.RTCConfiguration(
-                    listOf(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
+                    NativeLiveRepository.toPeerConnectionIceServers(NativeLiveRepository.getTurnIceServers(session))
                 ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN }
                 peer = factory.createPeerConnection(config, object : PeerConnection.Observer {
                     override fun onSignalingChange(state: PeerConnection.SignalingState) {}
