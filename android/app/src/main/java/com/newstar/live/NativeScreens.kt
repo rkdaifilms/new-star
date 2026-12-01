@@ -4136,8 +4136,7 @@ internal object NativeVideoUploader {
         location: JSONObject?, locationVisibility: String,
         licensedMusicTrackId: String?,
         uploadFormat: String,
-        checkScan: suspend () -> Unit,
-        beforeFinalize: suspend () -> String,
+        beforeFinalize: suspend () -> String?,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         suspend fun licensedTrackAvailable(activeSession: NativeSession, trackId: String?): Boolean {
@@ -4415,7 +4414,6 @@ internal object NativeVideoUploader {
                         )
                     }
                     while (!transfer.isCompleted) {
-                        checkScan()
                         delay(750)
                     }
                     transfer.await()
@@ -4449,15 +4447,12 @@ internal object NativeVideoUploader {
         } else {
             withContext(Dispatchers.Main) { onProgress(96) }
         }
-        // Upload bytes and the initial audio fingerprint run concurrently.
-        // Do not create a database video row until the scan has returned a
-        // valid, one-time publishable session. A match is publishable only when
-        // the server policy explicitly allows it; the final Cloudflare-media
-        // scan and video-level copyright policy still run server-side.
+        // Copyright scanning runs alongside byte transfer, but it must never
+        // cancel or block the Mux upload. If scan fails or policy holds the video,
+        // finish ingest and save it as private for review instead of losing the upload.
         val verifiedCopyrightScanId = beforeFinalize()
-        require(verifiedCopyrightScanId.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
-            "Copyright scan session अमान्य है; वीडियो Public नहीं किया गया।"
-        }
+        val copyrightScanCleared = verifiedCopyrightScanId
+            ?.matches(Regex("^[0-9a-fA-F-]{36}$")) == true
         // Long uploads can outlive the original Supabase access token.
         // Refresh from the encrypted session store before creating/finalizing
         // the database row and polling processing status.
@@ -4465,7 +4460,7 @@ internal object NativeVideoUploader {
             ?.takeIf { it.userId == session.userId }
             ?: throw IllegalStateException("Upload पूरा हुआ, लेकिन Login session उपलब्ध नहीं है। दोबारा Login करके Resume Upload करें।")
         val musicStillAvailable = licensedTrackAvailable(finalSession, licensedMusicTrackId)
-        val effectiveVisibility = if (musicStillAvailable) visibility else "private"
+        val effectiveVisibility = if (musicStillAvailable && copyrightScanCleared) visibility else "private"
         val effectiveMusicCopyrightStatus = if (musicStillAvailable) "clear" else "needs_replacement"
         val username = runCatching {
             val profileRows = NativeSupabase.get(
@@ -4497,7 +4492,7 @@ internal object NativeVideoUploader {
             put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
             put("licensed_music_track_id", licensedMusicTrackId ?: JSONObject.NULL)
-            put("copyright_scan_id", verifiedCopyrightScanId)
+            verifiedCopyrightScanId?.takeIf { copyrightScanCleared }?.let { put("copyright_scan_id", it) }
             put("music_copyright_status", effectiveMusicCopyrightStatus)
         }
         val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
