@@ -33,8 +33,8 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const token = Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+  const accountId = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") || "").trim();
+  const token = (Deno.env.get("CLOUDFLARE_STREAM_TOKEN") || "").trim();
   if (!url || !anon || !service) return json({ error: "Server configuration incomplete." }, 503, headers);
 
   const authorization = req.headers.get("authorization") || "";
@@ -111,6 +111,17 @@ Deno.serve(async (req: Request) => {
     if ((followerCount || 0) < 1000) {
       return json({ error: "LIVE unlocks at 1,000 genuine followers.", follower_count: followerCount || 0 }, 403, headers);
     }
+  }
+
+  if (action === "prepare" && (!accountId || !token)) {
+    console.error("Cloudflare Stream setup is incomplete:", {
+      accountIdConfigured: Boolean(accountId),
+      streamTokenConfigured: Boolean(token),
+    });
+    return json({
+      error: "Cloudflare Stream credentials are missing on the server.",
+      required_secrets: ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_STREAM_TOKEN"],
+    }, 503, headers);
   }
 
   async function getActiveRoom(roomId: string) {
