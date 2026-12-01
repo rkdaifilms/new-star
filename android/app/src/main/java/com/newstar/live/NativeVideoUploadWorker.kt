@@ -18,9 +18,7 @@ import androidx.work.WorkerParameters
 import androidx.work.ExistingWorkPolicy
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.UUID
@@ -204,7 +202,7 @@ class NativeVideoUploadWorker(
         var latestMessage = if (runAttemptCount > 0) {
             "नेटवर्क दोबारा जुड़ रहा है… पिछली अपलोड प्रगति सुरक्षित है।"
         } else "Upload शुरू हो रहा है…"
-        val copyrightStatus = AtomicReference("Copyright Scan शुरू हो रहा है…")
+        val copyrightStatus = AtomicReference("Copyright जाँच Feed वितरण के बाद होगी")
         setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
         setProgress(workDataOf(
             "progress" to latestProgress,
@@ -215,78 +213,9 @@ class NativeVideoUploadWorker(
         return try {
             coroutineScope {
             val licensedMusicTrackId = inputData.getString(NativeVideoUploadWork.KEY_LICENSED_MUSIC_TRACK_ID)
-            // Start fingerprinting and the resumable Mux byte transfer together.
-            // The uploader checks this deferred result between chunks and again before
-            // creating the database row. A confirmed match may publish only when the
-            // server explicitly allows it; the video-level copyright badge and
-            // monetization restrictions are applied by the publish policy.
-            val scanDeferred = async(Dispatchers.IO) {
-                NativeCopyrightScan.scan(
-                    applicationContext,
-                    uri,
-                    session,
-                    rightsAttested = true,
-                    licensedMusicTrackId = licensedMusicTrackId,
-                    onStatus = { scanMessage ->
-                        copyrightStatus.set(scanMessage)
-                        setProgress(workDataOf(
-                            "progress" to latestProgress,
-                            "message" to scanMessage,
-                            "copyright_status" to scanMessage
-                        ))
-                        setForeground(
-                            NativeVideoUploadWork.foregroundInfo(
-                                applicationContext,
-                                latestProgress,
-                                scanMessage
-                            )
-                        )
-                    }
-                )
-            }
-            suspend fun resolveCopyrightScanSession(): String? {
-                val scanOutcome = try {
-                    scanDeferred.await()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (scanError: Exception) {
-                    android.util.Log.w("NewStarUpload", "Copyright scan failed; upload will remain private", scanError)
-                    copyrightStatus.set("Copyright जाँच उपलब्ध नहीं; वीडियो Private रहेगा")
-                    latestMessage = "वीडियो upload पूरा किया जा रहा है… Copyright review बाकी है।"
-                    setProgress(workDataOf(
-                        "progress" to latestProgress,
-                        "message" to latestMessage,
-                        "copyright_status" to copyrightStatus.get()
-                    ))
-                    setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
-                    return null
-                }
-                val scanSessionId = scanOutcome.scanSessionId
-                    ?.takeIf { it.matches(Regex("^[0-9a-fA-F-]{36}$")) }
-                val allowed = scanOutcome.publishAllowed && !scanOutcome.holdUpload &&
-                    scanOutcome.scanStatus in setOf("no_match", "match_found") && scanSessionId != null
-                if (!allowed) {
-                    val reason = when {
-                        scanOutcome.scanStatus == "match_found" -> "Copyright match मिला; वीडियो Private review में रहेगा"
-                        else -> "Copyright जाँच अधूरी; वीडियो Private review में रहेगा"
-                    }
-                    copyrightStatus.set(reason)
-                    latestMessage = "वीडियो upload पूरा किया जा रहा है… $reason"
-                    setProgress(workDataOf(
-                        "progress" to latestProgress,
-                        "message" to latestMessage,
-                        "copyright_status" to copyrightStatus.get()
-                    ))
-                    setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
-                    return null
-                }
-                copyrightStatus.set(
-                    if (scanOutcome.scanStatus == "match_found")
-                        "Copyright match: server policy ने publish की अनुमति दी"
-                    else "Copyright Scan: शुरुआती जाँच पूरी"
-                )
-                return scanSessionId
-            }
+            // Copyright scanning is deliberately not run during upload.
+            // It is queued by the backend only after initial Short Feed impressions.
+            suspend fun resolveCopyrightScanSession(): String? = null
             NativeVideoUploader.upload(
                 applicationContext,
                 uri,
