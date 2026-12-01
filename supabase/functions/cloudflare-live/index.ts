@@ -98,6 +98,21 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const creatorId = auth.user.id;
 
+  // Enforce the product's 1,000-follower LIVE eligibility rule server-side.
+  // This applies only to starting/confirming a broadcast, not viewers or room interactions.
+  if (action === "prepare" || action === "confirm") {
+    const { count: followerCount, error: followerCountError } = await admin
+      .from("followers").select("follower_id", { count: "exact", head: true })
+      .eq("following_id", creatorId).neq("follower_id", creatorId);
+    if (followerCountError) {
+      console.error("LIVE follower eligibility lookup failed:", followerCountError.message);
+      return json({ error: "Could not verify LIVE eligibility. Please retry." }, 503, headers);
+    }
+    if ((followerCount || 0) < 1000) {
+      return json({ error: "LIVE unlocks at 1,000 genuine followers.", follower_count: followerCount || 0 }, 403, headers);
+    }
+  }
+
   async function getActiveRoom(roomId: string) {
     if (!roomId) return { data: null, error: new Error("Room ID is required.") };
     return await admin.from("live_rooms").select("id,creator_id,is_live,room_type,stream_mode")
