@@ -183,10 +183,23 @@ jobs:
             exit 1
           fi
           echo "New Star stayed running for 35 seconds after launch."
-      - name: Run JVM unit tests
-        timeout-minutes: 12
+      - name: Run JVM unit tests (retry once for transient Maven network failures)
+        timeout-minutes: 25
         if: ${{ !cancelled() }}
-        run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            if gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "JVM unit tests still fail after one retry. Review the test report; persistent assertion failures are not ignored."
+              exit 1
+            fi
+            echo "JVM tests failed; retrying once to recover transient Maven artifact download failures."
+            sleep 15
+          done
       - name: Upload Android emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
