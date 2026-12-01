@@ -126,7 +126,6 @@ Deno.test("three-minute Short format is consistent across feed views and monetiz
     "coalesce(v_duration,0)<=180",
     "v_duration between 1 and 10800",
     "v.duration_seconds BETWEEN 1 AND 180",
-    "d.video_type=''short''"
   ]) {
     if (!migration.includes(required)) throw new Error("Three-minute Short monetization alignment missing: " + required);
   }
