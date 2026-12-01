@@ -63,7 +63,9 @@ Deno.serve(async (req: Request) => {
         const result = await resultResponse.json();
         const state = String(result.status || "").toUpperCase();
         const method = String(result.method || "").toUpperCase();
-        if ((state === "COMPLETE" || state === "FAIL") && method === "DOC_SCAN") {
+        const validOver18DocScan = result.type === "OVER" &&
+          result.doc_scan?.allowed === true && Number(result.doc_scan?.threshold) === 18;
+        if ((state === "COMPLETE" || state === "FAIL") && method === "DOC_SCAN" && validOver18DocScan) {
           const approved = state === "COMPLETE";
           const { error: updateError } = await table.update({
             status: approved ? "approved" : "rejected",
@@ -100,6 +102,7 @@ Deno.serve(async (req: Request) => {
 
   if (existing?.status === "pending" && existing.provider === "yoti" &&
       existing.provider_session_id && existing.provider_expires_at &&
+      !["ERROR", "EXPIRED", "CANCELLED", "SESSION_CREATE_ERROR"].includes(String(existing.last_result_state || "").toUpperCase()) &&
       new Date(existing.provider_expires_at).getTime() > Date.now()) {
     return json({
       ok: true, verified: false, status: "pending",
