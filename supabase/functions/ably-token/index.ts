@@ -32,7 +32,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return json({ ok: false, error: "Method not allowed." }, 405, headers);
   const origin = req.headers.get("origin");
-  // Native Android clients omit Origin; the verified Supabase JWT below is the access control.\n  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed." }, 403, headers);
+  // Native Android clients omit Origin; the verified Supabase JWT below is the access control.
+  if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ ok: false, error: "Origin not allowed." }, 403, headers);
 
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
