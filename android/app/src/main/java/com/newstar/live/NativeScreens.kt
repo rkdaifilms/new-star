@@ -2805,38 +2805,40 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(
-            value = hashtags,
-            onValueChange = { hashtags = it.take(1000) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Hashtags") },
-            placeholder = { Text("#NewStar, #Creator, #Video") },
-            supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
-            enabled = !uploading
-        )
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, enabled = !uploading)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Hashtags और Description", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = hashtags,
+                    onValueChange = { hashtags = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Hashtags") },
+                    placeholder = { Text("#NewStar, #Creator, #Video") },
+                    supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
+                    enabled = !uploading
+                )
+                OutlinedTextField(
+                    description, { description = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Description") }, minLines = 3, enabled = !uploading
+                )
+            }
+        }
+        OutlinedTextField(category, { category = it.take(80) }, Modifier.fillMaxWidth(),
+            label = { Text("Category") }, enabled = !uploading)
+        Text("Audience age", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" },
+                enabled = !uploading, label = { Text("All audiences") })
+            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" },
+                enabled = !uploading, label = { Text("Made for Kids") })
+        }
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
                 FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        Text("Audience", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("Not made for kids") })
-            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
-        }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
-        if (advancedUploadSettingsOpen) {
-            Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") }, enabled = !uploading)
-            Text("Media Type", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
-                    FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
-                }
-            }
-            Text("Video Location · दुनिया भर की जगह खोजें", style = MaterialTheme.typography.titleSmall)
+        Text("Video Location · जगह खोजें", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
             onValueChange = {
@@ -2867,11 +2869,22 @@ fun NativeUploadScreen(session: NativeSession) {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
         Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
-                FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" },
+                enabled = !uploading, label = { Text("Public location") })
+            FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" },
+                enabled = !uploading, label = { Text("Hide exact location") })
         }
+        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
+            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
+        if (advancedUploadSettingsOpen) {
+            Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
+            Text("Media Type", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
+                    FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
+                }
+            }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
         Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
