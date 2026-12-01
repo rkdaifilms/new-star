@@ -6,7 +6,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-delta.vercel.app",
   "https://new-star-nepal.netlify.app",
 ]);
-const MAX_FILE_BYTES = 5 * 1024 * 1024 * 1024;
+const MAX_FILE_BYTES = 29 * 1000 * 1000 * 1000; // Cloudflare Stream accepts files smaller than 30 GB.
 const MAX_DURATION_SECONDS = 3 * 60 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
