@@ -3181,7 +3181,14 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Title") },
+            supportingText = { Text("${title.length}/${NativeVideoUploadPolicy.MAX_TITLE_LENGTH}") },
+            enabled = !uploading
+        )
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Hashtags और Description", style = MaterialTheme.typography.titleSmall)
@@ -3195,8 +3202,13 @@ fun NativeUploadScreen(session: NativeSession) {
                     enabled = !uploading
                 )
                 OutlinedTextField(
-                    description, { description = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Description") }, minLines = 3, enabled = !uploading
+                    value = description,
+                    onValueChange = { description = it.take(NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Description") },
+                    minLines = 3,
+                    supportingText = { Text("${description.length}/${NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH}") },
+                    enabled = !uploading
                 )
             }
         }
@@ -3337,6 +3349,13 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("$progress%")
         Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
+            if (affiliateLink.isNotBlank()) {
+                val parsedAffiliate = runCatching { java.net.URI(affiliateLink.trim()) }.getOrNull()
+                if (parsedAffiliate?.scheme != "https" || parsedAffiliate.host.isNullOrBlank()) {
+                    status = "Affiliate link के लिए सही HTTPS URL डालें।"
+                    return@Button
+                }
+            }
             try {
                 if (uri.scheme == "content") {
                     runCatching {
