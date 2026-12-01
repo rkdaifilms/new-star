@@ -146,6 +146,10 @@ internal class NativeSfuPublisher private constructor(
             check(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 "Camera permission आवश्यक है।"
             }
+            val sfuHealth = NativeLiveRepository.getSfuHealth(session)
+            check(sfuHealth.optBoolean("configured")) {
+                sfuHealth.optString("message").ifBlank { "Cloudflare Realtime SFU credentials configure नहीं हैं।" }
+            }
             val sfuSessionId = NativeLiveRepository.createSfuSession(roomId, "publisher", session)
             initialize(context)
             val egl = EglBase.create()
