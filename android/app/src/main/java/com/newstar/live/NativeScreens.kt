@@ -183,6 +183,10 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followerProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followerCount by remember { mutableIntStateOf(0) }
+    var followingCount by remember { mutableIntStateOf(0) }
+    var showFollowers by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
     var coverScale by remember { mutableFloatStateOf(1f) }
@@ -385,6 +389,16 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            val followerRows = NativeSupabase.get("/rest/v1/followers?select=follower_id&following_id=eq.$id&limit=1000", session)
+            val followerIds = (0 until followerRows.length()).mapNotNull { followerRows.optJSONObject(it)?.optString("follower_id")?.takeIf { value -> value.isNotBlank() } }.distinct()
+            followerCount = followerIds.size
+            followerProfiles = if (followerIds.isEmpty()) emptyList() else {
+                val idsFilter = Uri.encode("(" + followerIds.joinToString(",") + ")")
+                val rows = NativeSupabase.get("/rest/v1/profiles?select=user_id,username,full_name,avatar_url&user_id=in.$idsFilter&limit=1000", session)
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            }
+            val followingRows = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000", session)
+            followingCount = followingRows.length()
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
@@ -424,6 +438,26 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
                     Text("@$username")
                 }
+            }
+            if (!editing) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(videos.size.toString(), style = MaterialTheme.typography.titleMedium)
+                        Text("Videos", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { showFollowers = true }) {
+                        Text(followerCount.toString(), style = MaterialTheme.typography.titleMedium)
+                        Text("Followers", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(followingCount.toString(), style = MaterialTheme.typography.titleMedium)
+                        Text("Following", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text("About", style = MaterialTheme.typography.titleMedium)
+                if (bio.isNotBlank()) Text(bio)
             }
             if (editing) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -586,7 +620,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 }
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
             } else {
-                Text(bio)
                 val visibleSocialLinks = listOf(
                     "website" to "Website", "facebook" to "Facebook",
                     "instagram" to "Instagram", "youtube" to "YouTube",
@@ -807,6 +840,39 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
         )
     }
+    if (showFollowers) {
+        AlertDialog(
+            onDismissRequest = { showFollowers = false },
+            title = { Text("Followers · $followerCount") },
+            text = {
+                if (followerProfiles.isEmpty()) {
+                    Text("अभी कोई follower नहीं है।")
+                } else {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        followerProfiles.forEach { follower ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val photo = follower.optString("avatar_url")
+                                if (photo.isNotBlank() && photo != "null") {
+                                    AsyncImage(model = photo, contentDescription = "Follower photo",
+                                        modifier = Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                                }
+                                Column {
+                                    Text(follower.optString("full_name").ifBlank { follower.optString("username") })
+                                    Text("@${follower.optString("username")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFollowers = false }) { Text("Close") }
+            }
+        )
+    }
+
 }
 
 @Composable
