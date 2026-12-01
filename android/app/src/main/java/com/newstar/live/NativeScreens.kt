@@ -1930,7 +1930,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var locationVisibility by remember { mutableStateOf("public") }
     var progress by remember { mutableIntStateOf(0) }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। अधिकतम फ़ाइल आकार 29 GB है।") }
+    var status by remember { mutableStateOf("60 सेकंड तक Shorts और 10 मिनट तक Long Video चुनें।") }
     var uploading by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
@@ -3161,19 +3161,20 @@ internal object NativeVideoUploader {
         }.getOrDefault(-1L)
         val size = listOf(queriedSize, assetDescriptorSize, parcelDescriptorSize)
             .firstOrNull { it > 0 } ?: -1L
-        require(size in 1..(29L * 1000 * 1000 * 1000)) {
-            "वीडियो का आकार इस फ़ाइल provider से नहीं पढ़ा जा सका या Cloudflare Stream की 29 GB सीमा से बड़ा है। कृपया फ़ाइल को डिवाइस में डाउनलोड करके फिर चुनें।"
-        }
+        require(size > 0) { "फ़ाइल का आकार पढ़ा नहीं जा सका। वीडियो को डिवाइस में सेव करके फिर चुनें।" }
         val retriever = MediaMetadataRetriever()
-        val (duration, width, height) = try {
+        val (durationSecondsExact, width, height) = try {
             retriever.setDataSource(context, uri)
             Triple(
-                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000,
+                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    ?: throw IllegalArgumentException("वीडियो की अवधि पढ़ी नहीं जा सकी।")) / 1000.0,
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
         } finally { retriever.release() }
-        require(duration in 1..10800 && width > 0 && height > 0) { "वीडियो metadata अमान्य है या अवधि 3 घंटे से अधिक है।" }
+        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationSecondsExact)
+        val duration = kotlin.math.ceil(durationSecondsExact).toInt()
+        require(width > 0 && height > 0) { "वीडियो metadata अमान्य है।" }
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
@@ -3386,7 +3387,7 @@ internal object NativeVideoUploader {
             put("caption", caption); put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
-            put("video_type", if (duration <= 60L) "short" else "long")
+            put("video_type", videoType)
             put("visibility", visibility); put("audience_type", audienceType)
             put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
             put("aspect_ratio_setting", "original")
