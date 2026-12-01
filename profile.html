@@ -758,40 +758,8 @@ function closeEdit(){
  $("profileEditModal").setAttribute("aria-hidden","true");
 }
 
-/* COVER EDITOR */
-function openCoverEditor(){
- if(!user)return;
- openEdit();
- return;
-
- const m=meta();
-
- pendingCoverFile=null;
-
- if(pendingCoverPreviewUrl){
-  URL.revokeObjectURL(pendingCoverPreviewUrl);
-  pendingCoverPreviewUrl=null;
- }
-
- const currentCover=m.cover_url||"";
-
- if(currentCover){
-  $("coverPreview").src=currentCover;
-  $("coverPreview").classList.remove("hidden");
- }else{
-  $("coverPreview").removeAttribute("src");
-  $("coverPreview").classList.add("hidden");
- }
-
- coverTransform=cleanCoverTransform(m.cover_transform);
- applyCoverTransform();
-
- $("coverPhoto").value="";
- $("coverStatus").textContent="";
-
- $("coverEditModal").classList.add("show");
- $("coverEditModal").setAttribute("aria-hidden","false");
-}
+/* Cover editing is hosted inside the unified Profile Editor. */
+function openCoverEditor(){openEdit();}
 
 function closeCoverEditor(){
  closeEdit();
