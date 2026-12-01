@@ -47,9 +47,13 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
-  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")?.trim().replace(/^Bearer\s+/i, "").trim();
+  const cloudflareTokens = [
+    Deno.env.get("CLOUDFLARE_STREAM_TOKEN"),
+    Deno.env.get("CLOUDFLARE_API_TOKEN"),
+  ].map((value) => (value || "").trim().replace(/^Bearer\s+/i, "").trim())
+    .filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
 
-  if (!supabaseUrl || !supabaseAnonKey || !accountId || !streamToken) {
+  if (!supabaseUrl || !supabaseAnonKey || !accountId || cloudflareTokens.length === 0) {
     return json({ error: "Video upload service is not configured yet." }, 503, cors);
   }
 
