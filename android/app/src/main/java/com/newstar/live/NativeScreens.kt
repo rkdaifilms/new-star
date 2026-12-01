@@ -2438,8 +2438,8 @@ fun NativeUploadScreen(session: NativeSession) {
                         Text("Trim, Split, Crop, Rotate, Filters, Speed और Audio tools ⋮ मेनू में हैं।", style = MaterialTheme.typography.bodySmall)
                         Button(
                             onClick = {
-                                editing = false
-                                status = "वीडियो preview तैयार है। Title लिखकर Publish करें या ⋮ Edit tools खोलें।"
+                                editorOptionsExpanded = false
+                                status = "वीडियो preview तैयार है। Title लिखकर Publish करें; ⋮ Edit tools से दोबारा बदलाव कर सकते हैं।"
                             },
                             enabled = !uploading && !voiceRecording,
                             modifier = Modifier.fillMaxWidth()
@@ -2447,6 +2447,13 @@ fun NativeUploadScreen(session: NativeSession) {
                     }
                 }
             }
+        }
+        if (selected != null && !editing) {
+            OutlinedButton(
+                onClick = { editing = true; editorOptionsExpanded = true },
+                enabled = !uploading,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("⋮ Edit Video") }
         }
         if (editing && selected != null && editorOptionsExpanded) {
             Text("Native editor · कुल अवधि $sourceDurationSeconds सेकंड", style = MaterialTheme.typography.titleSmall)
