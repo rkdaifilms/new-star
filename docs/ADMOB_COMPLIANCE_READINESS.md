@@ -1,0 +1,46 @@
+# New Star — AdMob compliance implementation plan
+
+Status: **not connected / not verified**. This document is an engineering checklist, not a Google approval or compliance certificate.
+
+## Non-negotiable traffic rules
+
+- Never block, cap, or invalidate users solely because they share a public IP address, Wi-Fi router, household, school, office, hostel, carrier NAT, or VPN.
+- Keep video-view accounting separate from ad-request, ad-impression, and ad-click accounting. A video view is not an ad impression and must never be converted into one.
+- Do not reward, request, prompt, or pressure users to click ads. Never place ads where taps can be mistaken for feed controls, navigation, Like, Comment, Share, Follow, or playback controls.
+- Never generate ad impressions or clicks from bots, scripts, automated playback, hidden views, forced refreshes, or repeated reload loops.
+- Do not let creators, staff, developers, testers, or family members click live production ads. Use Google's test ads/test devices during development.
+- Do not promise a payment for every video view or every ad request. Revenue is based on Google's finalized eligible ad activity and is subject to invalid-traffic adjustments.
+
+## Required Android implementation before production ads
+
+1. Register the real Android app in the publisher's AdMob account and obtain the AdMob App ID and the required ad-unit IDs.
+2. Add the Google Mobile Ads SDK and Google's User Messaging Platform (UMP) SDK.
+3. On every app launch, refresh UMP consent information, display any required privacy message, and request ads only when UMP reports canRequestAds().
+4. If UMP reports that a privacy-options entry point is required, expose a visible, usable privacy-options control in the app and wire it to the UMP privacy form.
+5. Configure the privacy messages and regional consent requirements in the publisher's AdMob/Privacy & messaging account. Keep the public privacy policy accurate about advertising SDKs, device identifiers, data processing, and user choices.
+6. Use Google's official test ad units/test devices until the app is configured and reviewed. Never ship sample IDs or test ad units as production configuration.
+7. Keep ad placements separate from video controls and do not insert ads in ways that cause accidental clicks. Use only supported ad formats and their required presentation rules.
+8. Ensure user-generated content moderation and report handling are active. Ads must not be placed against content that violates publisher restrictions.
+9. Monitor AdMob Policy Center, estimated versus finalized earnings, ad serving limits, and invalid-traffic notices. Preserve app-side diagnostic events without storing ad-click manipulation data or trying to override Google's decisions.
+10. Keep the app usable when ads are unavailable, consent is not granted, or an ad request fails. Never repeatedly retry in a tight loop.
+
+## Shared Wi-Fi / multiple real users
+
+A shared public IP is not proof of fraud. Different authenticated users on the same network must be allowed to use New Star normally. IP/network data may be used only as a weak, privacy-disclosed risk signal alongside independent evidence; it must not be the sole reason to block views, accounts, or ad requests.
+
+## Reporting and audit separation
+
+Record only operational diagnostics needed for reliability and policy monitoring, such as app version, ad format/placement identifier, request outcome/error category, consent state where permitted, and timestamp. Do not record ad clicks as a creator-reward event. Do not manufacture impression counts. Google's SDK/reporting remains the source of truth for billable ad impressions, clicks, invalid-traffic adjustments, and finalized revenue.
+
+## Credentials and launch gate
+
+- No production AdMob App ID or ad-unit IDs were present in the inspected Android project at the time this checklist was added.
+- Do not enable production ad requests until the real IDs, UMP messages, privacy-options entry point, policy review, and test-device verification are complete.
+- Keep all publisher account credentials private; never place service-account secrets or publisher credentials in the Android app or public repository.
+
+## Official Google references
+
+- AdMob invalid traffic: https://support.google.com/admob/answer/3342054
+- Android UMP setup and consent flow: https://developers.google.com/admob/android/privacy
+- Android Mobile Ads SDK setup: https://developers.google.com/admob/android/quick-start
+- Ad serving limits: https://support.google.com/admob/answer/9493252
