@@ -2057,7 +2057,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 10,800 sec (3 hours)"
+                "Gallery upload maximum: 600 sec (10 minutes)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
