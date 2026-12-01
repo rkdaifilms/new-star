@@ -480,15 +480,22 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank() && !editing) {
-                AsyncImage(model = coverUrl, contentDescription = "Creator banner",
+                Box(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .graphicsLayer {
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    AsyncImage(
+                        model = coverUrl,
+                        contentDescription = "Creator banner",
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
                             scaleX = coverScale
                             scaleY = coverScale
                             translationX = coverX / 100f * size.width
                             translationY = coverY / 100f * size.height
-                        }
-                        .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                        },
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -530,17 +537,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     Text(if (photoBusy) "Loading…" else "Choose profile photo")
                 }
                 avatarPreviewBitmap?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Adjust profile photo",
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier.size(190.dp).align(Alignment.CenterHorizontally)
-                            .graphicsLayer {
-                                scaleX = avatarScale
-                                scaleY = avatarScale
-                                translationX = avatarX / 100f * size.width
-                                translationY = avatarY / 100f * size.height
-                            }
+                            .clip(CircleShape)
                             .pointerInput(bitmap) {
                                 detectTransformGestures { _, pan, zoom, _ ->
                                     avatarImageChanged = true
@@ -549,8 +548,19 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     avatarY = (avatarY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
-                            .clip(CircleShape)
-                    )
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Adjust profile photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                                translationX = avatarX / 100f * size.width
+                                translationY = avatarY / 100f * size.height
+                            }
+                        )
+                    }
                     Text("दो उँगलियों से Zoom करें और फोटो खिसकाकर जगह सेट करें।",
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -560,17 +570,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     Text("Choose banner")
                 }
                 if (coverPreviewBitmap != null) {
-                    Image(
-                        bitmap = coverPreviewBitmap!!.asImageBitmap(),
-                        contentDescription = "Adjust profile banner",
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                            .graphicsLayer {
-                                scaleX = coverScale
-                                scaleY = coverScale
-                                translationX = coverX / 100f * size.width
-                                translationY = coverY / 100f * size.height
-                            }
+                            .clip(RoundedCornerShape(12.dp))
                             .pointerInput(coverPreviewBitmap) {
                                 detectTransformGestures { _, pan, zoom, _ ->
                                     coverImageChanged = true
@@ -579,8 +581,19 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     coverY = (coverY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
-                            .clip(RoundedCornerShape(12.dp))
-                    )
+                    ) {
+                        Image(
+                            bitmap = coverPreviewBitmap!!.asImageBitmap(),
+                            contentDescription = "Adjust profile banner",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = coverScale
+                                scaleY = coverScale
+                                translationX = coverX / 100f * size.width
+                                translationY = coverY / 100f * size.height
+                            }
+                        )
+                    }
                     Text("दो उँगलियों से Zoom करें और खिसकाकर बैनर की जगह सेट करें।",
                         style = MaterialTheme.typography.bodySmall)
                 }
