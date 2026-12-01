@@ -2842,8 +2842,16 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("Video Link और Social Media Link के लिए अलग cloud fields अभी database में उपलब्ध नहीं हैं; इन्हें publish में जोड़ने से पहले database अनुमति/migration चाहिए।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && title.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
+        Button(enabled = selected != null && title.isNotBlank() && category.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
+            val affiliate = affiliateLink.trim()
+            if (affiliate.isNotEmpty()) {
+                val parsedAffiliate = Uri.parse(affiliate)
+                if (parsedAffiliate.scheme != "https" || parsedAffiliate.host.isNullOrBlank()) {
+                    status = "Affiliate Link में सही HTTPS URL डालें।"
+                    return@Button
+                }
+            }
             try {
                 if (uri.scheme == "content") {
                     runCatching {
