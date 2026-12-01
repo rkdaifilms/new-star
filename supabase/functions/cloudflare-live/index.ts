@@ -993,7 +993,7 @@ Deno.serve(async (req: Request) => {
   if (!input) {
     let response: Response;
     try {
-      response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs`, {
+      response = await cloudflareStreamFetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
