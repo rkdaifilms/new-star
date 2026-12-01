@@ -759,7 +759,7 @@ locationInput.addEventListener("keydown", event => {
 
 /* Supabase Publish */
 function parseVideoHashtags(value) {
- const matches = String(value || "").match(/#?[\\p{L}\\p{N}_]+/gu) || [];
+ const matches = String(value || "").match(/#?[\p{L}\p{N}_]+/gu) || [];
  return [...new Set(matches.map(tag => "#"+tag.replace(/^#/, "").slice(0,50)))].slice(0,30);
 }
 async function publishVideo() {
