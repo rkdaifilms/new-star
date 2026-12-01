@@ -254,7 +254,7 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                         runCatching { NativeSupabase.invokeFunction("cloudflare-live",
                             org.json.JSONObject().put("action", "stop").put("room_id", id), session) }
                     }
-                    notice = e.message ?: "Native LIVE शुरू नहीं हुआ।"
+                    notice = e.message ?: "New Star LIVE शुरू नहीं हुआ।"
                 } finally { busy = false }
             }
         }
