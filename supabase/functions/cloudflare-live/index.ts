@@ -855,7 +855,7 @@ Deno.serve(async (req: Request) => {
       configured,
       required_secrets: configured ? [] : ["CLOUDFLARE_SFU_APP_ID", "CLOUDFLARE_SFU_APP_SECRET"],
       message: configured
-        ? "SFU credentials are present. Native publisher session and track signaling endpoints are enabled; subscriber playback integration is still being completed."
+        ? "SFU credentials are present. Native publisher and subscriber signaling endpoints are implemented; real-room playback still requires valid SFU credentials and end-to-end verification."
         : "Cloudflare Realtime SFU credentials are not configured. Existing Stream credentials are not interchangeable."
     }, 200, headers);
   }
