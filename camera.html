@@ -808,7 +808,7 @@ async function publishVideo() {
   if (affiliate) {
    let link;
    try { link = new URL(affiliate); } catch { throw new Error("Affiliate Link सही नहीं है।"); }
-   if (!["http:","https:"].includes(link.protocol)) throw new Error("Affiliate Link में HTTP या HTTPS होना चाहिए।");
+   if (link.protocol !== "https:") throw new Error("Affiliate / Social Media Link में HTTPS होना चाहिए।");
   }
   const caption = [title,description].filter(Boolean).join("\n\n") || "New Star Video";
   let username = user.user_metadata?.username || user.user_metadata?.full_name ||
