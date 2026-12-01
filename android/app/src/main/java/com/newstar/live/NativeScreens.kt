@@ -238,6 +238,12 @@ fun NativeProfileScreen(
     var confirmVideoDelete by remember { mutableStateOf(false) }
     var videoManagerNotice by remember { mutableStateOf("") }
     var audioMixVideo by remember { mutableStateOf<JSONObject?>(null) }
+    var giftHistoryOpen by remember { mutableStateOf(false) }
+    var giftHistoryLoading by remember { mutableStateOf(false) }
+    var giftHistoryError by remember { mutableStateOf("") }
+    var giftHistoryRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var giftSenderNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
 
     LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId, videoManagerState.message) {
         val updated = videoManagerState.updatedVideo
@@ -257,6 +263,39 @@ fun NativeProfileScreen(
             selectedVideoForManagement = null
             confirmVideoDelete = false
             videoManager.clearFeedback()
+        }
+    }
+
+
+    LaunchedEffect(giftHistoryOpen, session.userId) {
+        if (!giftHistoryOpen) return@LaunchedEffect
+        giftHistoryLoading = true
+        giftHistoryError = ""
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/creator_gift_earnings?select=id,sender_id,gift_name,coins,gross_coins,created_at,source_type,video_id&creator_id=eq.${Uri.encode(session.userId)}&order=created_at.desc&limit=200",
+                session
+            )
+            giftHistoryRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            val senderIds = giftHistoryRows.map { it.optString("sender_id") }
+                .filter { it.isNotBlank() && it != "null" }.distinct()
+            giftSenderNames = if (senderIds.isEmpty()) emptyMap() else {
+                val filter = Uri.encode("(${senderIds.joinToString(",")})")
+                val profiles = NativeSupabase.get(
+                    "/rest/v1/creator_public_profiles?select=user_id,username,full_name&user_id=in.$filter",
+                    session
+                )
+                (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                    .associate { row ->
+                        row.optString("user_id") to row.optString("full_name")
+                            .ifBlank { "@${row.optString("username")}" }
+                    }
+            }
+        } catch (e: Exception) {
+            giftHistoryRows = emptyList()
+            giftHistoryError = e.message ?: "Gift history लोड नहीं हुई।"
+        } finally {
+            giftHistoryLoading = false
         }
     }
 
@@ -679,6 +718,9 @@ fun NativeProfileScreen(
                 Text(bio)
 
             }
+            OutlinedButton(onClick = { giftHistoryOpen = true }) {
+                Text("🎁 Gifts received · Gift history")
+            }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
@@ -719,6 +761,42 @@ fun NativeProfileScreen(
         }
     }
 
+
+    if (giftHistoryOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!giftHistoryLoading) giftHistoryOpen = false },
+            title = { Text("Gift received history") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    when {
+                        giftHistoryLoading -> CircularProgressIndicator()
+                        giftHistoryError.isNotBlank() -> Text(giftHistoryError, color = MaterialTheme.colorScheme.error)
+                        giftHistoryRows.isEmpty() -> Text("अभी तक कोई Gift प्राप्त नहीं हुआ है।")
+                        else -> {
+                            Text("किसने कौन-सा Gift और कितने Coins भेजे")
+                            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                                items(giftHistoryRows, key = { it.optString("id") }) { row ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                        val senderId = row.optString("sender_id")
+                                        Text(giftSenderNames[senderId] ?: "Creator ${senderId.take(8)}",
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                        Text("${row.optString("gift_name")} · ${row.optLong("coins")} coins")
+                                        Text(row.optString("created_at"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { giftHistoryOpen = false }) { Text("Close") }
+            }
+        )
+    }
     if (showAvatarPreview && avatarUrl.isNotBlank()) {
         AlertDialog(
             onDismissRequest = { showAvatarPreview = false },
