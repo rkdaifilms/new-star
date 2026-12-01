@@ -107,7 +107,7 @@ Deno.serve(async(req:Request)=>{
   const scanPassed=true; // Copyright review holds monetization, never video playback.
   const published=(row.processing_status==null||row.processing_status==="published")&&(row.visibility==null||row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
-  if(row.video_provider!=="mux"&&!isOwner&&(!published||!accountAllows||!scanPassed))continue;
+  if(row.video_provider!=="mux"&&row.video_provider!=="cloudflare"&&!isOwner&&(!published||!accountAllows))continue;
   if(row.video_provider==="mux"&&typeof row.provider_video_id==="string"&&row.provider_video_id){
    try{
     const asset=await getMuxAsset(row.provider_video_id);
