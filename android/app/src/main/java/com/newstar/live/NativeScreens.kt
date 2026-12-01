@@ -2811,7 +2811,15 @@ fun NativeUploadScreen(session: NativeSession) {
         if (editing && selected != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = { editing = false }) { Text("Close") }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = {
+                            if (videoInfoExpanded) videoInfoExpanded = false
+                            else selected?.let { inspectSelectedVideo(it) }
+                        }
+                    ) { Text(if (videoInfoExpanded) "Hide Info" else "Video Info") }
+                    TextButton(onClick = { editing = false }) { Text("Close") }
+                }
             }
             OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
