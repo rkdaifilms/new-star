@@ -1998,6 +1998,7 @@ fun NativeUploadScreen(session: NativeSession) {
     }
     var cameraStudioOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var showEditorTools by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
     var sourceDurationSeconds by remember { mutableIntStateOf(0) }
