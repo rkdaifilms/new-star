@@ -27,7 +27,7 @@ function decodeMuxPkcs8(value: string): Uint8Array {
 function base64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function createMuxAudioToken(playbackId: string): Promise<string> {
@@ -35,7 +35,9 @@ async function createMuxAudioToken(playbackId: string): Promise<string> {
   const privateKey = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim() || "";
   if (!keyId || !privateKey) throw new Error("Mux playback signing is not configured");
   const der = decodeMuxPkcs8(privateKey);
-  const key = await crypto.subtle.importKey("pkcs8", der,
+  const derBuffer = new ArrayBuffer(der.byteLength);
+  new Uint8Array(derBuffer).set(der);
+  const key = await crypto.subtle.importKey("pkcs8", derBuffer,
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const header = base64Url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT", kid: keyId })));
   const payload = base64Url(encoder.encode(JSON.stringify({
