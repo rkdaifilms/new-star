@@ -2294,7 +2294,9 @@ fun NativeUploadScreen(session: NativeSession) {
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
-                if (source == "camera") require(sourceDurationSeconds <= 600) { "Camera recording 10 मिनट से अधिक है। कृपया 10 मिनट या उससे छोटा वीडियो रिकॉर्ड करें।" }
+                require(sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS) {
+                    "वीडियो अधिकतम 10 मिनट का होना चाहिए। 60 सेकंड तक Short और 60 सेकंड से अधिक Long Video चुनें।"
+                }
             } finally {
                 retriever.release()
             }
@@ -2342,6 +2344,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 title = draft.optString("title")
                 description = draft.optString("description")
                 category = draft.optString("category", "General")
+                hashtags = draft.optString("hashtags").split(",").filter { it.isNotBlank() }.joinToString(" ") { "#$it" }
                 visibility = draft.optString("visibility", "public")
                 audienceType = draft.optString("audience_type", "all")
                 mediaKind = draft.optString("media_kind", "video")
@@ -2579,8 +2582,9 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
+    val uploadScrollState = rememberScrollState()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(uploadScrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -2616,7 +2620,14 @@ fun NativeUploadScreen(session: NativeSession) {
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Settings & System") },
+                        text = { Text(if (advancedUploadSettingsOpen) "Close Settings" else "Settings") },
+                        onClick = {
+                            showUploadMenu = false
+                            advancedUploadSettingsOpen = !advancedUploadSettingsOpen
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("System") },
                         onClick = {
                             showUploadMenu = false
                             runCatching {
@@ -2751,6 +2762,20 @@ fun NativeUploadScreen(session: NativeSession) {
                         Text("♫", color = androidx.compose.ui.graphics.Color(0xFFFFD54F), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.width(6.dp))
                         Text(if (musicUri == null) "Add Music" else "Music Added")
+                    }
+                }
+                if (!editing && selected != null) {
+                    TextButton(
+                        onClick = {
+                            status = "Video details भरें और नीचे Publish दबाएँ।"
+                            scope.launch { uploadScrollState.animateScrollTo(uploadScrollState.maxValue) }
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    ) {
+                        Text("Continue · Save to Publish")
                     }
                 }
                 val subtitleStartMsForPreview = subtitleStartSeconds.toLongOrNull()?.times(1000L)
