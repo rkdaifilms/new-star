@@ -27,6 +27,19 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun durationPolicyClassifiesShortsAndLongVideosAtSixtySeconds() {
+        assertEquals("short", NativeVideoUploadPolicy.videoTypeForDuration(1.0))
+        assertEquals("short", NativeVideoUploadPolicy.videoTypeForDuration(60.0))
+        assertEquals("long", NativeVideoUploadPolicy.videoTypeForDuration(60.01))
+        assertEquals("long", NativeVideoUploadPolicy.videoTypeForDuration(600.0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun durationPolicyRejectsVideosLongerThanTenMinutes() {
+        NativeVideoUploadPolicy.videoTypeForDuration(600.01)
+    }
+
+    @Test
     fun ioErrorsAreRetriedOnlyWithinAttemptBudget() {
         val error = IOException("socket disconnected")
         assertTrue(NativeVideoUploadPolicy.shouldRetry(error, 0))
