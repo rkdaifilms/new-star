@@ -2614,7 +2614,7 @@ private fun NativeVideoCard(
         }
         try {
             val profile = NativeSupabase.get(
-                "/rest/v1/creator_public_profiles?select=username,avatar_url&user_id=eq.\${Uri.encode(video.userId)}&limit=1",
+                "/rest/v1/creator_public_profiles?select=username,avatar_url&user_id=eq.${Uri.encode(video.userId)}&limit=1",
                 session
             ).optJSONObject(0)
             creatorAvatarUrl = profile?.optString("avatar_url").orEmpty()
