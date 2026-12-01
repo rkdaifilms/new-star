@@ -28,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -2155,6 +2156,8 @@ private fun NativeSharedVideoScreen(
     onOpenCreator: (String) -> Unit
 ) {
     var video by remember(videoId) { mutableStateOf<NativeVideo?>(null) }
+    var creatorVideos by remember(videoId) { mutableStateOf<List<NativeVideo>>(emptyList()) }
+    val videoListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var loading by remember(videoId) { mutableStateOf(true) }
     var error by remember(videoId) { mutableStateOf<String?>(null) }
     var retry by remember(videoId) { mutableIntStateOf(0) }
@@ -2164,7 +2167,45 @@ private fun NativeSharedVideoScreen(
         error = null
         video = null
         try {
-            video = NativeFeed.loadSharedVideo(videoId, session)
+            val selected = NativeFeed.loadSharedVideo(videoId, session)
+            video = selected
+            creatorVideos = listOf(selected)
+            if (session != null && selected.userId.isNotBlank()) {
+                runCatching {
+                    val owner = Uri.encode(selected.userId)
+                    val rows = NativeSupabase.get(
+                        "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$owner&order=created_at.desc&limit=60",
+                        session
+                    )
+                    val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    val ids = JSONArray()
+                    sourceRows.forEach { ids.put(it.optString("id")) }
+                    if (ids.length() > 0) {
+                        val resolved = NativeSupabase.invokeFunction(
+                            "video-url", JSONObject().put("video_ids", ids), session
+                        )
+                        require(resolved.optBoolean("ok")) { "Creator videos playback URL resolve नहीं हुए।" }
+                        val urls = resolved.optJSONObject("urls") ?: JSONObject()
+                        val rest = sourceRows.mapNotNull { row ->
+                            val id = row.optString("id")
+                            val url = urls.optString(id)
+                            if (id.isBlank() || id == selected.id || !url.startsWith("https://")) null
+                            else NativeVideo(
+                                id = id,
+                                url = url,
+                                caption = row.optString("caption"),
+                                username = selected.username,
+                                category = row.optString("category"),
+                                likes = row.optInt("likes_count"),
+                                views = row.optInt("views_count"),
+                                type = row.optString("video_type").ifBlank { "short" },
+                                userId = selected.userId
+                            )
+                        }
+                        creatorVideos = listOf(selected) + rest
+                    }
+                }.onFailure { /* Keep the selected shared video playable if sibling lookup fails. */ }
+            }
         } catch (e: Exception) {
             error = e.message ?: "Shared video लोड नहीं हुआ।"
         } finally {
@@ -2192,12 +2233,21 @@ private fun NativeSharedVideoScreen(
                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 Button(onClick = { retry++ }) { Text("Retry") }
             }
-            video != null -> NativeVideoCard(
-                video = video!!,
-                session = session,
-                isActive = true,
-                onOpenCreator = if (session != null) onOpenCreator else null
-            )
+            video != null -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = videoListState,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(creatorVideos, key = { it.id }) { item ->
+                    val itemIndex = creatorVideos.indexOfFirst { it.id == item.id }
+                    NativeVideoCard(
+                        video = item,
+                        session = session,
+                        isActive = itemIndex == videoListState.firstVisibleItemIndex,
+                        onOpenCreator = if (session != null) onOpenCreator else null
+                    )
+                }
+            }
         }
     }
 }
