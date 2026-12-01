@@ -67,8 +67,8 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <div style="font-size:40px">🎬</div>
   <h2>New Star Video Studio</h2>
   <p>Camera से वीडियो रिकॉर्ड करें या Gallery से वीडियो चुनें। Shorts 60 सेकंड तक और Long Videos अधिकतम 10 मिनट तक हैं। Camera Recording की सीमा 10 मिनट है।</p>
-  <button class="primary" id="openCameraBtn">🎥 Open Camera Studio</button>
-  <button class="secondary" id="galleryBtn">📁 Select Gallery Video</button>
+  <button class="primary" id="openCameraBtn">1. 🎥 Open Camera Studio</button>
+  <button class="secondary" id="galleryBtn">1. 📁 Select Gallery Video</button>
   <input id="videoInput" type="file" accept="video/*" class="hidden">
  </div>
  <div class="home-modes">
@@ -192,39 +192,19 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 
  <section id="publishPanel" class="panel hidden">
   <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
-  <label>1. Video Title *</label>
+  <label>2. Video Title *</label>
   <input class="input" id="videoTitle" maxlength="150" autocomplete="off" placeholder="वीडियो का Title लिखें">
-  <label>2. Hashtags (अधिकतम 30)</label>
+  <label>3. Hashtags (अधिकतम 30)</label>
   <input class="input" id="videoHashtags" maxlength="1000" autocomplete="off" placeholder="#NewStar #Music #Gaming">
-  <label>3. Description</label>
+  <label>4. Description</label>
   <textarea class="input" id="videoDescription" rows="3" maxlength="4000" placeholder="वीडियो के बारे में लिखें"></textarea>
-  <label>4. Video Size (अपने आप पढ़ा जाएगा)</label>
+  <label>5. Video Size (अपने आप पढ़ा जाएगा)</label>
   <input class="input" id="videoSizeDisplay" value="वीडियो चुनने के बाद अपने आप दिखेगा" readonly aria-readonly="true">
-  <label>8. Category</label>
-  <select class="select" id="videoCategory">
-   <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
-   <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
-  </select>
-  <label>Media Type</label>
-  <select class="select" id="mediaKind">
-   <option value="video">General Video</option>
-   <option value="movie">Film / Movie</option>
-   <option value="music">Song / Music Video</option>
-   <option value="story">Story / Documentary</option>
-  </select>
-  <label>9. Affiliate / Social Media Link (optional)</label>
-  <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
   <label>6. Video Privacy</label>
   <select class="select" id="videoVisibility">
    <option value="public">🌍 Public — सभी देख सकते हैं</option>
-   <option value="unlisted">🔗 Unlisted — लिंक वाले (Private Account पर केवल approved followers)</option>
-   <option value="private">🔒 Private — केवल मैं देख सकता हूँ</option>
-  </select>
-  <label>Audience Setting (Privacy से अलग)</label>
-  <select class="select" id="audienceType">
-   <option value="all">General Audience</option>
-   <option value="kids">Made for Kids</option>
-   <option value="adult">18+ Restricted Content</option>
+   <option value="unlisted">🔗 Unlisted — लिंक वाले</option>
+   <option value="private">🔒 Private — केवल आप</option>
   </select>
   <label>7. 🌍 Video Location (वैकल्पिक)</label>
   <input class="input" id="videoLocationSearch" type="search" maxlength="160" autocomplete="off" placeholder="City, region, country या address खोजें">
@@ -235,9 +215,30 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="public">🌍 Public location</option>
    <option value="hidden">🔒 Hide exact location from viewers</option>
   </select>
+  <label>8. Category</label>
+  <select class="select" id="videoCategory">
+   <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
+   <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
+  </select>
+  <label>9. Affiliate / Social Media Link (optional)</label>
+  <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
+  <label>Additional Settings (optional)</label>
+  <label>Media Type</label>
+  <select class="select" id="mediaKind">
+   <option value="video">General Video</option>
+   <option value="movie">Film / Movie</option>
+   <option value="music">Song / Music Video</option>
+   <option value="story">Story / Documentary</option>
+  </select>
+  <label>Audience Setting</label>
+  <select class="select" id="audienceType">
+   <option value="all">General Audience</option>
+   <option value="kids">Made for Kids</option>
+   <option value="adult">18+ Restricted Content</option>
+  </select>
   <div class="status" id="publishStatus">वीडियो Publish करने के लिए Login आवश्यक है।</div>
   <progress id="uploadProgress" class="progress hidden" max="100"></progress>
-  <button class="primary" id="publishButton">🚀 Publish Video</button>
+  <button class="primary" id="publishButton">10. 🚀 Publish Video</button>
  </section>
 </section>
 </main>
