@@ -194,7 +194,7 @@ fun NativeMonetizationScreen(
                     Text("Creator Monetization Rules", style = MaterialTheme.typography.titleLarge)
                     Text(
                         if (policyAccepted) "Policy version v1 accepted and saved for this account."
-                        else "Monetization activate करने से पहले Creator Rules पढ़ना और स्वीकार करना ज़रूरी है।",
+                        else "Rules अभी पढ़ सकते हैं। Acceptance और monetization application तभी उपलब्ध होंगे जब New Star का trusted 18+ age/identity verification लागू होगा।",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     if (policyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -272,30 +272,9 @@ fun NativeMonetizationScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    enabled = !policyBusy && !policyLoading && p?.ageVerified == true,
-                    onClick = {
-                        policyBusy = true
-                        policyError = ""
-                        scope.launch {
-                            try {
-                                NativeSupabase.upsert(
-                                    "/rest/v1/creator_monetization_policy_acceptances?on_conflict=user_id,policy_version",
-                                    JSONObject()
-                                        .put("user_id", session.userId)
-                                        .put("policy_version", policyVersion),
-                                    session
-                                )
-                                policyAccepted = true
-                                showPolicyDialog = false
-                            } catch (e: Exception) {
-                                policyError = e.message ?: "Policy acceptance save नहीं हुआ। दोबारा कोशिश करें।"
-                            } finally {
-                                policyBusy = false
-                            }
-                        }
-                    }
-                ) { Text(if (policyBusy) "Saving…" else "I have read and accept") }
+                TextButton(enabled = false, onClick = {}) {
+                    Text("18+ age verification required")
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showPolicyDialog = false }, enabled = !policyBusy) { Text("Close") }
