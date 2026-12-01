@@ -76,8 +76,8 @@ test("native Android video upload uses Mux resumable PUT chunks with Content-Ran
   assert.match(muxChunkUploader, /\.put\(body\)/);
   assert.match(muxChunkUploader, /Content-Range/);
   assert.match(muxChunkUploader, /bytes \$start-\$endInclusive\/\$total/);
-  assert.ok(muxChunkUploader.includes("isIncompleteChunkResponse(response.code, rangeHeader, chunkEnd)"));
-  assert.match(muxChunkUploader, /Range/);
+  assert.ok(muxChunkUploader.includes("isSuccessfulChunkResponse(response.code)"));
+  assert.ok(muxChunkUploader.includes("status in setOf(200, 201, 202, 204, 308)"));
   assert.match(nativeScreens, /"action", "create-upload"/);
   assert.match(nativeScreens, /"action", "upload-status"/);
   assert.match(nativeScreens, /video_provider", "mux"/);
