@@ -27,9 +27,10 @@ class NativeMuxChunkUploaderTest {
     }
 
     @Test
-    fun uploadsUseTwentyMegabyteChunksToReduceSequentialRequestOverhead() {
-        assertEquals(20L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(20L * 1024L * 1024L))
-        assertEquals(20L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(100L * 1024L * 1024L))
+    fun uploadsUseEightMegabyteChunksForMoreReliableMobileTransfers() {
+        assertEquals(8L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(8L * 1024L * 1024L))
+        assertEquals(8L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(100L * 1024L * 1024L))
+        assertEquals(0L, NativeMuxChunkUploader.chunkSizeBytes(0L) % (256L * 1024L))
     }
 
     @Test
