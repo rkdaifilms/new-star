@@ -1964,13 +1964,13 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     model = cover,
                     contentDescription = "Creator profile cover",
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                             translationX = offsetX / 100f * size.width
                             translationY = offsetY / 100f * size.height
-                        },
+                        }
+                        .clip(RoundedCornerShape(12.dp)),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
             }
