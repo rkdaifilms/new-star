@@ -4683,6 +4683,22 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             value = prompt,
             onValueChange = { if (it.length <= 3500) prompt = it },
             modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = androidx.compose.ui.graphics.Color(0xFF172554)
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                disabledTextColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                cursorColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                focusedLabelColor = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B),
+                focusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF),
+                unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF),
+                disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+            ),
             label = { Text("अपना सवाल या image prompt लिखें") },
             minLines = 2,
             maxLines = 5,
