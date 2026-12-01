@@ -503,10 +503,10 @@ fun NativeProfileScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
-                    Text(if (photoBusy) "Uploading…" else "Change photo")
+                    Text(if (photoBusy) "Uploading…" else "✎ Profile photo")
                 }
                 OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
-                    Text("Change cover")
+                    Text("✎ Cover photo")
                 }
             }
             if (editing) {
