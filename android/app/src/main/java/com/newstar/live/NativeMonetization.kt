@@ -159,7 +159,8 @@ fun NativeMonetizationScreen(
         }
         item {
             Text("Eligibility Rules", style = MaterialTheme.typography.titleLarge)
-            Text("1,000 genuine followers: LIVE, LIVE Gifts, LIVE Gaming, Sponsorship and Campaign access, subject to server feature checks.")
+            Text("LIVE और LIVE Gaming: creator account पर उपलब्ध हैं; इनके लिए 1,000 followers की शर्त नहीं है। LIVE/Gaming room और stream safety checks लागू रहेंगे।")
+            Text("1,000 genuine followers: Campaigns, Creator Sponsorship और Affiliate Program access।")
             Text("5,000 genuine followers plus either 1,000 eligible public long-video watch hours OR 300,000 eligible public Shorts views in the last 60 days: video/ads monetization review route.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
@@ -169,7 +170,7 @@ fun NativeMonetizationScreen(
         item { HubRow("Video Gifts", "Requires qualifying video route and monetization approval.", if (videoGiftAccess) "Access flag on" else "Approval pending") }
         item { HubRow("Campaigns", "Brand and artist campaigns; access is verified by server.", if (campaignAccess) "Unlocked" else "1,000 followers / eligibility pending") }
         item { HubRow("Creator Sponsorship & Brand Deals", "Create a sponsorship draft or apply to eligible campaigns.", if (sponsorAccess) "Unlocked" else "1,000 followers / eligibility pending") }
-        item { HubRow("Affiliate Marketing", "Not enabled in the original system.", "Coming soon") }
+        item { HubRow("Affiliate Marketing", "Affiliate Program access starts at 1,000 genuine followers; program approval and policy checks still apply.", if ((p?.followers ?: 0L) >= 1000L) "1,000+ · Access threshold met" else "1,000 followers required") }
         item { HubRow("Promote & Boost Video", "Checkout remains disabled until payment gateway and ad-delivery verification are connected.", "Unavailable") }
         item {
             Card(Modifier.fillMaxWidth()) {
