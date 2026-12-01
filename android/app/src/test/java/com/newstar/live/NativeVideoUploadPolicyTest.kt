@@ -40,6 +40,16 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun durationPolicyRejectsZeroNegativeAndNonFiniteDurations() {
+        listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach { duration ->
+            assertFalse(
+                "Expected invalid duration to be rejected: $duration",
+                runCatching { NativeVideoUploadPolicy.videoTypeForDuration(duration) }.isSuccess
+            )
+        }
+    }
+
+    @Test
     fun ioErrorsAreRetriedOnlyWithinAttemptBudget() {
         val error = IOException("socket disconnected")
         assertTrue(NativeVideoUploadPolicy.shouldRetry(error, 0))
