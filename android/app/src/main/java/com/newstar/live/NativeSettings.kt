@@ -41,7 +41,7 @@ private val nsThemes = listOf(
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit, onOpenCreatorAi: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onOpenProviderDiagnostics: () -> Unit, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit, onOpenMonetization: () -> Unit, onOpenCampaigns: () -> Unit, onOpenPrivacyPolicy: () -> Unit, onOpenCreatorAi: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
@@ -180,6 +180,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     ) {
         Text("⚙️ All Settings", style = MaterialTheme.typography.headlineSmall)
         Text("Account: ${session.email}", style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onOpenProviderDiagnostics, modifier = Modifier.fillMaxWidth()) { Text("Provider Diagnostics · Upload / LIVE जाँचें") }
         HorizontalDivider()
         Text("01 · Notifications", style = MaterialTheme.typography.titleLarge)
         Text("In-app notification preferences")
@@ -375,5 +376,66 @@ private fun SettingToggle(label: String, checked: Boolean, onChecked: (Boolean) 
         horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
+
+@Composable
+fun NativeProviderDiagnosticsScreen(session: NativeSession) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    var apiStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
+    var uploadStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
+    var liveStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
+    var signingStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
+    var detail by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("New Star · Provider Diagnostics", style = MaterialTheme.typography.headlineSmall)
+        Text("यह जाँच credentials को दिखाए बिना सर्वर से वास्तविक API response जाँचती है।")
+        OutlinedButton(onClick = {
+            if (checking) return@OutlinedButton
+            checking = true
+            checked = false
+            detail = ""
+            apiStatus = "Mux API जाँची जा रही है…"
+            uploadStatus = "Mux Video API जाँची जा रही है…"
+            liveStatus = "Mux LIVE API जाँची जा रही है…"
+            signingStatus = "Signing key जाँची जा रही है…"
+            scope.launch {
+                try {
+                    val result = NativeSupabase.invokeFunction("mux-video", JSONObject().put("action", "health"), session)
+                    val apiOk = result.optBoolean("ok")
+                    apiStatus = if (apiOk) "PASS · Mux API authentication सफल" else "FAIL · Mux API authentication असफल"
+                    uploadStatus = if (apiOk) "PASS · Mux Video Assets API ने जवाब दिया" else {
+                        val missing = result.optJSONArray("required_secrets")
+                        if (missing != null && missing.length() > 0) "FAIL · आवश्यक secrets: " + (0 until missing.length()).joinToString { missing.optString(it) }
+                        else "FAIL · " + result.optString("error", "Mux API उपलब्ध नहीं")
+                    }
+                    liveStatus = if (apiOk && result.optString("live_api") == "reachable")
+                        "PASS · Mux LIVE API authentication सफल (broadcast test नहीं)" else "FAIL / NOT VERIFIED · Mux LIVE API verify नहीं हुई"
+                    signingStatus = when {
+                        result.optBoolean("signing_key_valid") -> "PASS · Playback signing key parse/import हुई"
+                        result.optBoolean("signing_key_configured") -> "FAIL · Signing key format/import गलत है"
+                        else -> "NOT CONFIGURED · Signing key मौजूद नहीं"
+                    }
+                    detail = if (apiOk) "Mux API token server से authenticate हुआ। यह वीडियो upload पूरा होने या LIVE broadcast चलने का प्रमाण नहीं है।" else result.optString("error").ifBlank { "Mux health check असफल। Supabase Edge Function logs देखें।" }
+                } catch (e: Exception) {
+                    apiStatus = "FAIL · " + (e.message ?: "Mux health request असफल")
+                    uploadStatus = "NOT VERIFIED"
+                    liveStatus = "NOT VERIFIED"
+                    signingStatus = "NOT VERIFIED"
+                    detail = "Android से Supabase Edge Function request पूरी नहीं हुई। Login/session, network और function logs जाँचें।"
+                } finally { checking = false; checked = true }
+            }
+        }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Mux की जाँच अभी चलाएँ")
+        }
+        HorizontalDivider()
+        Text("Mux API", style = MaterialTheme.typography.titleMedium); Text(apiStatus)
+        Text("Video Upload API", style = MaterialTheme.typography.titleMedium); Text(uploadStatus)
+        Text("LIVE API", style = MaterialTheme.typography.titleMedium); Text(liveStatus)
+        Text("Playback Signing", style = MaterialTheme.typography.titleMedium); Text(signingStatus)
+        if (checked && detail.isNotBlank()) { HorizontalDivider(); Text(detail) }
+        Text("API login सफल होना upload completion नहीं है। असली upload test में छोटा test asset बनाना, bytes भेजना, asset ready और playback verify करना होगा। LIVE के लिए broadcaster और दूसरे viewer device से end-to-end test जरूरी है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
     }
 }
