@@ -478,7 +478,7 @@ async function loadVideo(file) {
  if (!isVideoFile(file)) throw new Error("कृपया MP4, MOV, WebM या अन्य समर्थित Video File चुनें।");
  const metadata=await readVideoMetadata(file);
  if(!Number.isFinite(metadata.duration)||metadata.duration<=0)throw new Error("वीडियो की अवधि पढ़ी नहीं जा सकी।");
- if(metadata.duration>MAX_UPLOAD_SECONDS+0.05) {
+ if(metadata.duration>MAX_UPLOAD_SECONDS) {
   throw new Error("वीडियो 10 मिनट से बड़ा है। Shorts 60 सेकंड तक और Long Videos 10 मिनट तक हो सकते हैं।");
  }
  if (videoObjectUrl) URL.revokeObjectURL(videoObjectUrl);
@@ -780,7 +780,7 @@ async function publishVideo() {
 
   const mediaInfo=await readVideoMetadata(selectedVideoFile);
   if(!Number.isFinite(mediaInfo.duration)||mediaInfo.duration<=0)throw new Error("वीडियो की अवधि पढ़ी नहीं जा सकी।");
-  if(mediaInfo.duration>MAX_UPLOAD_SECONDS+0.05)throw new Error("10 मिनट से बड़ा वीडियो Publish नहीं हो सकता।");
+  if(mediaInfo.duration>MAX_UPLOAD_SECONDS)throw new Error("10 मिनट से बड़ा वीडियो Publish नहीं हो सकता।");
 
   const title = $("videoTitle").value.trim();
   const description = $("videoDescription").value.trim();
