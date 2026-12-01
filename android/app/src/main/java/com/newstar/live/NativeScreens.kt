@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.background
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.LazyColumn
@@ -492,7 +493,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
-            }
             } else {
                 Card(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f),
