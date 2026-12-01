@@ -30,6 +30,11 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.media.MediaPlayer
 import android.Manifest
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.os.CancellationSignal
+import java.util.Locale
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -2403,6 +2408,68 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     val scope = rememberCoroutineScope()
+    fun applyDetectedUploadLocation(location: Location?) {
+        if (location == null) {
+            locationSearchMessage = "वर्तमान लोकेशन नहीं मिली। GPS चालू करके फिर कोशिश करें या जगह खोजें।"
+            return
+        }
+        scope.launch {
+            val placeName = withContext(Dispatchers.IO) {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    Geocoder(context, Locale.getDefault())
+                        .getFromLocation(location.latitude, location.longitude, 1)
+                        ?.firstOrNull()?.getAddressLine(0)
+                }.getOrNull()
+            }.orEmpty().ifBlank {
+                "${"%.5f".format(Locale.US, location.latitude)}, ${"%.5f".format(Locale.US, location.longitude)}"
+            }
+            val detected = JSONObject()
+                .put("id", "current-location")
+                .put("name", placeName.take(240))
+                .put("latitude", location.latitude)
+                .put("longitude", location.longitude)
+            selectedLocation = detected
+            locationQuery = placeName.take(160)
+            locationResults = emptyList()
+            locationSearchMessage = "✓ वर्तमान लोकेशन मिल गई। Publish में यही लोकेशन जाएगी।"
+        }
+    }
+    val uploadLocationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            locationSearchMessage = "लोकेशन अनुमति नहीं मिली। आप जगह का नाम लिखकर खोज सकते हैं।"
+        } else {
+            try {
+                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                val provider = when {
+                    manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                    manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                    else -> null
+                }
+                if (provider == null) {
+                    locationSearchMessage = "फोन की Location/GPS setting चालू करें।"
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    manager.getCurrentLocation(provider, CancellationSignal(), context.mainExecutor) { found ->
+                        applyDetectedUploadLocation(found)
+                    }
+                    locationSearchMessage = "आपकी वर्तमान लोकेशन खोजी जा रही है…"
+                } else {
+                    @Suppress("MissingPermission")
+                    applyDetectedUploadLocation(manager.getLastKnownLocation(provider))
+                }
+            } catch (error: SecurityException) {
+                locationSearchMessage = "लोकेशन अनुमति नहीं मिली। जगह का नाम खोजें।"
+            } catch (error: Exception) {
+                locationSearchMessage = error.message ?: "वर्तमान लोकेशन नहीं मिल सकी।"
+            }
+        }
+    }
     LaunchedEffect(session.accessToken) {
         try {
             val rows = NativeSupabase.get(
@@ -3090,8 +3157,19 @@ fun NativeUploadScreen(session: NativeSession) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text("Video Location · जगह खोजें", style = MaterialTheme.typography.titleSmall)
-        OutlinedTextField(
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Location", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(
+                    onClick = {
+                        uploadLocationPermission.launch(
+                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        )
+                    },
+                    enabled = !uploading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (selectedLocation?.optString("id") == "current-location") "✓ Current Location Added" else "Use Current Location") }
+                OutlinedTextField(
             value = locationQuery,
             onValueChange = {
                 locationQuery = it.take(160)
@@ -3101,8 +3179,8 @@ fun NativeUploadScreen(session: NativeSession) {
             label = { Text("City, region या country") },
             singleLine = true,
             enabled = !uploading
-        )
-        if (locationResults.isNotEmpty()) {
+                )
+                if (locationResults.isNotEmpty()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 locationResults.forEach { feature ->
                     OutlinedButton(
@@ -3117,11 +3195,23 @@ fun NativeUploadScreen(session: NativeSession) {
                     ) { Text(feature.optString("name"), modifier = Modifier.fillMaxWidth()) }
                 }
             }
-        } else {
-            Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
-            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("Affiliate Program", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    affiliateLink, { affiliateLink = it.take(1000) },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Affiliate link (optional)") },
+                    singleLine = true,
+                    enabled = !uploading
+                )
+            }
+        }
         if (advancedUploadSettingsOpen) {
             Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
             Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
