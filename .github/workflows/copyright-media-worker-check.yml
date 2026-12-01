@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/native-video-url-batching
+      - fix/native-video-publish-flow
     paths:
       - "workers/copyright-media-worker/**"
       - ".github/workflows/copyright-media-worker-check.yml"
