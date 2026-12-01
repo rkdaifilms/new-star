@@ -2543,7 +2543,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     var cameraStudioOpen by remember { mutableStateOf(false) }
-    var musicSearchExpanded by remember { mutableStateOf(false) }
+    var musicSearchExpanded by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
