@@ -183,7 +183,9 @@ fun NativeProfileScreen(
     session: NativeSession,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenMonetization: () -> Unit
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenVideo: (String) -> Unit
 ) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
@@ -217,6 +219,8 @@ fun NativeProfileScreen(
         "tiktok" to "", "whatsapp" to "", "phone" to ""
     )) }
     var refresh by remember { mutableIntStateOf(0) }
+    var followerCount by remember { mutableIntStateOf(0) }
+    var followingCount by remember { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
@@ -428,8 +432,21 @@ fun NativeProfileScreen(
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            suspend fun countRows(path: String): Int {
+                var offset = 0
+                var total = 0
+                while (true) {
+                    val page = NativeSupabase.getRange(path, session, offset, offset + 999)
+                    total += page.length()
+                    if (page.length() < 1000 || offset >= 99_000) break
+                    offset += 1000
+                }
+                return total
+            }
+            followerCount = countRows("/rest/v1/followers?select=follower_id&following_id=eq.$id&order=follower_id")
+            followingCount = countRows("/rest/v1/followers?select=following_id&follower_id=eq.$id&order=following_id")
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
@@ -449,8 +466,18 @@ fun NativeProfileScreen(
                     DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                         DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
                             onClick = { showMainMenu = false; onOpenSettings() })
-                        DropdownMenuItem(text = { Text("Monetization & Earnings") }, leadingIcon = { Text("₹") },
+                        DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
+                            onClick = { showMainMenu = false; onNavigate("Upload") })
+                        DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
+                            onClick = { showMainMenu = false; onNavigate("Wallet") })
+                        DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
+                            onClick = { showMainMenu = false; onNavigate("Inbox") })
+                        DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
                             onClick = { showMainMenu = false; onOpenMonetization() })
+                        DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
+                            onClick = { showMainMenu = false; onNavigate("Live") })
+                        DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
+                            onClick = { showMainMenu = false; onNavigate("Gaming") })
                         DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
                             onClick = { showMainMenu = false; onLogout() })
                     }
@@ -721,7 +748,21 @@ fun NativeProfileScreen(
             OutlinedButton(onClick = { giftHistoryOpen = true }) {
                 Text("🎁 Gifts received · Gift history")
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(videos.size.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Videos", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followerCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Followers", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followingCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Following", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
@@ -731,29 +772,44 @@ fun NativeProfileScreen(
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredVideos.forEach { item ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.optString("caption").ifBlank { "Untitled video" })
-                            Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
-                            Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
-                            Text(item.optString("processing_status"))
-                            OutlinedButton(
-                                enabled = !videoManagerState.busy,
-                                onClick = {
-                                    selectedVideoForManagement = item
-                                    confirmVideoDelete = false
-                                    editVideoTitle = item.optString("caption")
-                                    val currentTags = item.optJSONArray("tags") ?: JSONArray()
-                                    editVideoTags = (0 until currentTags.length()).joinToString(", ") {
-                                        currentTags.optString(it)
+                filteredVideos.chunked(3).forEach { videoRow ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        videoRow.forEach { item ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val thumb = item.optString("thumbnail_url").ifBlank { item.optString("video_url") }
+                                Box(Modifier.fillMaxWidth().aspectRatio(
+                                    if (item.optString("video_type").equals("short", true)) 9f / 16f else 16f / 9f
+                                ).clip(RoundedCornerShape(8.dp)).clickable {
+                                    item.optString("id").takeIf { it.isNotBlank() }?.let(onOpenVideo)
+                                }) {
+                                    if (thumb.startsWith("https://")) {
+                                        AsyncImage(model = thumb, contentDescription = item.optString("caption"),
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                            Box(contentAlignment = Alignment.Center) { Text("▶") }
+                                        }
                                     }
-                                    editVideoVisibility = item.optString("visibility")
-                                        .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
-                                    videoManager.clearFeedback()
                                 }
-                            ) { Text("⋮ Manage video") }
+                                Text(item.optString("caption").ifBlank { "Untitled video" },
+                                    maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                TextButton(
+                                    enabled = !videoManagerState.busy,
+                                    onClick = {
+                                        selectedVideoForManagement = item
+                                        confirmVideoDelete = false
+                                        editVideoTitle = item.optString("caption")
+                                        val currentTags = item.optJSONArray("tags") ?: JSONArray()
+                                        editVideoTags = (0 until currentTags.length()).joinToString(", ") { currentTags.optString(it) }
+                                        editVideoVisibility = item.optString("visibility")
+                                            .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
+                                        videoManager.clearFeedback()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                ) { Text("⋮", style = MaterialTheme.typography.labelSmall) }
+                            }
                         }
+                        repeat(3 - videoRow.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
