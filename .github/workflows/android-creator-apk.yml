@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build-creator-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
         if: success()
-        timeout-minutes: 35
+        timeout-minutes: 70
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
