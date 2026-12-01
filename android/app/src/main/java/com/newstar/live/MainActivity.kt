@@ -5706,6 +5706,19 @@ private fun NativeVideoCard(
         )
         val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
         commentRows = loaded
+        val commentIds = loaded.mapNotNull { it.optString("id").takeIf(String::isNotBlank) }.distinct()
+        if (commentIds.isEmpty()) {
+            commentLikes = emptyMap()
+        } else {
+            val commentFilter = Uri.encode("(" + commentIds.joinToString(",") + ")")
+            val likes = NativeSupabase.get(
+                "/rest/v1/video_comment_likes?select=comment_id,user_id&comment_id=in.$commentFilter&limit=5000",
+                viewer
+            )
+            commentLikes = (0 until likes.length()).mapNotNull { likes.optJSONObject(it) }
+                .groupBy { it.optString("comment_id") }
+                .mapValues { entry -> entry.value.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.toSet() }
+        }
         val ids = loaded.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.distinct()
         if (ids.isEmpty()) {
             commentProfiles = emptyMap()
@@ -6902,7 +6915,7 @@ private fun NativeVideoCard(
                             val commenterProfile = commentProfiles[commenterId]
                             val commenterName = commenterProfile?.optString("username")
                                 ?.takeIf { it.isNotBlank() } ?: row.optString("username").ifBlank { "creator" }
-                            Box(Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().padding(start = if (row.isNull("parent_comment_id")) 0.dp else 22.dp)) {
                                 Column(
                                     Modifier.fillMaxWidth().combinedClickable(
                                         onClick = { },
@@ -6941,7 +6954,48 @@ private fun NativeVideoCard(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
+                                    if (!row.isNull("parent_comment_id")) {
+                                        Text("↳ Reply", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    }
                                     Text(row.optString("comment"))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        val currentUserId = session?.userId
+                                        val commentLiked = currentUserId != null && commentLikes[commentId]?.contains(currentUserId) == true
+                                        TextButton(
+                                            enabled = session != null && !commentActionBusy,
+                                            onClick = {
+                                                val current = session ?: return@TextButton
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        if (commentLikes[commentId]?.contains(current.userId) == true) {
+                                                            NativeSupabase.delete(
+                                                                "/rest/v1/video_comment_likes?comment_id=eq.$commentId&user_id=eq.${Uri.encode(current.userId)}", current
+                                                            )
+                                                        } else {
+                                                            NativeSupabase.post(
+                                                                "/rest/v1/video_comment_likes",
+                                                                JSONObject().put("comment_id", commentId).put("user_id", current.userId), current
+                                                            )
+                                                        }
+                                                        loadVideoComments(current)
+                                                    } catch (e: Exception) {
+                                                        commentError = e.message ?: "Comment Like update नहीं हुआ।"
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        ) { Text(if (commentLiked) "♥ Unlike" else "♡ Like") }
+                                        Text("${commentLikes[commentId]?.size ?: 0}", style = MaterialTheme.typography.labelSmall)
+                                        if (row.isNull("parent_comment_id")) {
+                                            TextButton(
+                                                enabled = session != null && !commentActionBusy,
+                                                onClick = {
+                                                    replyTarget = JSONObject(row.toString())
+                                                    replyDraft = ""
+                                                }
+                                            ) { Text("Reply") }
+                                        }
+                                    }
                                 }
                                 DropdownMenu(
                                     expanded = activeCommentMenuId == commentId,
@@ -7038,6 +7092,48 @@ private fun NativeVideoCard(
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp)); Text("Comment action चल रहा है…")
                         }
+                    }
+                    if (replyTarget != null) {
+                        val targetName = replyTarget?.optString("username").orEmpty()
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text("Replying to @$targetName", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                            TextButton(onClick = { replyTarget = null; replyDraft = "" }) { Text("Cancel reply") }
+                        }
+                        OutlinedTextField(
+                            value = replyDraft,
+                            onValueChange = { if (it.length <= 2000) replyDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("अपना Reply लिखें") },
+                            minLines = 2,
+                            enabled = session != null && !commentBusy
+                        )
+                        TextButton(
+                            enabled = session != null && replyDraft.isNotBlank() && !commentBusy,
+                            onClick = {
+                                val current = session ?: return@TextButton
+                                val parent = replyTarget ?: return@TextButton
+                                commentBusy = true
+                                commentError = null
+                                scope.launch {
+                                    try {
+                                        NativeSupabase.post(
+                                            "/rest/v1/video_comments",
+                                            JSONObject().put("video_id", video.id)
+                                                .put("user_id", current.userId)
+                                                .put("username", currentUsername)
+                                                .put("comment", replyDraft.trim())
+                                                .put("parent_comment_id", parent.optString("id")),
+                                            current
+                                        )
+                                        replyTarget = null
+                                        replyDraft = ""
+                                        loadVideoComments(current)
+                                    } catch (e: Exception) {
+                                        commentError = e.message ?: "Reply भेजा नहीं गया।"
+                                    } finally { commentBusy = false }
+                                }
+                            }
+                        ) { Text(if (commentBusy) "Sending…" else "Send reply") }
                     }
                     OutlinedTextField(
                         value = commentDraft,
