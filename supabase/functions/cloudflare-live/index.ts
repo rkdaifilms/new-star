@@ -46,7 +46,53 @@ Deno.serve(async (req: Request) => {
   let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "turn-ice-servers", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  if (action === "turn-ice-servers") {
+    const turnKeyId = Deno.env.get("CLOUDFLARE_TURN_KEY_ID") || "";
+    const turnApiToken = Deno.env.get("CLOUDFLARE_TURN_API_TOKEN") || "";
+    if (!turnKeyId || !turnApiToken) {
+      return json({
+        ok: false,
+        error: "Cloudflare TURN credentials are not configured on the server.",
+        required_secrets: ["CLOUDFLARE_TURN_KEY_ID", "CLOUDFLARE_TURN_API_TOKEN"],
+      }, 503, headers);
+    }
+    try {
+      const turnResponse = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(turnKeyId)}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${turnApiToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ttl: 14400 }),
+        },
+      );
+      if (!turnResponse.ok) {
+        console.error("Cloudflare TURN credential request failed:", turnResponse.status);
+        return json({
+          ok: false,
+          error: "Cloudflare TURN credential generation failed.",
+          provider_status: turnResponse.status,
+        }, 502, headers);
+      }
+      const turnPayload = await turnResponse.json();
+      const iceServers = Array.isArray(turnPayload?.iceServers) ? turnPayload.iceServers : [];
+      const hasTurnRelay = iceServers.some((server: any) => {
+        const urls = Array.isArray(server?.urls) ? server.urls : [server?.urls];
+        return urls.some((value: unknown) => typeof value === "string" && /^turns?:/i.test(value));
+      });
+      if (!hasTurnRelay) {
+        return json({ ok: false, error: "Cloudflare did not return usable TURN relay servers." }, 502, headers);
+      }
+      return json({ ok: true, ice_servers: iceServers, expires_in: 14400 }, 200, headers);
+    } catch (error) {
+      console.error("Cloudflare TURN credential request error:", error instanceof Error ? error.message : "unknown");
+      return json({ ok: false, error: "Could not contact Cloudflare TURN service." }, 502, headers);
+    }
+  }
+
   if (!supportedActions.includes(String(action))) return json({ error: "This LIVE interaction is not enabled on the server yet." }, 501, headers);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
