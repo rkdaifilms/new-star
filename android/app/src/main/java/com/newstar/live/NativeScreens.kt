@@ -2309,7 +2309,7 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("♫ Add Music") }
-            OutlinedButton(onClick = { showEditorTools = !showEditorTools; editing = showEditorTools }, enabled = !uploading && selected != null, modifier = Modifier.weight(1f)) { Text(if (showEditorTools) "⚙ Hide Editor" else "⚙ Editor Tools") }
+            OutlinedButton(onClick = { val next = !showEditorTools; showEditorTools = next; editing = next }, enabled = !uploading && selected != null, modifier = Modifier.weight(1f)) { Text(if (showEditorTools) "⚙ Hide Editor" else "⚙ Editor Tools") }
         }
         if (cameraStudioOpen) {
             NativeCameraStudio(
