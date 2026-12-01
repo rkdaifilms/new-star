@@ -1,8 +1,10 @@
 package com.newstar.live
 
 import android.net.Uri
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 
 data class NativeLiveCreator(
     val userId: String,
@@ -199,18 +201,34 @@ internal object NativeLiveRepository {
     }
 
 
+    private fun stunOnlyIceServers(): JSONArray =
+        JSONArray().put(JSONObject().put("urls", JSONArray().put("stun:stun.cloudflare.com:3478")))
+
     suspend fun getTurnIceServers(session: NativeSession): JSONArray {
-        val result = NativeSupabase.invokeFunction(
-            "cloudflare-live",
-            JSONObject().put("action", "turn-ice-servers"),
-            session
-        )
-        if (!result.optBoolean("ok")) {
-            throw IllegalStateException(result.optString("error", "TURN server configuration नहीं मिली।"))
+        return try {
+            val result = NativeSupabase.invokeFunction(
+                "cloudflare-live",
+                JSONObject().put("action", "turn-ice-servers"),
+                session
+            )
+            if (!result.optBoolean("ok")) {
+                throw IllegalStateException(result.optString("error", "TURN server configuration नहीं मिली।"))
+            }
+            val servers = result.optJSONArray("ice_servers") ?: JSONArray()
+            if (servers.length() == 0) {
+                Log.w("NewStarLIVE", "TURN returned no ICE servers; using STUN-only connectivity.")
+                stunOnlyIceServers()
+            } else {
+                servers
+            }
+        } catch (error: NativeSupabaseHttpException) {
+            if (error.statusCode !in 500..599) throw error
+            Log.w("NewStarLIVE", "TURN service unavailable (" + error.statusCode + "); using STUN-only connectivity.")
+            stunOnlyIceServers()
+        } catch (error: IOException) {
+            Log.w("NewStarLIVE", "TURN network request failed; using STUN-only connectivity.", error)
+            stunOnlyIceServers()
         }
-        val servers = result.optJSONArray("ice_servers") ?: JSONArray()
-        require(servers.length() > 0) { "Cloudflare ने कोई ICE server नहीं लौटाया।" }
-        return servers
     }
 
     fun toPeerConnectionIceServers(servers: JSONArray): List<org.webrtc.PeerConnection.IceServer> {
