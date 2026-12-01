@@ -2079,7 +2079,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var description by remember { mutableStateOf("") }
     var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
-    var categoryOptions by remember { mutableStateOf(listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy")) }
+    var categoryOptions by remember { mutableStateOf(NativeVideoUploadPolicy.DEFAULT_CATEGORIES) }
     var showCategoryMenu by remember { mutableStateOf(false) }
     var showVisibilityMenu by remember { mutableStateOf(false) }
     var showAudienceMenu by remember { mutableStateOf(false) }
@@ -2417,9 +2417,9 @@ fun NativeUploadScreen(session: NativeSession) {
                     if (value.isNotBlank() && value.length <= 100) add(value)
                 }
             }
-            categoryOptions = (listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy") + configured).distinct()
+            categoryOptions = NativeVideoUploadPolicy.mergeCategories(configured)
         } catch (_: Exception) {
-            categoryOptions = listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy")
+            categoryOptions = NativeVideoUploadPolicy.DEFAULT_CATEGORIES
         }
     }
     LaunchedEffect(locationQuery, session.accessToken) {
