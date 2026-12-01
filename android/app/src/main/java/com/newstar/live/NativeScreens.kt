@@ -427,7 +427,26 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
-            videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            val profileVideoRows = (0 until videoRows.length()).mapNotNull { index ->
+                videoRows.optJSONObject(index)?.let { JSONObject(it.toString()) }
+            }
+            val profileVideoIds = JSONArray()
+            profileVideoRows.forEach { profileVideoIds.put(it.optString("id")) }
+            val resolvedProfileVideoUrls = if (profileVideoIds.length() > 0) {
+                val resolved = NativeSupabase.invokeFunction(
+                    "video-url", JSONObject().put("video_ids", profileVideoIds), session
+                )
+                if (!resolved.optBoolean("ok")) {
+                    throw IllegalStateException(resolved.optString("error", "Profile video playback URL resolve नहीं हुआ।"))
+                }
+                resolved.optJSONObject("urls") ?: JSONObject()
+            } else JSONObject()
+            videos = profileVideoRows.mapNotNull { row ->
+                val videoId = row.optString("id")
+                val playbackUrl = resolvedProfileVideoUrls.optString(videoId)
+                if (!playbackUrl.startsWith("https://")) null
+                else row.put("playback_url", playbackUrl)
+            }
             // Keep the visible grid lightweight, but calculate the real total with paged ID-only reads.
             totalVideoCount = 0
             var videoOffset = 0
