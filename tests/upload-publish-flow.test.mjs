@@ -113,6 +113,9 @@ test("native Android upload has no arbitrary GiB file-size cap while duration ru
   assert.ok(policy.includes("MAX_SHORT_DURATION_SECONDS = 3 * 60"));
   assert.ok(muxFunction.includes("if (!Number.isSafeInteger(size) || size < 1)"));
   assert.doesNotMatch(muxFunction, /MAX_VIDEO_BYTES|5 GiB/);
+  assert.doesNotMatch(nativeScreens, /5 GiB|5L \\* 1024 \\* 1024 \\* 1024/);
+  assert.ok(nativeScreens.includes("A provider fallback already created a durable app-private file."));
+  assert.ok(muxChunkUploader.includes("CHUNK_BYTES = 20L * 1024L * 1024L"));
   assert.ok(muxFunction.includes("MAX_VIDEO_SECONDS = 10 * 60"));
 });
 
