@@ -273,6 +273,10 @@ internal class NativeSfuSubscriber private constructor(
             session: NativeSession
         ): NativeSfuSubscriber = withContext(Dispatchers.IO) {
             require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+            val sfuHealth = NativeLiveRepository.getSfuHealth(session)
+            check(sfuHealth.optBoolean("configured")) {
+                sfuHealth.optString("message").ifBlank { "Cloudflare Realtime SFU credentials configure नहीं हैं।" }
+            }
             initialize(context)
             val publications = NativeLiveRepository.listSfuPublications(roomId, session)
             val unique = LinkedHashMap<String, JSONObject>()
