@@ -3763,7 +3763,7 @@ private object NativeFeed {
         val filters = "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
             "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&id=eq." +
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&id=eq." +
                 Uri.encode(videoId) + "&visibility=eq.public" + filters + "&limit=1",
             session
         )
