@@ -1735,7 +1735,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         if (declared.equals("short", true)) return true
         if (declared.equals("long", true)) return false
         val duration = row.optDouble("duration_seconds", -1.0)
-        if (duration >= 0.0) return duration <= 60.0
+        if (duration.isFinite() && duration > 0.0) return duration <= 60.0
         val width = row.optInt("width")
         val height = row.optInt("height")
         return width > 0 && height > width
