@@ -59,7 +59,7 @@ function muxAssetBelongsToUser(passthrough: unknown, userId: string): boolean {
 
 async function cloudflareStreamRequest(url: string, init: RequestInit = {}): Promise<Response> {
  const tokens=[Deno.env.get("CLOUDFLARE_STREAM_TOKEN"),Deno.env.get("CLOUDFLARE_API_TOKEN")]
-  .map(value=>(value||"").trim().replace(/^Bearer\\s+/i,"").trim())
+  .map(value=>(value||"").trim().replace(/^Bearer\s+/i,"").trim())
   .filter((value,index,all)=>Boolean(value)&&all.indexOf(value)===index);
  let last:Response|null=null;
  for(const token of tokens){
