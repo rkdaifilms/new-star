@@ -828,13 +828,17 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(session!!) {
-                    val current = session
-                    if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
-                    }
-                }
+                "Profile" -> NativeProfileScreen(
+                    session = session!!,
+                    onLogout = {
+                        val current = session
+                        if (current != null) scope.launch {
+                            try { NativeSupabase.deleteSession(context, current) }
+                            finally { session = null; page = "Home" }
+                        }
+                    },
+                    onOpenSettings = { page = "Settings" }
+                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
