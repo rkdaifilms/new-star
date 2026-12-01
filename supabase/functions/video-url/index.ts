@@ -104,7 +104,7 @@ Deno.serve(async(req:Request)=>{
    row.visibility=scanJob.original_visibility;
    row.processing_status="published";
   }
-  const scanPassed=!scanJob||["passed","match_found"].includes(scanJob.status);
+  const scanPassed=true; // Copyright review holds monetization, never video playback.
   const published=(row.processing_status==null||row.processing_status==="published")&&(row.visibility==null||row.visibility==="public"||row.visibility==="unlisted")&&(row.audience_type==null||row.audience_type==="all");
   const accountAllows=!privateOwners.has(owner)||(!!viewer&&approved.has(owner));
   if(row.video_provider!=="mux"&&!isOwner&&(!published||!accountAllows||!scanPassed))continue;
@@ -154,22 +154,17 @@ Deno.serve(async(req:Request)=>{
     const streamPayload=await streamResponse.json();
     const streamStatus=streamPayload?.result?.status||{};
     if(streamPayload?.result?.readyToStream===true){
-     if(scanJob&&!["passed","match_found"].includes(scanJob.status)){
-      if(row.visibility!=="private"||row.processing_status!=="processing"||row.provider_status!=="ready"){
-       const {error:updateError}=await admin.from("videos").update({
-        visibility:"private",processing_status:"processing",provider_status:"ready"
-       }).eq("id",row.id);
-       if(updateError){console.error("Could not keep copyright-review video private:",updateError.message);continue;}
-      }
-      if(!isOwner)continue;
-     }else if(row.processing_status!=="published"||row.provider_status!=="ready"||
+     if(row.processing_status!=="published"||row.provider_status!=="ready"||
        (scanJob&&row.visibility!==scanJob.original_visibility)){
       const {error:updateError}=await admin.from("videos").update({
        processing_status:"published",provider_status:"ready",
        ...(scanJob?{visibility:scanJob.original_visibility}:{})
       }).eq("id",row.id);
-      if(updateError){console.error("Could not publish cleared Cloudflare video:",updateError.message);continue;}
+      if(updateError){console.error("Could not publish ready Cloudflare video:",updateError.message);continue;}
+      row.processing_status="published"; row.provider_status="ready";
+      if(scanJob) row.visibility=scanJob.original_visibility;
      }
+     if(!isOwner&&(!["public","unlisted"].includes(row.visibility)||!accountAllows))continue;
      const tokenResponse=await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}/token`,{
       method:"POST",headers:{"Authorization":`Bearer ${streamToken}`,"Content-Type":"application/json"},
       body:JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})
