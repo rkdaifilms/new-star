@@ -180,7 +180,7 @@ fun NativeAuthScreen(
 }
 
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onSettings: () -> Unit = {}) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -417,6 +417,10 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     DropdownMenuItem(
                         text = { Text("Refresh profile") },
                         onClick = { refresh++; profileMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        onClick = { profileMenuExpanded = false; onSettings() }
                     )
                     DropdownMenuItem(
                         text = { Text("Logout") },
