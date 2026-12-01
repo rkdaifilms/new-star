@@ -400,6 +400,48 @@ internal object NativeLiveRepository {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
     }
 
+    suspend fun getLiveGiftBalance(session: NativeSession): Int {
+        val result = NativeSupabase.invokeFunction(
+            "live-gift",
+            JSONObject().put("action", "balance"),
+            session
+        )
+        if (!result.optBoolean("success")) {
+            throw IllegalStateException(result.optString("error", "LIVE wallet balance लोड नहीं हुआ।"))
+        }
+        return result.optInt("balance", 0)
+    }
+
+    suspend fun sendLiveGift(
+        roomId: String,
+        giftName: String,
+        coins: Int,
+        session: NativeSession
+    ): JSONObject {
+        require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
+        val prices = mapOf(
+            "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+            "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+            "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+            "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+        )
+        require(prices[giftName] == coins) { "Gift name या Coin कीमत मान्य नहीं है।" }
+        val result = NativeSupabase.invokeFunction(
+            "live-gift",
+            JSONObject()
+                .put("action", "send")
+                .put("room_id", roomId)
+                .put("gift_name", giftName)
+                .put("coins", coins)
+                .put("request_id", java.util.UUID.randomUUID().toString()),
+            session
+        )
+        if (!result.optBoolean("success")) {
+            throw IllegalStateException(result.optString("error", "LIVE Gift नहीं भेजा जा सका।"))
+        }
+        return result
+    }
+
     suspend fun sendLiveChatMessage(roomId: String, message: String, session: NativeSession): JSONObject {
         val text = message.trim()
         require(roomId.isNotBlank()) { "LIVE room ID आवश्यक है।" }
