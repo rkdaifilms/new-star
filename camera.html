@@ -40,7 +40,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 #editorActions .primary{display:block;margin:0}
 
 .savebar{position:absolute;bottom:12px;left:5%;width:90%;z-index:10}
-.panel{border-radius:10px}#publishPanel{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin;scroll-margin-top:12px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}#publishPanel label{margin-top:12px}#publishPanel .input,#publishPanel .select{min-height:46px;font-size:16px}#publishPanel textarea.input{min-height:104px;resize:vertical}#editorScreen{padding-bottom:24px}#editorActions .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#editorActions .tool-grid button{margin:0;min-height:44px}#publishPanel:focus{outline:none}
+.panel{border-radius:10px}#publishPanel{padding-bottom:calc(20px + env(safe-area-inset-bottom))}#publishPanel label{margin-top:12px}#publishPanel .input,#publishPanel .select{min-height:46px;font-size:16px}#publishPanel textarea.input{min-height:104px;resize:vertical}#editorScreen{padding-bottom:24px}#editorActions .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#editorActions .tool-grid button{margin:0;min-height:44px}#publishPanel:focus{outline:none}
 .panel-head{display:flex;justify-content:space-between;align-items:center}
 .close{background:#333;color:white;border:0;border-radius:50%;padding:6px 10px}
 .range{width:100%;accent-color:#fe2c55}
@@ -51,7 +51,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 .progress{width:100%;accent-color:#25f4ee}
 #cameraVideo{width:100%;max-height:55vh;background:#000}
 #cameraTimer{margin-top:8px;color:#25f4ee;font-weight:bold;text-align:center}
-#editorScreen.editor-publishing .preview,#editorScreen.editor-publishing #editorActions{display:none!important}
+.publish-toolbar{display:flex;gap:8px;margin-bottom:12px}.publish-toolbar button{flex:1;min-height:46px;margin:0}.publish-toolbar .music-action{background:#202a31;border:1px solid #25f4ee;color:#fff}.publish-toolbar .gear-action{background:#282830;border:1px solid #777;color:#fff}#editorTools{margin-bottom:12px}#editorActions{margin:0}
 #ns-ai-launch,#ns-ai-panel{display:none!important}
 </style>
 
@@ -94,25 +94,29 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 </section>
 
 <section id="editorScreen" class="hidden">
+ <div class="publish-toolbar">
+  <button class="secondary music-action" type="button" id="topMusicButton">🎵 Add Music</button>
+  <button class="secondary gear-action" type="button" id="editorToolsToggle" aria-expanded="false" aria-controls="editorTools">⚙️ Editing Tools</button>
+ </div>
  <div class="preview">
   <video id="editorVideo" playsinline controls></video>
   <div id="previewText"></div>
-
  </div>
- <div id="editorActions">
-  <div class="editor-meta" id="editorMeta">वीडियो प्रीव्यू</div>
-  <div class="tool-grid">
-   <button class="secondary" type="button" data-panel="trimPanel">Trim / Split Preview</button>
-   <button class="secondary" type="button" data-panel="cropPanel">Crop & Rotate</button>
-   <button class="secondary" type="button" data-panel="filterPanel">Filters</button>
-   <button class="secondary" type="button" data-panel="speedPanel">Speed</button>
-   <button class="secondary" type="button" data-panel="textPanel">Text & Subtitle</button>
-   <button class="secondary" type="button" data-panel="audioPanel">Audio / Music</button>
-   <button class="secondary" type="button" data-panel="copyrightPanel">Copyright</button>
-   <button class="secondary" type="button" data-panel="infoPanel">Video Info</button>
-   <button class="secondary" type="button" id="resetEditorButton">Reset Edits</button>
+ <div class="editor-meta" id="editorMeta">वीडियो प्रीव्यू</div>
+ <div id="editorTools" class="card hidden">
+  <div id="editorActions">
+   <div class="tool-grid">
+    <button class="secondary" type="button" data-panel="trimPanel">Trim / Split Preview</button>
+    <button class="secondary" type="button" data-panel="cropPanel">Crop & Rotate</button>
+    <button class="secondary" type="button" data-panel="filterPanel">Filters</button>
+    <button class="secondary" type="button" data-panel="speedPanel">Speed</button>
+    <button class="secondary" type="button" data-panel="textPanel">Text & Subtitle</button>
+    <button class="secondary" type="button" data-panel="audioPanel">Audio / Music</button>
+    <button class="secondary" type="button" data-panel="copyrightPanel">Copyright</button>
+    <button class="secondary" type="button" data-panel="infoPanel">Video Info</button>
+    <button class="secondary" type="button" id="resetEditorButton">Reset Edits</button>
+   </div>
   </div>
-  <button class="primary" id="saveEditsButton">Continue to Upload</button>
  </div>
 
  <section id="trimPanel" class="panel hidden">
@@ -201,8 +205,8 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <button class="secondary" id="inspectButton">Check Video Specs</button>
  </section>
 
- <section id="publishPanel" class="panel hidden">
-  <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
+ <section id="publishPanel" class="panel">
+  <div class="panel-head"><h3>🚀 Publish Video</h3></div>
   <label>2. Video Title *</label>
   <input class="input" id="videoTitle" maxlength="150" autocomplete="off" placeholder="वीडियो का Title लिखें">
   <label>3. Hashtags (अधिकतम 30)</label>
@@ -290,12 +294,14 @@ function screen(id) {
  window.scrollTo({top:0,behavior:"smooth"});
 }
 function closePanels() {
- document.querySelectorAll(".panel").forEach(p => p.classList.add("hidden"));
- $("editorScreen").classList.remove("editor-publishing");
+ ["trimPanel","cropPanel","filterPanel","speedPanel","textPanel","audioPanel","copyrightPanel","infoPanel"].forEach(id => $(id).classList.add("hidden"));
+ $("editorTools").classList.add("hidden");
+ $("editorToolsToggle").setAttribute("aria-expanded","false");
 }
 function openPanel(id) {
  closePanels();
- if(id==="publishPanel") $("editorScreen").classList.add("editor-publishing");
+ $("editorTools").classList.remove("hidden");
+ $("editorToolsToggle").setAttribute("aria-expanded","true");
  $(id).classList.remove("hidden");
  setTimeout(() => $(id).scrollIntoView({behavior:"smooth",block:"nearest"}),80);
 }
@@ -520,21 +526,19 @@ async function loadVideo(file) {
  toast("वीडियो Editor में खुल गया।");
 }
 
-$("saveEditsButton").onclick = async () => {
- try {
-  await requireUser();
-  closePanels();
-  applyOutputFrame();
-  openPanel("publishPanel");
- } catch(error) {
-  if (error.message !== "पहले Login करें।") toast(error.message);
+$("editorToolsToggle").onclick = () => {
+ const wasOpen = !$("editorTools").classList.contains("hidden");
+ closePanels();
+ if (!wasOpen) {
+  $("editorTools").classList.remove("hidden");
+  $("editorToolsToggle").setAttribute("aria-expanded","true");
  }
 };
+$("topMusicButton").onclick = () => $("musicInput").click();
 document.querySelectorAll("[data-panel]").forEach(button => {
  button.onclick = () => openPanel(button.dataset.panel);
 });
 document.querySelectorAll(".close").forEach(button => button.onclick = closePanels);
-$("backToPreviewButton").onclick = closePanels;
 // Panels stay open while the creator scrolls or fills fields; close only with panel close/back controls.
 
 /* Zoom and Rotate */
@@ -681,7 +685,7 @@ $("copyrightButton").onclick = () => {
 };
 
 /* Publish Panel */
-/* Publish panel is opened by Save & Continue after editing. */
+/* Publish form stays visible on the same screen as the video preview. */
 
 /* Global Mapbox location search — credentials remain server-side */
 const locationInput = $("videoLocationSearch");
