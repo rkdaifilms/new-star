@@ -97,7 +97,9 @@ header{height:58px;padding:9px 14px;background:#191920;display:flex;align-items:
 .modalHead{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .modalHead h2{font-size:20px;margin:4px 0 15px}
 .modalHead button{padding:7px 12px}
-.photoPreview{width:86px;height:86px;border-radius:50%;object-fit:cover;background:#333}
+.avatarPreviewArea{width:96px;height:96px;flex:0 0 96px;border-radius:50%;overflow:hidden;background:#333;border:3px solid #555;touch-action:none;cursor:grab;position:relative}
+.avatarPreviewArea:active{cursor:grabbing}
+.photoPreview{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#333;display:block;transform-origin:center;pointer-events:none;user-select:none;will-change:transform}
 .coverPreview{width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#151520;border:1px solid #454552;margin:10px 0;position:relative;touch-action:none;cursor:grab}
 .coverPreview:active{cursor:grabbing}
 .coverPreview img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0;transform-origin:center;pointer-events:none;user-select:none}
@@ -375,7 +377,7 @@ main.wrap{overflow:visible}
 
   <h3 data-i18n="profile.photo">📸 Profile Photo</h3>
   <div class="photoRow">
-   <img id="settingsAvatar" class="photoPreview" alt="Photo preview">
+   <div id="avatarPreviewArea" class="avatarPreviewArea"><img id="settingsAvatar" class="photoPreview" alt="Photo preview"></div>
    <div>
     <button class="secondary" id="cameraPickButton" type="button" data-i18n="action.camera">Camera</button>
     <button class="secondary" id="galleryPickButton" type="button" data-i18n="action.gallery">Gallery</button>
@@ -447,6 +449,9 @@ let creatorLocationSequence=0;
 let coverTransform={scale:1,x:0,y:0};
 let coverPointers=new Map();
 let coverGesture=null;
+let avatarTransform={scale:1,x:0,y:0};
+let avatarPointers=new Map();
+let avatarGesture=null;
 
 const extraKeys=["phone","address","website","facebook","instagram","youtube","tiktok","whatsapp"];
 
@@ -473,6 +478,14 @@ function applyCoverTransform(){
 function setCoverTransform(next){
  coverTransform=cleanCoverTransform(next);
  applyCoverTransform();
+}
+function cleanAvatarTransform(value){
+ const t=value||{};
+ return {scale:Math.min(3.5,Math.max(1,Number(t.scale)||1)),x:Math.min(50,Math.max(-50,Number(t.x)||0)),y:Math.min(50,Math.max(-50,Number(t.y)||0))};
+}
+function setAvatarTransform(next){
+ avatarTransform=cleanAvatarTransform(next);
+ $("settingsAvatar").style.transform=`translate(${avatarTransform.x}%,${avatarTransform.y}%) scale(${avatarTransform.scale})`;
 }
 
 function setProfileAvatar(url){
@@ -740,6 +753,7 @@ function openEdit(){
  });
 
  $("settingsAvatar").src=r.avatar_url||m.avatar_url||$("avatar").src;
+ setAvatarTransform({scale:1,x:0,y:0});
  pendingCoverFile=null;
  if(pendingCoverPreviewUrl){URL.revokeObjectURL(pendingCoverPreviewUrl);pendingCoverPreviewUrl=null;}
  $("coverPhoto").value="";
@@ -858,6 +872,46 @@ async function saveCover(){
  }finally{
   $("saveCoverButton").disabled=false;
  }
+}
+
+function avatarPoint(event){
+ const rect=$("avatarPreviewArea").getBoundingClientRect();
+ return {x:event.clientX-rect.left,y:event.clientY-rect.top};
+}
+function avatarPointerDown(event){
+ if(!$("settingsAvatar").src)return;
+ event.preventDefault();$("avatarPreviewArea").setPointerCapture?.(event.pointerId);
+ const point=avatarPoint(event);avatarPointers.set(event.pointerId,point);
+ if(avatarPointers.size===1)avatarGesture={type:"drag",start:point,originalX:avatarTransform.x,originalY:avatarTransform.y};
+ else if(avatarPointers.size===2){const pts=[...avatarPointers.values()];avatarGesture={type:"pinch",startDistance:distance(pts[0],pts[1])||1,startScale:avatarTransform.scale,startMid:midpoint(pts[0],pts[1]),originalX:avatarTransform.x,originalY:avatarTransform.y};}
+}
+function avatarPointerMove(event){
+ if(!avatarPointers.has(event.pointerId))return;
+ event.preventDefault();avatarPointers.set(event.pointerId,avatarPoint(event));
+ const rect=$("avatarPreviewArea").getBoundingClientRect();
+ if(avatarPointers.size===1&&avatarGesture?.type==="drag"){const p=[...avatarPointers.values()][0];setAvatarTransform({scale:avatarTransform.scale,x:avatarGesture.originalX+(p.x-avatarGesture.start.x)/rect.width*100,y:avatarGesture.originalY+(p.y-avatarGesture.start.y)/rect.height*100});}
+ if(avatarPointers.size===2&&avatarGesture?.type==="pinch"){const pts=[...avatarPointers.values()],mid=midpoint(pts[0],pts[1]),scale=avatarGesture.startScale*(distance(pts[0],pts[1])/avatarGesture.startDistance);setAvatarTransform({scale,x:avatarGesture.originalX+(mid.x-avatarGesture.startMid.x)/rect.width*100,y:avatarGesture.originalY+(mid.y-avatarGesture.startMid.y)/rect.height*100});}
+}
+function avatarPointerUp(event){
+ avatarPointers.delete(event.pointerId);avatarGesture=null;
+ if(avatarPointers.size===1){const remaining=[...avatarPointers.values()][0];avatarGesture={type:"drag",start:remaining,originalX:avatarTransform.x,originalY:avatarTransform.y};}
+}
+async function createCroppedAvatarFile(file){
+ if(!file||avatarTransform.scale===1&&avatarTransform.x===0&&avatarTransform.y===0)return file;
+ const image=new Image(),url=URL.createObjectURL(file);
+ try{
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error("Profile photo preview नहीं खुली।"));image.src=url;});
+  const size=512,scale=Math.max(size/image.naturalWidth,size/image.naturalHeight)*avatarTransform.scale;
+  const width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+  const x=(size-width)/2+(avatarTransform.x/100*size),y=(size-height)/2+(avatarTransform.y/100*size);
+  const canvas=document.createElement("canvas");canvas.width=size;canvas.height=size;
+  const context=canvas.getContext("2d");if(!context)throw new Error("Photo crop उपलब्ध नहीं है।");
+  context.drawImage(image,x,y,width,height);
+  const type=file.type==="image/png"?"image/png":"image/jpeg";
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Photo crop सेव नहीं हुआ।")),type,type==="image/jpeg"?0.92:undefined));
+  const ext=type==="image/png"?"png":"jpg";
+  return new File([blob],"new-star-avatar."+ext,{type,lastModified:Date.now()});
+ }finally{URL.revokeObjectURL(url);}
 }
 
 function coverPoint(event){
@@ -981,7 +1035,7 @@ async function saveProfile(){
   let newAvatarUrl=null;
 
   if(pendingAvatarFile){
-   const file=pendingAvatarFile;
+   const file=await createCroppedAvatarFile(pendingAvatarFile);
    const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
    const path=user.id+"/avatar_"+Date.now()+"."+ext;
 
@@ -1510,6 +1564,12 @@ $("saveCoverButton").addEventListener("click",saveCover);
 $("coverPhoto").addEventListener("change",e=>uploadCover(e.target.files?.[0]));
 
 $("saveProfileButton").addEventListener("click",saveProfile);
+
+$("avatarPreviewArea").addEventListener("pointerdown",avatarPointerDown);
+$("avatarPreviewArea").addEventListener("pointermove",avatarPointerMove);
+$("avatarPreviewArea").addEventListener("pointerup",avatarPointerUp);
+$("avatarPreviewArea").addEventListener("pointercancel",avatarPointerUp);
+$("avatarPreviewArea").addEventListener("lostpointercapture",avatarPointerUp);
 
 $("coverPreviewArea").addEventListener("pointerdown",coverPointerDown);
 $("coverPreviewArea").addEventListener("pointermove",coverPointerMove);
