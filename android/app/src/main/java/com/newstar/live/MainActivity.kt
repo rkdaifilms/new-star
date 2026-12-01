@@ -4104,6 +4104,49 @@ private fun NativeVideoCard(
                                         )
                                     }
                                     Text(row.optString("comment"))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        val viewerId = session?.userId
+                                        val likedByViewer = viewerId != null && commentLikes[commentId]?.contains(viewerId) == true
+                                        TextButton(
+                                            enabled = session != null && !commentActionBusy,
+                                            onClick = {
+                                                val current = session ?: return@TextButton
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        if (commentLikes[commentId]?.contains(current.userId) == true) {
+                                                            NativeSupabase.deleteReturning(
+                                                                "/rest/v1/video_comment_likes?comment_id=eq.${Uri.encode(commentId)}&user_id=eq.${Uri.encode(current.userId)}&select=id",
+                                                                current
+                                                            )
+                                                        } else {
+                                                            NativeSupabase.post(
+                                                                "/rest/v1/video_comment_likes",
+                                                                JSONObject().put("comment_id", commentId).put("user_id", current.userId),
+                                                                current
+                                                            )
+                                                        }
+                                                        loadVideoComments(current)
+                                                    } catch (e: Exception) {
+                                                        commentError = e.message ?: "Comment Like update नहीं हुआ।"
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        ) { Text(if (likedByViewer) "♥ Unlike" else "♡ Like") }
+                                        Text("${commentLikes[commentId]?.size ?: 0}", style = MaterialTheme.typography.labelSmall)
+                                        if (row.isNull("parent_comment_id")) {
+                                            TextButton(
+                                                enabled = session != null && !commentActionBusy,
+                                                onClick = {
+                                                    replyTarget = JSONObject(row.toString())
+                                                    commentDraft = ""
+                                                }
+                                            ) { Text("Reply") }
+                                        }
+                                    }
                                 }
                                 DropdownMenu(
                                     expanded = activeCommentMenuId == commentId,
@@ -4201,11 +4244,21 @@ private fun NativeVideoCard(
                             Spacer(Modifier.width(8.dp)); Text("Comment action चल रहा है…")
                         }
                     }
+                    if (replyTarget != null) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(
+                                "Reply to @${replyTarget?.optString("username").orEmpty()}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            TextButton(onClick = { replyTarget = null }) { Text("Cancel") }
+                        }
+                    }
                     OutlinedTextField(
                         value = commentDraft,
                         onValueChange = { if (it.length <= 2000) commentDraft = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("अपना Comment लिखें") },
+                        label = { Text(if (replyTarget == null) "अपना Comment लिखें" else "अपना Reply लिखें") },
                         minLines = 2,
                         enabled = session != null && !commentBusy
                     )
@@ -4226,17 +4279,19 @@ private fun NativeVideoCard(
                                     JSONObject().put("video_id", video.id)
                                         .put("user_id", current.userId)
                                         .put("username", currentUsername)
-                                        .put("comment", message),
+                                        .put("comment", message)
+                                        .apply { replyTarget?.optString("id")?.takeIf { it.isNotBlank() }?.let { put("parent_comment_id", it) } },
                                     current
                                 )
                                 commentDraft = ""
+                                replyTarget = null
                                 loadVideoComments(current)
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comment भेजा नहीं गया।"
                             } finally { commentBusy = false }
                         }
                     }
-                ) { Text(if (commentBusy) "Sending…" else "Send") }
+                ) { Text(if (commentBusy) "Sending…" else if (replyTarget == null) "Send" else "Send reply") }
             },
             dismissButton = {
                 TextButton(onClick = { commentsOpen = false }, enabled = !commentBusy) { Text("Close") }
