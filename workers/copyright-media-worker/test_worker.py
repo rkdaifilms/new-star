@@ -103,6 +103,49 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertFalse(valid_mux_download_url("https://stream.mux.com.evil.example/audio.m4a"))
         self.assertFalse(valid_mux_download_url("https://user:pass@stream.mux.com/audio.m4a"))
 
+    def test_mux_audio_url_waits_for_rendition_and_uses_claim_identity(self):
+        worker = object.__new__(CopyrightWorker)
+        worker.download_wait_seconds = 5
+        worker.poll_seconds = 1
+        calls = []
+        responses = iter([
+            {"ok": True, "status": "preparing"},
+            {"ok": True, "status": "ready", "audio_url": "https://stream.mux.com/playback/audio.m4a?token=abc"},
+        ])
+        def bridge(payload):
+            calls.append(payload)
+            return next(responses)
+        worker.bridge = bridge
+        job = {
+            "job_id": "00000000-0000-0000-0000-000000000001",
+            "video_id": "00000000-0000-0000-0000-000000000002",
+            "stream_video_id": "muxAsset123",
+            "attempt": 2,
+        }
+        with patch("worker.time.sleep", return_value=None):
+            result = worker.mux_audio_download_url(job)
+        self.assertTrue(result.startswith("https://stream.mux.com/"))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["action"], "prepare-mux-audio")
+        self.assertEqual(calls[0]["stream_video_id"], "muxAsset123")
+        self.assertEqual(calls[0]["attempt"], 2)
+
+    def test_mux_audio_url_rejects_untrusted_bridge_url(self):
+        worker = object.__new__(CopyrightWorker)
+        worker.download_wait_seconds = 5
+        worker.poll_seconds = 1
+        worker.bridge = lambda payload: {
+            "ok": True, "status": "ready", "audio_url": "https://evil.example/audio.m4a"
+        }
+        job = {
+            "job_id": "00000000-0000-0000-0000-000000000001",
+            "video_id": "00000000-0000-0000-0000-000000000002",
+            "stream_video_id": "muxAsset123",
+            "attempt": 2,
+        }
+        with self.assertRaisesRegex(WorkerError, "invalid signed audio rendition URL"):
+            worker.mux_audio_download_url(job)
+
     def test_cloudflare_audio_download_uses_audio_endpoint_for_create_and_poll(self):
         class Response:
             def raise_for_status(self):
