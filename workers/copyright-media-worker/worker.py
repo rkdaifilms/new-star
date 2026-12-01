@@ -60,6 +60,17 @@ def valid_download_url(value: str) -> bool:
         return False
 
 
+def valid_mux_download_url(value: str) -> bool:
+    try:
+        parsed = urlparse(value)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme == "https" and (
+            host == "stream.mux.com" or host.endswith(".mux.com")
+        ) and not parsed.username and not parsed.password
+    except ValueError:
+        return False
+
+
 class CopyrightWorker:
     def __init__(self) -> None:
         self.supabase_url = required_env("SUPABASE_URL").rstrip("/")
@@ -113,12 +124,12 @@ class CopyrightWorker:
             raise WorkerError("Cloudflare returned an invalid audio download URL")
         return url
 
-    def download_audio(self, url: str, target: Path) -> None:
+    def download_audio(self, url: str, target: Path, validator=valid_download_url) -> None:
         current = url
         response = None
         for _ in range(4):
-            if not valid_download_url(current):
-                raise WorkerError("Cloudflare audio redirect target is not allowed")
+            if not validator(current):
+                raise WorkerError("Audio download URL or redirect target is not allowed")
             response = self.session.get(current, stream=True, timeout=(15, 90), allow_redirects=False)
             if response.status_code in (301, 302, 303, 307, 308):
                 location = response.headers.get("Location")
@@ -195,6 +206,27 @@ class CopyrightWorker:
             raise WorkerError("Extracted audio sample is outside ACRCloud size limits")
         return data
 
+    def mux_audio_download_url(self, job: dict[str, Any]) -> str:
+        deadline = time.monotonic() + self.download_wait_seconds
+        while time.monotonic() < deadline:
+            result = self.bridge({
+                "action": "prepare-mux-audio",
+                "job_id": job["job_id"],
+                "video_id": job["video_id"],
+                "stream_video_id": job["stream_video_id"],
+                "attempt": job["attempt"],
+            })
+            status = result.get("status")
+            if status == "ready":
+                url = result.get("audio_url")
+                if not isinstance(url, str) or not valid_mux_download_url(url):
+                    raise WorkerError("Mux returned an invalid signed audio rendition URL")
+                return url
+            if status in ("failed", "errored"):
+                raise WorkerError("Mux audio rendition could not be prepared")
+            time.sleep(self.poll_seconds)
+        raise WorkerError("Mux audio-only rendition did not become ready before the scan deadline")
+
     def identify(self, job: dict[str, Any], samples: list[bytes]) -> dict[str, Any]:
         if len(samples) != 2:
             raise WorkerError("Exactly two audio samples are required")
@@ -255,9 +287,17 @@ class CopyrightWorker:
                 source = root / "source.m4a"
                 sample_a = root / "sample-a.mp3"
                 sample_b = root / "sample-b.mp3"
-                download_url = self.audio_download_url(job["stream_video_id"])
+                media_provider = job.get("media_provider", "cloudflare")
+                if media_provider == "cloudflare":
+                    download_url = self.audio_download_url(job["stream_video_id"])
+                    validator = valid_download_url
+                elif media_provider == "mux":
+                    download_url = self.mux_audio_download_url(job)
+                    validator = valid_mux_download_url
+                else:
+                    raise WorkerError("Claimed copyright job has an unsupported media provider")
                 self.ensure_claim_alive(heartbeat_failed)
-                self.download_audio(download_url, source)
+                self.download_audio(download_url, source, validator=validator)
                 self.ensure_claim_alive(heartbeat_failed)
                 duration = self.duration(source)
                 sample_seconds, first_start, second_start = self.sample_plan(duration)
