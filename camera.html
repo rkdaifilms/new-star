@@ -271,7 +271,7 @@ let selectedMapboxLocation = null;
 let locationSearchTimer = null;
 let locationSearchSequence = 0;
 
-const CURRENT_VIDEO_BUCKET_LIMIT = 5 * 1024 * 1024 * 1024; // Cloudflare Stream target limit: 5 GiB; provider secrets/quota required
+const CURRENT_VIDEO_BUCKET_LIMIT = 29 * 1000 * 1000 * 1000; // Cloudflare Stream maximum is under 30 GB.
 
 function toast(message) {
  const el = $("toast");
@@ -778,7 +778,7 @@ async function publishVideo() {
   if (!isVideoFile(selectedVideoFile)) throw new Error("सही Video File चुनें।");
   if (selectedVideoFile.size <= 0) throw new Error("Video File खाली है।");
   if (selectedVideoFile.size > CURRENT_VIDEO_BUCKET_LIMIT) {
-   throw new Error("यह वीडियो 5 GiB की वर्तमान New Star upload सीमा से बड़ा है।");
+   throw new Error("यह वीडियो Cloudflare Stream की 30 GB से कम वाली upload सीमा से बड़ा है।");
   }
 
   const mediaInfo=await readVideoMetadata(selectedVideoFile);
