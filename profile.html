@@ -1129,6 +1129,7 @@ function uploadAvatar(file){
 
  pendingAvatarFile=file;
  pendingAvatarPreviewUrl=URL.createObjectURL(file);
+ setAvatarTransform({scale:1,x:0,y:0});
 
  $("settingsAvatar").src=pendingAvatarPreviewUrl;
  $("photoStatus").textContent="फोटो चुन ली गई है। सेव करने के लिए Save Profile दबाएँ।";
