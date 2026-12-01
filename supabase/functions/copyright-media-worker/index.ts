@@ -6,6 +6,69 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 
+function decodeMuxPkcs8(value: string): Uint8Array {
+  const input = value.trim();
+  let pem = input;
+  if (!input.includes("-----BEGIN")) {
+    let decoded = "";
+    try { decoded = atob(input.replace(/\\s+/g, "")); } catch { /* raw DER may be supplied */ }
+    if (decoded.includes("-----BEGIN")) pem = decoded;
+    else {
+      const binary = decoded || atob(input.replace(/\\s+/g, ""));
+      return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    }
+  }
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\\s\\S]+?)-----END PRIVATE KEY-----/);
+  if (!match) throw new Error("Expected an unencrypted PKCS8 Mux signing key");
+  const binary = atob(match[1].replace(/\\s+/g, ""));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+async function createMuxAudioToken(playbackId: string): Promise<string> {
+  const keyId = Deno.env.get("MUX_SIGNING_KEY_ID")?.trim() || "";
+  const privateKey = Deno.env.get("MUX_SIGNING_PRIVATE_KEY")?.trim() || "";
+  if (!keyId || !privateKey) throw new Error("Mux playback signing is not configured");
+  const der = decodeMuxPkcs8(privateKey);
+  const key = await crypto.subtle.importKey("pkcs8", der,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const header = base64Url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT", kid: keyId })));
+  const payload = base64Url(encoder.encode(JSON.stringify({
+    sub: playbackId, aud: "v", exp: Math.floor(Date.now() / 1000) + 1800, kid: keyId,
+  })));
+  const unsigned = header + "." + payload;
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", key, encoder.encode(unsigned),
+  ));
+  return unsigned + "." + base64Url(signature);
+}
+
+async function muxApi(path: string, method = "GET", body?: unknown): Promise<any> {
+  const tokenId = Deno.env.get("MUX_TOKEN_ID")?.trim() || "";
+  const tokenSecret = Deno.env.get("MUX_TOKEN_SECRET")?.trim() || "";
+  if (!tokenId || !tokenSecret) throw new Error("Mux API credentials are not configured");
+  const response = await fetch("https://api.mux.com" + path, {
+    method,
+    headers: {
+      Authorization: "Basic " + btoa(tokenId + ":" + tokenSecret),
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      Accept: "application/json",
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(20000),
+  });
+  const raw = await response.text();
+  let payload: any = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* invalid provider response */ }
+  if (!response.ok) throw new Error("Mux API request failed (" + response.status + ")");
+  return payload?.data ?? payload;
+}
+
 function hexBytes(value: string): Uint8Array | null {
   if (!/^[0-9a-f]{64}$/i.test(value)) return null;
   const bytes = new Uint8Array(32);
@@ -68,6 +131,67 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await admin.schema("private").rpc("claim_copyright_media_scan_jobs", { p_limit: limit });
     if (error) return json({ ok: false, error: "Could not claim copyright scan jobs" }, 503);
     return json({ ok: true, jobs: data || [] });
+  }
+
+
+  if (body.action === "prepare-mux-audio") {
+    const jobId = typeof body.job_id === "string" ? body.job_id : "";
+    const videoId = typeof body.video_id === "string" ? body.video_id : "";
+    const assetId = typeof body.stream_video_id === "string" ? body.stream_video_id : "";
+    const attempt = body.attempt;
+    if (!/^[0-9a-f-]{36}$/i.test(jobId) || !/^[0-9a-f-]{36}$/i.test(videoId) ||
+        !/^[A-Za-z0-9_-]{8,128}$/.test(assetId) || !Number.isInteger(attempt) || Number(attempt) < 1) {
+      return json({ ok: false, error: "Invalid Mux copyright job identity" }, 400);
+    }
+
+    const { data: job, error: jobError } = await admin.schema("private")
+      .from("copyright_media_scan_jobs")
+      .select("id,video_id,user_id,stream_video_id,media_provider,status,attempts")
+      .eq("id", jobId).maybeSingle();
+    if (jobError || !job || job.video_id !== videoId || job.stream_video_id !== assetId ||
+        job.media_provider !== "mux" || job.status !== "scanning" || job.attempts !== attempt) {
+      return json({ ok: false, error: "Claimed Mux copyright job not found or identity mismatch" }, 409);
+    }
+
+    const { data: video, error: videoError } = await admin.from("videos")
+      .select("id,user_id,video_provider,provider_video_id")
+      .eq("id", videoId).maybeSingle();
+    if (videoError || !video || video.user_id !== job.user_id ||
+        video.video_provider !== "mux" || video.provider_video_id !== assetId) {
+      return json({ ok: false, error: "Mux asset does not match the claimed New Star video" }, 409);
+    }
+
+    const asset = await muxApi("/video/v1/assets/" + encodeURIComponent(assetId));
+    let owner = "";
+    try { owner = JSON.parse(String(asset?.passthrough || "{}"))?.user_id || ""; } catch { /* invalid metadata */ }
+    if (asset?.id !== assetId || owner !== job.user_id) {
+      return json({ ok: false, error: "Mux asset ownership could not be verified" }, 403);
+    }
+    if (asset.status !== "ready") {
+      if (asset.status === "errored") return json({ ok: false, status: "errored", error: "Mux asset processing failed" }, 502);
+      return json({ ok: true, status: "asset_processing" });
+    }
+
+    const playbackIds = Array.isArray(asset.playback_ids) ? asset.playback_ids : [];
+    const playback = playbackIds.find((item: any) => item?.policy === "signed" && typeof item?.id === "string");
+    if (!playback?.id) return json({ ok: false, error: "Mux signed playback ID is missing" }, 502);
+
+    const files = Array.isArray(asset?.static_renditions?.files) ? asset.static_renditions.files : [];
+    const audioFile = files.find((file: any) => file?.name === "audio.m4a");
+    if (audioFile?.status === "errored" || audioFile?.status === "skipped") {
+      return json({ ok: false, status: "errored", error: "Mux audio-only rendition could not be generated" }, 502);
+    }
+    if (audioFile?.status === "ready") {
+      const token = await createMuxAudioToken(playback.id);
+      const audioUrl = "https://stream.mux.com/" + encodeURIComponent(playback.id) +
+        "/audio.m4a?token=" + encodeURIComponent(token);
+      return json({ ok: true, status: "ready", audio_url: audioUrl });
+    }
+    if (!audioFile) {
+      await muxApi("/video/v1/assets/" + encodeURIComponent(assetId) + "/static-renditions",
+        "POST", { resolution: "audio-only", passthrough: "newstar-copyright-audio-scan" });
+    }
+    return json({ ok: true, status: "preparing" });
   }
 
   if (body.action === "identify") {
