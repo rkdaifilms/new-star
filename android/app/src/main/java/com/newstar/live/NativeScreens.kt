@@ -179,7 +179,7 @@ fun NativeAuthScreen(
 }
 
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -195,6 +195,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var showMainMenu by remember { mutableStateOf(false) }
     var showEditorTools by remember { mutableStateOf(false) }
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -389,78 +390,29 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Profile", style = MaterialTheme.typography.headlineSmall)
+            Box {
+                TextButton(onClick = { showMainMenu = true }) { Text("⋮") }
+                DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                    DropdownMenuItem(text = { Text("Main Settings") }, onClick = {
+                        showMainMenu = false
+                        onOpenSettings()
+                    })
+                    DropdownMenuItem(text = { Text("Logout") }, onClick = {
+                        showMainMenu = false
+                        onLogout()
+                    })
+                }
+            }
         }
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
-                Text("Profile cover · 16:9", style = MaterialTheme.typography.titleSmall)
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
-                        .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize) {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                    coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                    coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
-                                }
-                            }
-                        }
-                ) {
-                    AsyncImage(
-                        model = coverUrl, contentDescription = "Profile cover preview",
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
-                            translationX = coverX / 100f * coverPreviewSize.width
-                            translationY = coverY / 100f * coverPreviewSize.height
-                        },
-                        contentScale = ContentScale.Crop
-                    )
-                }
-                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
-                    Button(enabled = !coverSaveBusy, onClick = {
-                        scope.launch {
-                            coverSaveBusy = true
-                            error = ""
-                            try {
-                                val user = NativeSupabase.currentUser(session)
-                                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
-                                    .put("x", coverX.coerceIn(-50f, 50f))
-                                    .put("y", coverY.coerceIn(-50f, 50f))
-                                metadata.put("cover_url", coverUrl).put("cover_transform", transform)
-                                NativeSupabase.updateUserMetadata(metadata, session)
-                                NativeSupabase.upsert(
-                                    "/rest/v1/creator_profile_extras",
-                                    JSONObject().put("user_id", session.userId)
-                                        .put("cover_url", coverUrl)
-                                        .put("cover_transform", transform)
-                                        .put("website", socialLinks["website"].orEmpty())
-                                        .put("facebook", socialLinks["facebook"].orEmpty())
-                                        .put("instagram", socialLinks["instagram"].orEmpty())
-                                        .put("youtube", socialLinks["youtube"].orEmpty())
-                                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
-                                    session
-                                )
-                            } catch (e: Exception) {
-                                error = e.message ?: "Cover position सेव नहीं हुई।"
-                            } finally { coverSaveBusy = false }
-                        }
-                    }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
-                }
+                AsyncImage(model = coverUrl, contentDescription = "Creator banner",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -473,15 +425,15 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     Text("@$username")
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
-                    Text(if (photoBusy) "Uploading…" else "Change photo")
-                }
-                OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
-                    Text("Change cover")
-                }
-            }
             if (editing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
+                        Text(if (photoBusy) "Uploading…" else "Change profile photo")
+                    }
+                    OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                        Text("Change banner")
+                    }
+                }
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
@@ -668,7 +620,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }) { Text("$label · ${socialLinks[key]}") }
                     }
                 }
-                TextButton(onClick = { editing = true }) { Text("Edit profile") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = { editing = true }) { Text("✎", style = MaterialTheme.typography.titleLarge) }
+                }
             }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
