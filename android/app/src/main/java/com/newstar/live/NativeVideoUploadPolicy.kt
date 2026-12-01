@@ -16,6 +16,46 @@ object NativeVideoUploadPolicy {
     const val MAX_VIDEO_DURATION_SECONDS = 600
     const val SHORTS_MAX_DURATION_SECONDS = 60
 
+    val DEFAULT_CATEGORIES = listOf(
+        "General",
+        "Entertainment & Comedy",
+        "Music & Dance",
+        "Gaming",
+        "Sports",
+        "Education",
+        "Technology",
+        "News & Current Affairs",
+        "Vlogs & Daily Life",
+        "Travel & Places",
+        "Food & Cooking",
+        "Fashion & Style",
+        "Beauty",
+        "Health & Fitness",
+        "Science & Discovery",
+        "Art & Design",
+        "DIY & How-to",
+        "Animals & Pets",
+        "Auto & Vehicles",
+        "Business & Finance",
+        "Motivation",
+        "Family & Parenting",
+        "Movies & Animation",
+        "Nature & Wildlife",
+        "Photography",
+        "Spirituality & Culture",
+        "Events",
+        "Other"
+    )
+
+    fun mergeCategories(configured: Iterable<String>): List<String> {
+        val result = LinkedHashMap<String, String>()
+        (DEFAULT_CATEGORIES.asSequence() + configured.asSequence())
+            .map { it.trim() }
+            .filter { it.isNotBlank() && it.length <= MAX_CATEGORY_LENGTH }
+            .forEach { value -> result.putIfAbsent(value.lowercase(), value) }
+        return result.values.toList()
+    }
+
     fun videoTypeForDuration(durationSeconds: Double): String {
         require(durationSeconds.isFinite() && durationSeconds > 0.0) {
             "Video duration must be greater than zero."
