@@ -48,6 +48,7 @@ object NativeVideoUploadWork {
         userId: String,
         title: String,
         description: String,
+        tags: List<String>,
         category: String,
         visibility: String,
         audienceType: String,
@@ -61,6 +62,7 @@ object NativeVideoUploadWork {
             .putString(KEY_USER_ID, userId)
             .putString(KEY_TITLE, NativeVideoUploadPolicy.bounded(title, NativeVideoUploadPolicy.MAX_TITLE_LENGTH))
             .putString(KEY_DESCRIPTION, NativeVideoUploadPolicy.bounded(description, NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH))
+            .putString(KEY_TAGS, tags.map { it.trim().removePrefix("#") }.filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30).joinToString(","))
             .putString(KEY_TAGS, tags.joinToString(","))
             .putString(KEY_CATEGORY, NativeVideoUploadPolicy.bounded(category, NativeVideoUploadPolicy.MAX_CATEGORY_LENGTH))
             .putString(KEY_VISIBILITY, visibility)
