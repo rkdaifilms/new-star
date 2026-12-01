@@ -2023,7 +2023,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var description by remember { mutableStateOf("") }
     var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
-    var categoryOptions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var categoryOptions by remember { mutableStateOf(listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy")) }
     var showCategoryMenu by remember { mutableStateOf(false) }
     var showVisibilityMenu by remember { mutableStateOf(false) }
     var showAudienceMenu by remember { mutableStateOf(false) }
@@ -2355,15 +2355,15 @@ fun NativeUploadScreen(session: NativeSession) {
             )
             val raw = rows.optJSONObject(0)?.optString("value").orEmpty()
             val parsed = runCatching { org.json.JSONArray(raw) }.getOrNull()
-            categoryOptions = if (parsed == null) emptyList() else buildList {
+            val configured = if (parsed == null) emptyList() else buildList {
                 for (index in 0 until parsed.length()) {
                     val value = parsed.optString(index).trim()
                     if (value.isNotBlank() && value.length <= 100) add(value)
                 }
-            }.distinct()
-            if (categoryOptions.isNotEmpty() && category !in categoryOptions) category = categoryOptions.first()
+            }
+            categoryOptions = (listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy") + configured).distinct()
         } catch (_: Exception) {
-            categoryOptions = emptyList()
+            categoryOptions = listOf("Comedy", "Music", "Gaming", "Tech", "Vlogs", "Entertainment & Comedy")
         }
     }
     LaunchedEffect(locationQuery, session.accessToken) {
