@@ -250,6 +250,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     )) }
     var refresh by remember { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
+    var selectedProfileVideoId by remember { mutableStateOf<String?>(null) }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
             when (videoTab) {
@@ -874,6 +875,32 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
                 }
             }
+            selectedProfileVideoId?.let { selectedId ->
+                filteredVideos.firstOrNull { it.optString("id") == selectedId }?.let { item ->
+                    val playableUrl = item.optString("playback_url")
+                    if (playableUrl.startsWith("https://")) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { selectedProfileVideoId = null }) { Text("Close player") }
+                        }
+                        NativeVideoCard(
+                            video = NativeVideo(
+                                id = item.optString("id"),
+                                url = playableUrl,
+                                caption = item.optString("caption"),
+                                username = username.ifBlank { "creator" },
+                                category = item.optString("category"),
+                                likes = item.optInt("likes_count"),
+                                views = item.optInt("views_count"),
+                                type = item.optString("video_type").ifBlank { "short" },
+                                userId = session.userId
+                            ),
+                            session = session,
+                            isActive = true,
+                            immersive = false
+                        )
+                    }
+                }
+            }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
@@ -885,7 +912,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
                             Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
                             Text(item.optString("processing_status"))
-                            OutlinedButton(
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    enabled = item.optString("playback_url").startsWith("https://"),
+                                    onClick = { selectedProfileVideoId = item.optString("id") }
+                                ) { Text("▶ Play video") }
+                                OutlinedButton(
                                 enabled = !videoManagerState.busy,
                                 onClick = {
                                     selectedVideoForManagement = item
@@ -899,7 +931,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                         .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
                                     videoManager.clearFeedback()
                                 }
-                            ) { Text("⋮ Manage video") }
+                                ) { Text("⋮ Manage video") }
+                            }
                         }
                     }
                 }
