@@ -2339,7 +2339,7 @@ fun NativeUploadScreen(session: NativeSession) {
             Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 OutlinedButton(
-                    onClick = { musicPicker.launch(arrayOf("audio/*")) },
+                    onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
                     enabled = !uploading && selected != null
                 ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
                 Box {
