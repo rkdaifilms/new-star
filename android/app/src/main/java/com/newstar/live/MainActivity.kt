@@ -2754,6 +2754,7 @@ private fun NativeHome(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NativeVideoCard(
     video: NativeVideo,
@@ -3084,7 +3085,7 @@ private fun NativeVideoCard(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TextButton(
+                    Box(
                         modifier = Modifier.combinedClickable(
                             onClick = {
                                 val current = session ?: return@combinedClickable
@@ -3140,9 +3141,10 @@ private fun NativeVideoCard(
                                     } finally { likedUsersLoading = false }
                                 }
                             }
-                        ),
-                        enabled = session != null && !likeBusy
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount") }
+                        )
+                    ) {
+                        Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount")
+                    }
                     TextButton(
                         onClick = {
                             commentsOpen = true
@@ -3351,7 +3353,7 @@ private fun NativeVideoCard(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    Box(
                         modifier = Modifier.combinedClickable(
                             onClick = {
                                 val current = session ?: return@combinedClickable
@@ -3413,9 +3415,10 @@ private fun NativeVideoCard(
                                     } finally { likedUsersLoading = false }
                                 }
                             }
-                        ),
-                        enabled = session != null && !likeBusy
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount") }
+                        )
+                    ) {
+                        Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount")
+                    }
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
