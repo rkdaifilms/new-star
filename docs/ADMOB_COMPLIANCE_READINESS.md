@@ -1,6 +1,6 @@
 # New Star — AdMob compliance implementation plan
 
-Status: **not connected / not verified**. This document is an engineering checklist, not a Google approval or compliance certificate.
+Status: **SDK dependencies and UMP consent flow added on the feature branch; production ad serving is still disabled and unverified.** This document is an engineering checklist, not a Google approval or compliance certificate.
 
 ## Non-negotiable traffic rules
 
@@ -10,6 +10,15 @@ Status: **not connected / not verified**. This document is an engineering checkl
 - Never generate ad impressions or clicks from bots, scripts, automated playback, hidden views, forced refreshes, or repeated reload loops.
 - Do not let creators, staff, developers, testers, or family members click live production ads. Use Google's test ads/test devices during development.
 - Do not promise a payment for every video view or every ad request. Revenue is based on Google's finalized eligible ad activity and is subject to invalid-traffic adjustments.
+
+## Implementation status (2026-12-02)
+
+- Added Google Mobile Ads Next-Gen Android SDK `1.7.0` and UMP SDK `4.0.0` dependencies.
+- Added an app-ID manifest placeholder with Google's documented sample App ID as the development default. A real publisher App ID must be supplied through the `ADMOB_APP_ID` Gradle property or environment variable before production.
+- Added UMP consent-information refresh on every app launch, required consent-form presentation, and a visible `Ad privacy` entry point only when UMP says it is required.
+- Updated the privacy-policy advertising disclosure.
+- No banner/native/interstitial/rewarded ad placements or production ad requests are enabled yet. The app does not initialize the ads SDK or load ads until real publisher configuration and age/privacy review are complete.
+- Android compilation and emulator verification are pending CI; adding dependencies is not proof of a successful build.
 
 ## Required Android implementation before production ads
 
@@ -34,7 +43,7 @@ Record only operational diagnostics needed for reliability and policy monitoring
 
 ## Credentials and launch gate
 
-- No production AdMob App ID or ad-unit IDs were present in the inspected Android project at the time this checklist was added.
+- No production AdMob App ID or ad-unit IDs were supplied to the project at the time of this implementation.
 - Do not enable production ad requests until the real IDs, UMP messages, privacy-options entry point, policy review, and test-device verification are complete.
 - Keep all publisher account credentials private; never place service-account secrets or publisher credentials in the Android app or public repository.
 
