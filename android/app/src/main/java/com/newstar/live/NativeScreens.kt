@@ -3629,6 +3629,9 @@ fun NativeGamingScreen(
             onValueChange = gamingViewModel::setTitle,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Gaming room title") },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.primary
+            ),
             enabled = !state.preparing && !state.streaming
         )
         Button(
