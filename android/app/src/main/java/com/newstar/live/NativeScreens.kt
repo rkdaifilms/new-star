@@ -3597,7 +3597,7 @@ internal object NativeVideoUploader {
             require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Affiliate link के लिए HTTPS URL जरूरी है।" }
         }
         require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
-        require(audienceType in setOf("all", "kids")) { "Audience setting अमान्य है।" }
+        require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
