@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_url
+from worker import CopyrightWorker, WorkerError, signed_headers, valid_download_url, valid_mux_download_url
 
 
 class WorkerSecurityTests(unittest.TestCase):
@@ -94,6 +94,14 @@ class WorkerSecurityTests(unittest.TestCase):
         self.assertFalse(valid_download_url("https://evil.example/file"))
         self.assertFalse(valid_download_url("https://cloudflarestream.com.evil.example/file"))
         self.assertFalse(valid_download_url("https://user:pass@customer-a.cloudflarestream.com/file"))
+
+    def test_mux_signed_audio_download_url_allowlist(self):
+        self.assertTrue(valid_mux_download_url("https://stream.mux.com/playback/audio.m4a?token=abc"))
+        self.assertTrue(valid_mux_download_url("https://cdn.mux.com/audio.m4a"))
+        self.assertFalse(valid_mux_download_url("http://stream.mux.com/audio.m4a"))
+        self.assertFalse(valid_mux_download_url("https://evil.example/audio.m4a"))
+        self.assertFalse(valid_mux_download_url("https://stream.mux.com.evil.example/audio.m4a"))
+        self.assertFalse(valid_mux_download_url("https://user:pass@stream.mux.com/audio.m4a"))
 
     def test_cloudflare_audio_download_uses_audio_endpoint_for_create_and_poll(self):
         class Response:
