@@ -45,9 +45,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -513,7 +513,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                         contentDescription = "Adjust profile photo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(190.dp).align(Alignment.CenterHorizontally)
-                            .clip(CircleShape)
                             .graphicsLayer {
                                 scaleX = avatarScale
                                 scaleY = avatarScale
@@ -527,6 +526,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     avatarY = (avatarY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
+                            .clip(CircleShape)
                     )
                     Text("दो उँगलियों से Zoom करें और एक/दो उँगलियों से फोटो खिसकाकर जगह सेट करें।",
                         style = MaterialTheme.typography.bodySmall)
@@ -542,7 +542,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                         contentDescription = "Adjust profile banner",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(12.dp))
                             .graphicsLayer {
                                 scaleX = coverScale
                                 scaleY = coverScale
@@ -556,6 +555,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     coverY = (coverY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
+                            .clip(RoundedCornerShape(12.dp))
                     )
                     Text("दो उँगलियों से Zoom करें और खिसकाकर बैनर की जगह सेट करें।",
                         style = MaterialTheme.typography.bodySmall)
