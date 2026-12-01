@@ -47,7 +47,7 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live.test'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
@@ -139,12 +139,12 @@ jobs:
           fi
           adb install -r "$APK"
           adb logcat -c
-          adb shell am force-stop com.newstar.live
-          adb shell am start -W -n com.newstar.live/.MainActivity | tee android-test-results/launch.txt
+          adb shell am force-stop com.newstar.live.test
+          adb shell am start -W -n com.newstar.live.test/.MainActivity | tee android-test-results/launch.txt
           sleep 35
           adb logcat -d -v time > android-test-results/logcat-startup.txt
           adb shell dumpsys activity activities > android-test-results/activities.txt
-          if ! adb shell pidof com.newstar.live > android-test-results/app-pid.txt 2>/dev/null; then
+          if ! adb shell pidof com.newstar.live.test > android-test-results/app-pid.txt 2>/dev/null; then
             echo "New Star process is not running after launch."
             grep -E -C 10 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 260 || true
             exit 1
