@@ -146,11 +146,39 @@ Deno.serve(async (req: Request) => {
           signing_key_valid: signing.valid,
         }, 200, headers);
       }
-      await muxRequest("/video/v1/assets?limit=1");
+      // A read-only assets request does not prove that this token can create
+      // Direct Uploads. Create a test-only upload (no media bytes are sent),
+      // then cancel it immediately so diagnostics verifies the real write path
+      // without creating a billable video asset.
+      const diagnosticUpload = await muxRequest("/video/v1/uploads", "POST", {
+        test: true,
+        timeout: 3600,
+        new_asset_settings: {
+          playback_policies: ["signed"],
+          video_quality: "basic",
+          passthrough: JSON.stringify({ user_id: auth.user.id, diagnostics: true }),
+        },
+      });
+      if (!diagnosticUpload?.id) {
+        throw new Error("Mux accepted the diagnostic request without returning an upload ID.");
+      }
+      let diagnosticCancelled = false;
+      try {
+        const cancelled = await muxRequest(
+          "/video/v1/uploads/" + encodeURIComponent(diagnosticUpload.id) + "/cancel",
+          "PUT",
+        );
+        diagnosticCancelled = cancelled?.status === "cancelled";
+      } catch (cancelError) {
+        console.error("Mux diagnostic upload cleanup failed:", cancelError);
+      }
       return json({
         ok: true,
         provider: "mux",
         api: "reachable",
+        direct_upload_permission: true,
+        diagnostic_upload_cancelled: diagnosticCancelled,
+        diagnostic_upload_status: diagnosticUpload.status || "waiting",
         api_credentials_configured: true,
         token_id_configured: true,
         token_secret_configured: true,
