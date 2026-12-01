@@ -314,7 +314,7 @@ internal class NativeSfuSubscriber private constructor(
                 val subscriberRef = AtomicReference<NativeSfuSubscriber?>(null)
                 val createdPeer = createdFactory.createPeerConnection(
                     PeerConnection.RTCConfiguration(
-                        listOf(PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
+                        NativeLiveRepository.toPeerConnectionIceServers(NativeLiveRepository.getTurnIceServers(session))
                     ).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN },
                     object : PeerConnection.Observer {
                         override fun onSignalingChange(state: PeerConnection.SignalingState) {}
