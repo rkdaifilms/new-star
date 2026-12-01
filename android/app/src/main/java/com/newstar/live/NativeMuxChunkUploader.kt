@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  * 256 KiB multiple and reduces sequential request overhead for large files.
  */
 internal object NativeMuxChunkUploader {
-    private const val CHUNK_BYTES = 20L * 1024L * 1024L
+    private const val CHUNK_BYTES = 8L * 1024L * 1024L
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
     private const val MUX_RANGE_ALIGNMENT_BYTES = 256L * 1024L
     private const val MAX_ATTEMPTS_PER_CHUNK = 3
@@ -89,9 +89,9 @@ internal object NativeMuxChunkUploader {
             while (attempt < MAX_ATTEMPTS_PER_CHUNK && !completedChunk) {
                 onStatus(if (attempt == 0) "Mux से कनेक्शन बन रहा है…" else "नेटवर्क रुकावट मिली; chunk retry हो रहा है…")
                 try {
-                    val body = FileChunkBody(file, offset, chunkLength, contentType) { sentInChunk ->
-                        onBytesUploaded((offset + sentInChunk).coerceAtMost(totalBytes))
-                    }
+                    // Progress is acknowledged only after Mux accepts the whole chunk.
+                    // Bytes written into the socket are not proof of server receipt.
+                    val body = FileChunkBody(file, offset, chunkLength, contentType) { }
                     val request = Request.Builder()
                         .url(uploadUrl)
                         .header("Content-Range", contentRange(offset, chunkEnd, totalBytes))
