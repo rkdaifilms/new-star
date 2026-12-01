@@ -69,7 +69,8 @@ private const val PUBLIC_API_KEY = "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2it
 data class NativeVideo(
     val id: String, val url: String, val caption: String, val username: String,
     val category: String, val likes: Int, val views: Int, val type: String,
-    val userId: String = ""
+    val userId: String = "",
+    val copyrightScanStatus: String = "not_started"
 )
 
 class MainActivity : ComponentActivity() {
@@ -1815,7 +1816,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 videos = emptyList()
             } else {
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status,copyright_scan_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
                     session
                 )
                 val ids = JSONArray()
@@ -1837,6 +1838,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("video_type", row.optString("video_type"))
                             .put("likes_count", row.optInt("likes_count"))
                             .put("views_count", row.optInt("views_count"))
+                            .put("copyright_scan_status", row.optString("copyright_scan_status", "not_started"))
                             .put("username", creator.optString("username"))
                     }
                 } else videos = emptyList()
@@ -2064,7 +2066,8 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             likes = row.optInt("likes_count"),
                             views = row.optInt("views_count"),
                             type = row.optString("video_type").ifBlank { "short" },
-                            userId = creatorId
+                            userId = creatorId,
+                            copyrightScanStatus = row.optString("copyright_scan_status", "not_started")
                         )
                         NativeVideoCard(nativeVideo, session)
                     }
@@ -2175,7 +2178,7 @@ private fun NativeSharedVideoScreen(
                 runCatching {
                     val owner = Uri.encode(selected.userId)
                     val rows = NativeSupabase.get(
-                        "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$owner&order=created_at.desc&limit=60",
+                        "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status,copyright_scan_status&user_id=eq.$owner&order=created_at.desc&limit=60",
                         session
                     )
                     val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -2200,7 +2203,8 @@ private fun NativeSharedVideoScreen(
                                 likes = row.optInt("likes_count"),
                                 views = row.optInt("views_count"),
                                 type = row.optString("video_type").ifBlank { "short" },
-                                userId = selected.userId
+                                userId = selected.userId,
+                                copyrightScanStatus = row.optString("copyright_scan_status", "not_started")
                             )
                         }
                         creatorVideos = listOf(selected) + rest
@@ -2715,6 +2719,16 @@ private fun NativeVideoCard(
     onVideoUpdated: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    var copyrightDialogOpen by remember(video.id) { mutableStateOf(false) }
+    val copyrightStatusLabel = when (video.copyrightScanStatus) {
+        "pending" -> "Copyright check pending"
+        "scanning" -> "Copyright check running"
+        "passed" -> "No match detected"
+        "match_found" -> "Copyright match · review"
+        "inconclusive" -> "Copyright check inconclusive"
+        "failed" -> "Copyright check failed"
+        else -> ""
+    }
     val shareUrl = remember(video.id) {
         Uri.Builder().scheme("https").authority("new-star-delta.vercel.app")
             .appendQueryParameter("video", video.id).build().toString()
@@ -3461,6 +3475,14 @@ private fun NativeVideoCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (copyrightStatusLabel.isNotBlank()) {
+                    TextButton(
+                        onClick = { copyrightDialogOpen = true },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                    ) {
+                        Text("©  $copyrightStatusLabel", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 if (likeError != null) Text(likeError.orEmpty(), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
                 Row(
@@ -3658,6 +3680,25 @@ private fun NativeVideoCard(
             }
         }
     }
+    }
+    if (copyrightDialogOpen) {
+        val detail = when (video.copyrightScanStatus) {
+            "pending" -> "वीडियो पोस्ट हो गया है। Copyright fingerprint जाँच की queue में है।"
+            "scanning" -> "वीडियो की audio fingerprint जाँच चल रही है।"
+            "passed" -> "दो audio samples पर कोई reference match नहीं मिला। यह कानूनी copyright clearance नहीं है।"
+            "match_found" -> "एक reference recording मिली है। इसे review के लिए flag किया गया है; fingerprint match अपने-आप कानूनी copyright claim नहीं है।"
+            "inconclusive" -> "जाँच से पक्का नतीजा नहीं मिला। वीडियो private रह सकता है और दोबारा review चाहिए।"
+            "failed" -> "Automatic copyright check पूरा नहीं हो सका। इसे clear नहीं माना गया है।"
+            else -> "इस वीडियो के लिए automatic copyright check शुरू नहीं हुआ है।"
+        }
+        AlertDialog(
+            onDismissRequest = { copyrightDialogOpen = false },
+            title = { Text("New Star · Copyright status") },
+            text = { Text(detail) },
+            confirmButton = {
+                TextButton(onClick = { copyrightDialogOpen = false }) { Text("OK") }
+            }
+        )
     }
     if (likedUsersOpen) {
         AlertDialog(
@@ -4317,7 +4358,7 @@ private object NativeFeed {
         require(safeTerm.length >= 2) { "कम से कम 2 अक्षर लिखें।" }
         val pattern = Uri.encode("(caption.ilike.*$safeTerm*,username.ilike.*$safeTerm*,category.ilike.*$safeTerm*)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,copyright_scan_status&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
             session
         )
         if (rows.length() == 0) return@withContext emptyList()
@@ -4341,7 +4382,8 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                row.optString("copyright_scan_status", "not_started"))
         }
     }
 
@@ -4371,7 +4413,7 @@ private object NativeFeed {
         // Match the web feed's recovery path: a failed or empty recommendation RPC
         // falls back to published, public, all-audience videos instead of blanking Home.
         if (sourceRows.isEmpty()) {
-            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
+            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,copyright_scan_status,created_at"
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
                 "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
@@ -4423,7 +4465,8 @@ private object NativeFeed {
                 row.optString("username").takeUnless { it == "null" }.orEmpty(),
                 row.optString("category").takeUnless { it == "null" }.orEmpty(),
                 row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                row.optString("copyright_scan_status", "not_started"))
         }
     }
 
@@ -4442,7 +4485,7 @@ private object NativeFeed {
         if (visibleCreatorIds.isEmpty()) return@withContext emptyList()
         val idsFilter = Uri.encode("(" + visibleCreatorIds.joinToString(",") + ")")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,copyright_scan_status&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
             session
         )
         val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -4457,7 +4500,8 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"),
+                row.optString("copyright_scan_status", "not_started"))
         }
     }
     suspend fun loadSharedVideo(videoId: String, session: NativeSession?): NativeVideo = withContext(Dispatchers.IO) {
@@ -4467,7 +4511,7 @@ private object NativeFeed {
         val filters = "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
             "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&id=eq." +
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,copyright_scan_status&id=eq." +
                 Uri.encode(videoId) + "&visibility=eq.public" + filters + "&limit=1",
             session
         )
@@ -4491,7 +4535,8 @@ private object NativeFeed {
             row.optInt("likes_count"),
             row.optInt("views_count"),
             row.optString("video_type").ifBlank { "short" },
-            row.optString("user_id")
+            row.optString("user_id"),
+            row.optString("copyright_scan_status", "not_started")
         )
     }
 
