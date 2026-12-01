@@ -1,5 +1,12 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 
+// Supply the real publisher App ID with -PADMOB_APP_ID=... or the ADMOB_APP_ID environment variable.
+ // The Google sample ID is deliberately used as a safe development default; it is not a production ID.
+val admobAppId = providers.gradleProperty("ADMOB_APP_ID")
+    .orElse(providers.environmentVariable("ADMOB_APP_ID"))
+    .orElse("ca-app-pub-3940256099942544~3347511713")
+    .get()
+
 val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
@@ -15,6 +22,8 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.2"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
     }
 
     signingConfigs {
@@ -43,7 +52,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -91,4 +100,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("io.github.webrtc-sdk:android:150.7871.01")
+    // Google Mobile Ads Next-Gen SDK (current preferred Android SDK) + UMP consent.
+    implementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 }
