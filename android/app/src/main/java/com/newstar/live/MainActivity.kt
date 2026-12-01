@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     private var pendingGamingSession: NativeSession? = null
     private var pendingGamingRoomId: String? = null
     private var pendingGamingWhip: String? = null
+    private var pendingGamingIceServers: String? = null
     private var activeGamingRoomId: String? = null
     private val activeGamingRoomState = mutableStateOf<String?>(null)
     private var activeGamingSession: NativeSession? = null
@@ -101,9 +102,11 @@ class MainActivity : ComponentActivity() {
         val session = pendingGamingSession
         val roomId = pendingGamingRoomId
         val whip = pendingGamingWhip
+        val iceServers = pendingGamingIceServers
         pendingGamingSession = null
         pendingGamingRoomId = null
         pendingGamingWhip = null
+        pendingGamingIceServers = null
         if (result.resultCode == Activity.RESULT_OK && result.data != null && session != null && roomId != null && whip != null) {
             val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val intent = Intent(this, GamingStreamService::class.java).apply {
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
                 putExtra(GamingStreamService.RESULT_DATA, result.data)
                 putExtra(GamingStreamService.WHIP_URL, whip)
                 putExtra(GamingStreamService.INCLUDE_MIC, micGranted)
+                putExtra(GamingStreamService.TURN_ICE_SERVERS, iceServers)
             }
             ContextCompat.startForegroundService(this, intent)
         } else if (session != null && roomId != null) {
@@ -342,6 +346,8 @@ class MainActivity : ComponentActivity() {
                 pendingGamingSession = session
                 pendingGamingRoomId = roomId
                 pendingGamingWhip = response.getString("whip_url")
+                // TURN credentials are short-lived and generated server-side; never store the TURN key in the app.
+                pendingGamingIceServers = NativeLiveRepository.getTurnIceServers(session).toString()
                 activeGamingRoomId = roomId
                 activeGamingRoomState.value = roomId
                 activeGamingSession = session
