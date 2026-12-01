@@ -199,6 +199,46 @@ internal object NativeLiveRepository {
     }
 
 
+    suspend fun getTurnIceServers(session: NativeSession): JSONArray {
+        val result = NativeSupabase.invokeFunction(
+            "cloudflare-live",
+            JSONObject().put("action", "turn-ice-servers"),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "TURN server configuration नहीं मिली।"))
+        }
+        val servers = result.optJSONArray("ice_servers") ?: JSONArray()
+        require(servers.length() > 0) { "Cloudflare ने कोई ICE server नहीं लौटाया।" }
+        return servers
+    }
+
+    fun toPeerConnectionIceServers(servers: JSONArray): List<org.webrtc.PeerConnection.IceServer> {
+        val result = mutableListOf<org.webrtc.PeerConnection.IceServer>()
+        for (index in 0 until servers.length()) {
+            val server = servers.optJSONObject(index) ?: continue
+            val rawUrls = server.optJSONArray("urls") ?: JSONArray()
+            val username = server.optString("username")
+            val credential = server.optString("credential")
+            for (urlIndex in 0 until rawUrls.length()) {
+                val iceUrl = rawUrls.optString(urlIndex)
+                if (!iceUrl.startsWith("stun:", true) &&
+                    !iceUrl.startsWith("stuns:", true) &&
+                    !iceUrl.startsWith("turn:", true) &&
+                    !iceUrl.startsWith("turns:", true)) continue
+                val builder = org.webrtc.PeerConnection.IceServer.builder(iceUrl)
+                if (username.isNotBlank() && credential.isNotBlank()) {
+                    builder.setUsername(username).setPassword(credential)
+                }
+                result += builder.createIceServer()
+            }
+        }
+        if (result.none { it.url.startsWith("stun:", true) }) {
+            result.add(org.webrtc.PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
+        }
+        return result.distinctBy { it.url + "|" + it.username }
+    }
+
     suspend fun getSfuHealth(session: NativeSession): JSONObject {
         val result = NativeSupabase.invokeFunction(
             "cloudflare-live",
