@@ -69,10 +69,7 @@ fun NativeMonetizationScreen(
         loading = true
         error = ""
         try {
-            val pRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_monetization_progress", JSONObject(), session)
-            val fRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_feature_access", JSONObject(), session)
-            val p = JSONObject(pRaw)
-            featureAccess = JSONObject(fRaw)
+            ageVerificationMessage = ""
             try {
                 val ageState = NativeSupabase.invokeFunction(
                     "creator-age-verification",
@@ -83,6 +80,10 @@ fun NativeMonetizationScreen(
             } catch (ageError: Exception) {
                 ageVerificationMessage = ageError.message ?: "Age verification status अभी उपलब्ध नहीं है।"
             }
+            val pRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_monetization_progress", JSONObject(), session)
+            val fRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_feature_access", JSONObject(), session)
+            val p = JSONObject(pRaw)
+            featureAccess = JSONObject(fRaw)
             progress = MonetizationProgress(
                 followers = p.optLong("follower_count"),
                 watchHours = p.optDouble("watch_hours_60d"),
