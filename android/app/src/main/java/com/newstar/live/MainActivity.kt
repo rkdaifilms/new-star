@@ -1789,7 +1789,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 val followingDeferred = async {
                     exactCountWithFallback("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
                 }
-                Triple(followersDeferred.await(), followingDeferred.await())
+                Pair(followersDeferred.await(), followingDeferred.await())
             }
             followerCount = counts.first
             followingCount = counts.second
