@@ -36,20 +36,21 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
-    fun fileSizePolicyAllowsExactlyFiveGiBAndRejectsLargerOrUnknownFiles() {
+    fun fileSizePolicyHasNoArbitraryGiBCapButRejectsUnknownFiles() {
         NativeVideoUploadPolicy.requireSupportedFileSize(5L * 1024L * 1024L * 1024L)
-        NativeVideoUploadPolicy.requireSupportedFileSize(10L * 1024L * 1024L)
-        try {
-            NativeVideoUploadPolicy.requireSupportedFileSize(5L * 1024L * 1024L * 1024L + 1L)
-            throw AssertionError("Expected a file larger than 5 GiB to be rejected")
-        } catch (_: IllegalArgumentException) {
-            // Expected: backend and native uploader share the 5 GiB limit.
-        }
+        NativeVideoUploadPolicy.requireSupportedFileSize(10L * 1024L * 1024L * 1024L)
+        NativeVideoUploadPolicy.requireSupportedFileSize(50L * 1024L * 1024L * 1024L)
         try {
             NativeVideoUploadPolicy.requireSupportedFileSize(-1L)
             throw AssertionError("Expected unknown file size to be rejected")
         } catch (_: IllegalArgumentException) {
-            // Expected: exact ContentResolver length is required for resumable upload.
+            // Exact ContentResolver length is still required for resumable upload.
+        }
+        try {
+            NativeVideoUploadPolicy.requireSupportedFileSize(0L)
+            throw AssertionError("Expected zero-byte files to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Empty files cannot be uploaded.
         }
     }
 
