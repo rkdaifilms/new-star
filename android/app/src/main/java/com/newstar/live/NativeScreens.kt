@@ -2506,7 +2506,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     progress = 100
                     hasRecoverableUpload = false
                     status = info.outputData.getString("message") ?: "वीडियो upload पूरा हुआ।"
-                    copyrightWorkStatus = "Copyright Scan पूरा"
+                    copyrightWorkStatus = "Copyright जाँच पहले 200 feed दर्शकों के बाद होगी"
                     NativeUploadDraftStore.clear(context, session.userId)
                     deleteNativeEditorTemp(context, selected)
                     selected = null
@@ -2518,7 +2518,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     copyrightWorkStatus = if (error.contains("Copyright", ignoreCase = true)) {
                         error
                     } else {
-                        info.outputData.getString("copyright_status") ?: "Copyright Scan का परिणाम उपलब्ध नहीं है"
+                        info.outputData.getString("copyright_status") ?: "Copyright जाँच upload के बाद feed वितरण पर होगी"
                     }
                     val draft = NativeUploadDraftStore.load(context, session.userId)
                     hasRecoverableUpload = draft != null
@@ -2537,7 +2537,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     val draft = NativeUploadDraftStore.load(context, session.userId)
                     hasRecoverableUpload = draft != null
                     status = if (draft != null) "Upload रोक दिया गया। Resume Upload दबाकर वहीं से जारी करें।" else "Upload रद्द किया गया।"
-                    copyrightWorkStatus = "Copyright Scan भी रुक गया।"
+                    copyrightWorkStatus = "Upload रुक गया; copyright जाँच feed वितरण के बाद होगी।"
                 }
             }
         }
@@ -3005,9 +3005,9 @@ fun NativeUploadScreen(session: NativeSession) {
                 )
                 hasRecoverableUpload = true
                 progress = 0
-                copyrightReviewStatus = "Upload के साथ Copyright Scan भी चल रहा है। जाँच पूरी होने तक वीडियो Public नहीं होगा।"
-                copyrightWorkStatus = "Copyright Scan शुरू हो रहा है…"
-                status = "Upload और Copyright Scan शुरू हुए।"
+                copyrightReviewStatus = "पहले 200 अलग-अलग feed दर्शकों तक पहुँचने के बाद इस वीडियो की Copyright जाँच होगी।"
+                copyrightWorkStatus = "Copyright जाँच अभी शुरू नहीं होगी।"
+                status = "New Star पर वीडियो upload शुरू हुआ।"
             } catch (error: Exception) {
                 uploading = false
                 status = error.message ?: "Upload शुरू नहीं हो सका।"
