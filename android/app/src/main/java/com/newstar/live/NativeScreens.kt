@@ -351,6 +351,25 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
         }
     }
 
+    LaunchedEffect(editing, avatarUrl) {
+        if (editing && avatarPreviewBitmap == null && avatarUrl.isNotBlank()) {
+            try {
+                avatarPreviewBitmap = withContext(Dispatchers.IO) {
+                    URL(avatarUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                }
+            } catch (_: Exception) { /* Keep the current avatar visible if it cannot be loaded for editing. */ }
+        }
+    }
+    LaunchedEffect(editing, coverUrl) {
+        if (editing && coverPreviewBitmap == null && coverUrl.isNotBlank()) {
+            try {
+                coverPreviewBitmap = withContext(Dispatchers.IO) {
+                    URL(coverUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                }
+            } catch (_: Exception) { /* Keep the current banner visible if it cannot be loaded for editing. */ }
+        }
+    }
+
     LaunchedEffect(session.userId, refresh) {
         loading = true; error = ""
         try {
@@ -527,7 +546,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             }
                             .clip(CircleShape)
                     )
-                    Text("दो उँगलियों से Zoom करें और एक/दो उँगलियों से फोटो खिसकाकर जगह सेट करें।",
+                    Text("दो उँगलियों से Zoom करें और फोटो खिसकाकर जगह सेट करें।",
                         style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.height(12.dp))
