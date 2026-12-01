@@ -3608,8 +3608,13 @@ private object NativeFeed {
         val safeTerm = term.trim().take(100)
         require(safeTerm.length >= 2) { "कम से कम 2 अक्षर लिखें।" }
         val pattern = Uri.encode("(caption.ilike.*$safeTerm*,username.ilike.*$safeTerm*,category.ilike.*$safeTerm*)")
+        val publicFeedFilters =
+            "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
+                "&or=" + Uri.encode("(visibility.eq.public,visibility.is.null)") +
+                "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height" +
+                publicFeedFilters + "&or=$pattern&order=created_at.desc&limit=30",
             session
         )
         if (rows.length() == 0) return@withContext emptyList()
@@ -3737,8 +3742,13 @@ private object NativeFeed {
         val visibleCreatorIds = creatorIds.filterNot { it in blockedIds }
         if (visibleCreatorIds.isEmpty()) return@withContext emptyList()
         val idsFilter = Uri.encode("(" + visibleCreatorIds.joinToString(",") + ")")
+        val publicFeedFilters =
+            "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
+                "&or=" + Uri.encode("(visibility.eq.public,visibility.is.null)") +
+                "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&user_id=in." +
+                idsFilter + publicFeedFilters + "&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
             session
         )
         val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
