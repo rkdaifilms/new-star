@@ -152,23 +152,45 @@ async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: st
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
-  const response = await fetchWithTimeout(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
-    {
-      method: "POST",
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents,
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
-      })
+
+  // Gemini can intermittently return 5xx responses. Retry transient failures and
+  // allow a longer response window so the Help Center does not fail on slow turns.
+  let lastError = "GEMINI_UNAVAILABLE";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetchWithTimeout(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        {
+          method: "POST",
+          headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents,
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
+          })
+        },
+        45000
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        lastError = providerHttpError(response.status, data);
+        if (![429, 500, 502, 503, 504].includes(response.status) || attempt === 1) {
+          throw new Error(lastError);
+        }
+      } else {
+        const answer = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("");
+        if (typeof answer !== "string" || !answer.trim()) throw new Error("EMPTY_RESPONSE");
+        return answer;
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "GEMINI_UNAVAILABLE";
+      if (attempt === 1 || (!/abort|timeout|PROVIDER_SERVER_ERROR|RATE_LIMIT/.test(lastError))) {
+        throw new Error(lastError);
+      }
     }
-  );
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(providerHttpError(response.status, data));
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("");
-  if (typeof text !== "string" || !text.trim()) throw new Error("EMPTY_RESPONSE");
-  return text;
+    await new Promise(resolve => setTimeout(resolve, 700));
+  }
+  throw new Error(lastError);
 }
 
 async function callOpenRouter(key: string, messages: ChatMessage[], systemPrompt: string) {
