@@ -1766,34 +1766,33 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 ?: throw IllegalStateException("Creator profile उपलब्ध नहीं है।")
             profile = creator
             locationName = creator.optString("location_name")
-            suspend fun countAllRows(path: String): Int {
-                var offset = 0
-                var total = 0
-                while (true) {
-                    val page = NativeSupabase.getRange(path, session, offset, offset + 999)
-                    total += page.length()
-                    if (page.length() < 1000) break
-                    offset += 1000
-                    if (offset >= 100_000) break
-                }
-                return total
-            }
             val encodedUserId = Uri.encode(creatorId)
+            suspend fun exactCountWithFallback(path: String): Int {
+                return try {
+                    NativeSupabase.countRows(path, session).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                } catch (_: Exception) {
+                    var offset = 0
+                    var total = 0
+                    while (true) {
+                        val page = NativeSupabase.getRange(path.substringBefore("&order="), session, offset, offset + 999)
+                        total += page.length()
+                        if (page.length() < 1000 || offset >= 100_000) break
+                        offset += 1000
+                    }
+                    total
+                }
+            }
             val counts = kotlinx.coroutines.coroutineScope {
                 val followersDeferred = async {
-                    countAllRows("/rest/v1/followers?select=follower_id&following_id=eq.$encodedUserId&order=follower_id")
+                    exactCountWithFallback("/rest/v1/followers?select=follower_id&following_id=eq.$encodedUserId&order=follower_id")
                 }
                 val followingDeferred = async {
-                    countAllRows("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
+                    exactCountWithFallback("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
                 }
-                val videosDeferred = async {
-                    countAllRows("/rest/v1/videos?select=id&user_id=eq.$encodedUserId&order=id")
-                }
-                Triple(followersDeferred.await(), followingDeferred.await(), videosDeferred.await())
+                Triple(followersDeferred.await(), followingDeferred.await())
             }
             followerCount = counts.first
             followingCount = counts.second
-            creatorVideoCount = counts.third
             publicExtras = if (creator.optBoolean("is_private")) null else try {
                 NativeSupabase.get(
                     "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$safeId",
@@ -1822,7 +1821,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 videos = emptyList()
             } else {
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,category,video_type,duration_seconds,width,height,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
                     session
                 )
                 val ids = JSONArray()
@@ -1842,11 +1841,18 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("caption", row.optString("caption"))
                             .put("category", row.optString("category"))
                             .put("video_type", row.optString("video_type"))
+                            .put("duration_seconds", row.optDouble("duration_seconds"))
+                            .put("width", row.optInt("width"))
+                            .put("height", row.optInt("height"))
                             .put("likes_count", row.optInt("likes_count"))
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
                     }
-                } else videos = emptyList()
+                    creatorVideoCount = videos.size
+                } else {
+                    videos = emptyList()
+                    creatorVideoCount = 0
+                }
             }
         } catch (e: Exception) {
             error = e.message ?: "Creator profile लोड नहीं हुई।"
@@ -2050,7 +2056,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             category = row.optString("category"),
                             likes = row.optInt("likes_count"),
                             views = row.optInt("views_count"),
-                            type = row.optString("video_type").ifBlank { "short" },
+                            type = row.optString("video_type").takeIf { it.equals("short", true) || it.equals("long", true) }
+                                ?: if (row.optDouble("duration_seconds") > 0.0) {
+                                    if (row.optDouble("duration_seconds") <= 60.0) "short" else "long"
+                                } else if (row.optInt("height") > row.optInt("width")) "short" else "long",
                             userId = creatorId
                         )
                         NativeVideoCard(nativeVideo, session)
