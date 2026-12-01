@@ -869,7 +869,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     IconButton(onClick = { editing = true }) { Text("✎", style = MaterialTheme.typography.titleLarge) }
                 }
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            Text("आपकी वीडियो पोस्ट: $totalVideoCount")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
