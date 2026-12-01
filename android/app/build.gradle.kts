@@ -29,6 +29,13 @@ android {
     }
 
     buildTypes {
+        // CI/test APK uses a separate package so it can be installed beside
+        // any previously installed production New Star app. Release keeps
+        // the stable applicationId com.newstar.live.
+        getByName("debug") {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
