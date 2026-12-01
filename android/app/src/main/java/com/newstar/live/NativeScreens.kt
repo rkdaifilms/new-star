@@ -197,6 +197,7 @@ fun NativeProfileScreen(
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    var showMainMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -399,34 +400,20 @@ fun NativeProfileScreen(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("My Profile", style = MaterialTheme.typography.headlineSmall)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                IconButton(onClick = { editing = !editing }) {
+                    Text("✎", style = MaterialTheme.typography.headlineSmall)
+                }
                 Box {
-                    IconButton(onClick = { showProfileMenu = true }) {
-                        Text("✎", style = MaterialTheme.typography.headlineSmall)
+                    IconButton(onClick = { showMainMenu = true }) {
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
                     }
-                    DropdownMenu(
-                        expanded = showProfileMenu,
-                        onDismissRequest = { showProfileMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit profile") },
-                            leadingIcon = { Text("✎") },
-                            onClick = { showProfileMenu = false; editing = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Main Settings") },
-                            leadingIcon = { Text("⚙") },
-                            onClick = { showProfileMenu = false; onOpenSettings() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Monetization & Earnings") },
-                            leadingIcon = { Text("₹") },
-                            onClick = { showProfileMenu = false; onOpenMonetization() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Logout") },
-                            leadingIcon = { Text("↪") },
-                            onClick = { showProfileMenu = false; onLogout() }
-                        )
+                    DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                        DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                            onClick = { showMainMenu = false; onOpenSettings() })
+                        DropdownMenuItem(text = { Text("Monetization & Earnings") }, leadingIcon = { Text("₹") },
+                            onClick = { showMainMenu = false; onOpenMonetization() })
+                        DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
+                            onClick = { showMainMenu = false; onLogout() })
                     }
                 }
             }
@@ -471,6 +458,7 @@ fun NativeProfileScreen(
                 }
                 Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
                     style = MaterialTheme.typography.bodySmall)
+                if (editing) {
                 Text("Zoom")
                 Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
                 Text("Horizontal position")
@@ -509,6 +497,7 @@ fun NativeProfileScreen(
                         }
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -527,15 +516,15 @@ fun NativeProfileScreen(
                     Text("@$username")
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
-                    Text(if (photoBusy) "Uploading…" else "✎ Profile photo")
-                }
-                OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
-                    Text("✎ Cover photo")
-                }
-            }
             if (editing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
+                        Text(if (photoBusy) "Uploading…" else "✎ Profile photo")
+                    }
+                    OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                        Text("✎ Cover photo")
+                    }
+                }
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
@@ -722,7 +711,6 @@ fun NativeProfileScreen(
                         }) { Text("$label · ${socialLinks[key]}") }
                     }
                 }
-                TextButton(onClick = { showProfileMenu = true }) { Text("Edit profile options") }
             }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
