@@ -2524,7 +2524,12 @@ fun NativeUploadScreen(session: NativeSession) {
                     hasRecoverableUpload = draft != null
                     if (draft != null) {
                         val total = draft.optLong("size")
-                        progress = if (total > 0L) ((draft.optLong("offset") * 100L) / total).toInt().coerceIn(0, 100) else 0
+                        val confirmedBytesProgress = if (total > 0L) {
+                            ((draft.optLong("offset") * 100L) / total).toInt().coerceIn(0, 100)
+                        } else 0
+                        // Keep the last observed in-flight percentage visible alongside
+                        // the failure message; confirmed chunk offset remains authoritative.
+                        progress = maxOf(progress, confirmedBytesProgress)
                     }
                 }
                 WorkInfo.State.CANCELLED -> {
