@@ -40,7 +40,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 #editorActions .primary{display:block;margin:0}
 
 .savebar{position:absolute;bottom:12px;left:5%;width:90%;z-index:10}
-.panel{border-radius:10px}#publishPanel{padding-bottom:calc(20px + env(safe-area-inset-bottom))}#publishPanel label{margin-top:12px}#publishPanel .input,#publishPanel .select{min-height:46px;font-size:16px}#publishPanel textarea.input{min-height:104px;resize:vertical}#editorScreen{padding-bottom:24px}#editorActions .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#editorActions .tool-grid button{margin:0;min-height:44px}#publishPanel:focus{outline:none}
+.panel{border-radius:10px}#publishPanel{padding-bottom:calc(20px + env(safe-area-inset-bottom))}#publishPanel label{margin-top:12px}#publishPanel .input,#publishPanel .select{min-height:46px;font-size:16px}#publishPanel textarea.input{min-height:104px;resize:vertical}#editorScreen{padding-bottom:24px}#editorActions .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#editorActions .tool-grid button{margin:0;min-height:44px}#publishPanel:focus{outline:none}.publish-section-title{font-size:13px;font-weight:700;color:#25f4ee;margin:18px 0 4px;padding-top:12px;border-top:1px solid #34343d}#publishPanel .panel-head{position:relative;min-height:34px}#publishPanel .panel-head h3{margin:0}#publishPanel .input:focus,#publishPanel .select:focus{outline:2px solid #25f4ee;outline-offset:1px}#publishButton{min-height:52px;font-size:16px}#uploadProgress{height:10px;margin:12px 0;display:block}#publishPanel .status{margin-top:12px}
 .panel-head{display:flex;justify-content:space-between;align-items:center}
 .close{background:#333;color:white;border:0;border-radius:50%;padding:6px 10px}
 .range{width:100%;accent-color:#fe2c55}
@@ -230,13 +230,25 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="public">🌍 Public location</option>
    <option value="hidden">🔒 Hide exact location from viewers</option>
   </select>
-  <label>8. Category</label>
-  <select class="select" id="videoCategory">
-   <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
-   <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
+  <label>8. Category *</label>
+  <select class="select" id="videoCategory" required>
+   <option value="">Category चुनें</option>
+   <option>Entertainment & Comedy</option><option>Music</option><option>Gaming</option>
+   <option>Education</option><option>Technology</option><option>Science</option>
+   <option>News & Current Affairs</option><option>Sports</option><option>Fitness & Sports Skills</option>
+   <option>Travel & Events</option><option>Food & Cooking</option><option>Beauty & Fashion</option>
+   <option>Art & Design</option><option>Photography</option><option>Film & Animation</option>
+   <option>Autos & Vehicles</option><option>People & Blogs</option><option>How-to & DIY</option>
+   <option>Business & Finance</option><option>Pets & Animals</option><option>Religion & Spirituality</option>
+   <option>Kids & Family</option><option>Shorts</option><option>Reels</option><option>Other</option>
   </select>
-  <label>9. Affiliate / Social Media Link (optional)</label>
-  <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
+  <div class="publish-section-title">🔗 Links (सभी वैकल्पिक)</div>
+  <label>Affiliate Link</label>
+  <input class="input" id="affiliateLink" type="url" inputmode="url" autocomplete="url" placeholder="https://affiliate.example/...">
+  <label>Video Link</label>
+  <input class="input" id="videoLink" type="url" inputmode="url" placeholder="https://...">
+  <label>Social Media Link</label>
+  <input class="input" id="socialMediaLink" type="url" inputmode="url" placeholder="https://instagram.com/...">
   <input type="hidden" id="mediaKind" value="video">
   <input type="hidden" id="audienceType" value="all">
   <div class="status" id="publishStatus">वीडियो Publish करने के लिए Login आवश्यक है।</div>
@@ -797,6 +809,7 @@ async function publishVideo() {
   const description = $("videoDescription").value.trim();
   const category = $("videoCategory").value;
   if (!title) throw new Error("वीडियो का Title लिखना जरूरी है।");
+  if (!category) throw new Error("वीडियो की Category चुनना जरूरी है।");
   const audience = $("audienceType").value;
   const visibility = $("videoVisibility").value;
   const mediaKind=$("mediaKind").value;
@@ -805,10 +818,13 @@ async function publishVideo() {
   const frameFit="contain";
   const videoType=mediaInfo.duration<=60?"short":"long";
   const affiliate = $("affiliateLink").value.trim();
-  if (affiliate) {
-   let link;
-   try { link = new URL(affiliate); } catch { throw new Error("Affiliate Link सही नहीं है।"); }
-   if (link.protocol !== "https:") throw new Error("Affiliate / Social Media Link में HTTPS होना चाहिए।");
+  const videoLink = $("videoLink").value.trim();
+  const socialMediaLink = $("socialMediaLink").value.trim();
+  for (const [label,value] of [["Affiliate Link",affiliate],["Video Link",videoLink],["Social Media Link",socialMediaLink]]) {
+   if (!value) continue;
+   let parsed;
+   try { parsed = new URL(value); } catch { throw new Error(label + " सही URL नहीं है।"); }
+   if (parsed.protocol !== "https:") throw new Error(label + " में HTTPS लिंक होना चाहिए।");
   }
   const caption = [title,description].filter(Boolean).join("\n\n") || "New Star Video";
   let username = user.user_metadata?.username || user.user_metadata?.full_name ||
@@ -866,7 +882,7 @@ async function publishVideo() {
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
    user_id:user.id,video_url:videoUrl,video_provider:"cloudflare",provider_video_id:cloudflareVideoId,
    provider_status:"processing",caption,category,username:String(username),
-   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,tags:hashtags,
+   likes_count:0,views_count:0,affiliate_link:affiliate||null,video_link:videoLink||null,social_media_link:socialMediaLink||null,audience_type:audience,tags:hashtags,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
    video_type:videoType,processing_status:"processing",visibility,
    location_name:selectedMapboxLocation?.name || null,
