@@ -1046,31 +1046,15 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
                             }
                         }
                         if (playback.startsWith("https://")) {
-                            val context = LocalContext.current
-                            val player = remember(playback) {
-                                ExoPlayer.Builder(context).build().apply {
-                                    setMediaItem(MediaItem.fromUri(playback))
-                                    prepare()
-                                    playWhenReady = false
-                                }
-                            }
-                            DisposableEffect(player) { onDispose { player.release() } }
-                            AndroidView(
-                                factory = { viewContext ->
-                                    PlayerView(viewContext).apply {
-                                        useController = true
-                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                        this.player = player
-                                    }
-                                },
-                                update = { it.player = player },
-                                modifier = Modifier.fillMaxWidth().height(220.dp)
-                            )
+                            NativeWhepLivePlayer(playback, Modifier.fillMaxWidth())
                         } else {
                             Text("इस Live room का playback अभी उपलब्ध नहीं है।")
                         }
-                        NativeLiveSfuViewer(session, room.optString("id"))
-                        NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
+                        Text(
+                            "Guest camera seats अभी इस Stream-only LIVE पर उपलब्ध नहीं हैं।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         NativeLiveRoomChat(session, room.optString("id"))
                     }
                 }
