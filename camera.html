@@ -192,11 +192,15 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 
  <section id="publishPanel" class="panel hidden">
   <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
-  <label>Video Title</label>
-  <input class="input" id="videoTitle" maxlength="150" placeholder="वीडियो का Title">
-  <label>Description & Hashtags</label>
+  <label>1. Video Title *</label>
+  <input class="input" id="videoTitle" maxlength="150" autocomplete="off" placeholder="वीडियो का Title लिखें">
+  <label>2. Hashtags (अधिकतम 30)</label>
+  <input class="input" id="videoHashtags" maxlength="1000" autocomplete="off" placeholder="#NewStar #Music #Gaming">
+  <label>3. Description</label>
   <textarea class="input" id="videoDescription" rows="3" maxlength="4000" placeholder="वीडियो के बारे में लिखें"></textarea>
-  <label>Category</label>
+  <label>4. Video Size (अपने आप पढ़ा जाएगा)</label>
+  <input class="input" id="videoSizeDisplay" value="वीडियो चुनने के बाद अपने आप दिखेगा" readonly aria-readonly="true">
+  <label>8. Category</label>
   <select class="select" id="videoCategory">
    <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
    <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
@@ -208,9 +212,9 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="music">Song / Music Video</option>
    <option value="story">Story / Documentary</option>
   </select>
-  <label>Affiliate / Promotion Link (optional)</label>
+  <label>9. Affiliate / Social Media Link (optional)</label>
   <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
-  <label>Video Privacy</label>
+  <label>6. Video Privacy</label>
   <select class="select" id="videoVisibility">
    <option value="public">🌍 Public — सभी देख सकते हैं</option>
    <option value="unlisted">🔗 Unlisted — लिंक वाले (Private Account पर केवल approved followers)</option>
@@ -222,7 +226,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="kids">Made for Kids</option>
    <option value="adult">18+ Restricted Content</option>
   </select>
-  <label>🌍 Video Location (दुनिया के किसी भी देश/शहर की जगह खोजें)</label>
+  <label>7. 🌍 Video Location (वैकल्पिक)</label>
   <input class="input" id="videoLocationSearch" type="search" maxlength="160" autocomplete="off" placeholder="City, region, country या address खोजें">
   <div id="videoLocationResults" class="status" role="listbox" aria-label="Location search results"></div>
   <div class="status" id="videoLocationSelected">कोई लोकेशन नहीं चुनी गई। लोकेशन जोड़ना वैकल्पिक है।</div>
@@ -509,6 +513,7 @@ async function loadVideo(file) {
  video.style.objectFit="contain";
  applyOutputFrame();
  $("editorMeta").textContent=metadata.width+" × "+metadata.height+" · "+getRatioLabel(metadata.width,metadata.height)+" · "+formatClock(metadata.duration)+" · "+(file.size/1048576).toFixed(1)+" MB";
+ $("videoSizeDisplay").value=(file.size/1048576).toFixed(2)+" MB ("+file.size.toLocaleString()+" bytes)";
  video.playbackRate = 1;
  inspectVideo();
  video.play().catch(() => {});
@@ -753,6 +758,10 @@ locationInput.addEventListener("keydown", event => {
 });
 
 /* Supabase Publish */
+function parseVideoHashtags(value) {
+ const matches = String(value || "").match(/#?[\\p{L}\\p{N}_]+/gu) || [];
+ return [...new Set(matches.map(tag => "#"+tag.replace(/^#/, "").slice(0,50)))].slice(0,30);
+}
 async function publishVideo() {
  if (publishing) return;
  const button = $("publishButton");
@@ -783,8 +792,10 @@ async function publishVideo() {
   if(mediaInfo.duration>MAX_UPLOAD_SECONDS)throw new Error("10 मिनट से बड़ा वीडियो Publish नहीं हो सकता।");
 
   const title = $("videoTitle").value.trim();
+  const hashtags = parseVideoHashtags($("videoHashtags").value);
   const description = $("videoDescription").value.trim();
   const category = $("videoCategory").value;
+  if (!title) throw new Error("वीडियो का Title लिखना जरूरी है।");
   const audience = $("audienceType").value;
   const visibility = $("videoVisibility").value;
   const mediaKind=$("mediaKind").value;
@@ -854,7 +865,7 @@ async function publishVideo() {
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
    user_id:user.id,video_url:videoUrl,video_provider:"cloudflare",provider_video_id:cloudflareVideoId,
    provider_status:"processing",caption,category,username:String(username),
-   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,
+   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,tags:hashtags,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
    video_type:videoType,processing_status:"processing",visibility,
    location_name:selectedMapboxLocation?.name || null,
