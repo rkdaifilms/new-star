@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -28,6 +29,19 @@ object NativeVideoUploadWork {
 
     fun uniqueName(userId: String): String = NativeVideoUploadPolicy.uniqueWorkName(userId)
 
+    internal fun validateVideoDuration(context: Context, uri: Uri): String {
+        val retriever = MediaMetadataRetriever()
+        val durationSeconds = try {
+            retriever.setDataSource(context, uri)
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: throw IllegalArgumentException("Video duration पढ़ी नहीं जा सकी।")
+            durationMs / 1000.0
+        } finally {
+            retriever.release()
+        }
+        return NativeVideoUploadPolicy.videoTypeForDuration(durationSeconds)
+    }
+
     fun enqueue(
         context: Context,
         uri: Uri,
@@ -42,6 +56,7 @@ object NativeVideoUploadWork {
         location: String?,
         locationVisibility: String
     ): UUID {
+        validateVideoDuration(context, uri)
         val data = Data.Builder()
             .putString(KEY_URI, uri.toString())
             .putString(KEY_USER_ID, userId)
@@ -165,6 +180,7 @@ class NativeVideoUploadWorker(
         setProgress(workDataOf("progress" to 0, "message" to latestMessage))
 
         return try {
+            NativeVideoUploadWork.validateVideoDuration(applicationContext, uri)
             NativeVideoUploader.upload(
                 applicationContext,
                 uri,
