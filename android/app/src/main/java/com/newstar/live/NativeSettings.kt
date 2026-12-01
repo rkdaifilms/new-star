@@ -389,53 +389,103 @@ fun NativeProviderDiagnosticsScreen(session: NativeSession) {
     var liveStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
     var signingStatus by remember { mutableStateOf("अभी जाँच नहीं हुई") }
     var detail by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("New Star · Provider Diagnostics", style = MaterialTheme.typography.headlineSmall)
-        Text("यह जाँच credentials को दिखाए बिना सर्वर से वास्तविक API response जाँचती है।")
-        OutlinedButton(onClick = {
-            if (checking) return@OutlinedButton
-            checking = true
-            checked = false
-            detail = ""
-            apiStatus = "Mux API जाँची जा रही है…"
-            uploadStatus = "Mux Video API जाँची जा रही है…"
-            liveStatus = "Mux LIVE API जाँची जा रही है…"
-            signingStatus = "Signing key जाँची जा रही है…"
-            scope.launch {
-                try {
-                    val result = NativeSupabase.invokeFunction("mux-video", JSONObject().put("action", "health"), session)
-                    val apiOk = result.optBoolean("ok")
-                    apiStatus = if (apiOk) "PASS · Mux API authentication सफल" else "FAIL · Mux API authentication असफल"
-                    uploadStatus = if (apiOk) "PASS · Mux Video Assets API ने जवाब दिया" else {
-                        val missing = result.optJSONArray("required_secrets")
-                        if (missing != null && missing.length() > 0) "FAIL · आवश्यक secrets: " + (0 until missing.length()).joinToString { missing.optString(it) }
-                        else "FAIL · " + result.optString("error", "Mux API उपलब्ध नहीं")
+        Text("यह जाँच secrets दिखाए बिना Mux server connection, upload permission, LIVE API और signing key अलग-अलग जाँचती है।")
+
+        OutlinedButton(
+            onClick = {
+                if (checking) return@OutlinedButton
+                checking = true
+                checked = false
+                detail = ""
+                apiStatus = "Mux API जाँची जा रही है…"
+                uploadStatus = "Direct Upload permission जाँची जा रही है…"
+                liveStatus = "Mux LIVE API जाँची जा रही है…"
+                signingStatus = "Playback signing key जाँची जा रही है…"
+                scope.launch {
+                    try {
+                        val result = NativeSupabase.invokeFunction(
+                            "mux-video",
+                            JSONObject().put("action", "health"),
+                            session
+                        )
+                        val api = result.optString("api")
+                        val upload = result.optString("upload_permission")
+                        val live = result.optString("live_api")
+                        apiStatus = when (api) {
+                            "reachable" -> "PASS · Mux API authentication सफल"
+                            "not_configured" -> {
+                                val missing = result.optJSONArray("required_secrets")
+                                "FAIL · Supabase में आवश्यक credentials मौजूद नहीं: " +
+                                    if (missing == null) "MUX_TOKEN_ID / MUX_TOKEN_SECRET"
+                                    else (0 until missing.length()).joinToString { missing.optString(it) }
+                            }
+                            else -> "FAIL · " + result.optString("api_error", "Mux API authentication असफल")
+                        }
+                        uploadStatus = when (upload) {
+                            "passed" -> "PASS · Mux ने Direct Upload ID और URL बनाया तथा test upload cancel हुआ"
+                            "failed" -> "FAIL · " + result.optString("upload_permission_error", "Direct Upload permission असफल")
+                            else -> "NOT TESTED · API credentials उपलब्ध नहीं या API unreachable"
+                        }
+                        liveStatus = when (live) {
+                            "reachable" -> "PASS · Mux LIVE API authentication सफल (broadcast अभी test नहीं हुआ)"
+                            "failed" -> "FAIL · " + result.optString("live_api_error", "Mux LIVE API request असफल")
+                            else -> "NOT TESTED · Mux API credentials उपलब्ध नहीं"
+                        }
+                        signingStatus = when {
+                            result.optBoolean("signing_key_valid") -> "PASS · Playback signing key parse/import हुई"
+                            result.optBoolean("signing_key_configured") -> "FAIL · Signing key format/import गलत है"
+                            else -> "NOT CONFIGURED · Playback signing key मौजूद नहीं"
+                        }
+                        detail = buildString {
+                            append("Mux API: ").append(api.ifBlank { "unknown" }).append(". ")
+                            if (result.has("api_error")) append("API कारण: ").append(result.optString("api_error")).append(". ")
+                            if (result.has("upload_permission_error")) append("Upload कारण: ").append(result.optString("upload_permission_error")).append(". ")
+                            if (result.has("live_api_error")) append("LIVE कारण: ").append(result.optString("live_api_error")).append(". ")
+                            append("यह health test वास्तविक वीडियो bytes upload, asset processing/playback या LIVE broadcast का प्रमाण नहीं है।")
+                        }
+                    } catch (e: Exception) {
+                        val message = e.message ?: "Mux health request असफल"
+                        apiStatus = "FAIL · $message"
+                        uploadStatus = "NOT VERIFIED"
+                        liveStatus = "NOT VERIFIED"
+                        signingStatus = "NOT VERIFIED"
+                        detail = "Android से Supabase Edge Function request पूरी नहीं हुई। Login/session, network और function logs जाँचें।"
+                    } finally {
+                        checking = false
+                        checked = true
                     }
-                    liveStatus = if (apiOk && result.optString("live_api") == "reachable")
-                        "PASS · Mux LIVE API authentication सफल (broadcast test नहीं)" else "FAIL / NOT VERIFIED · Mux LIVE API verify नहीं हुई"
-                    signingStatus = when {
-                        result.optBoolean("signing_key_valid") -> "PASS · Playback signing key parse/import हुई"
-                        result.optBoolean("signing_key_configured") -> "FAIL · Signing key format/import गलत है"
-                        else -> "NOT CONFIGURED · Signing key मौजूद नहीं"
-                    }
-                    detail = if (apiOk) "Mux API token server से authenticate हुआ। यह वीडियो upload पूरा होने या LIVE broadcast चलने का प्रमाण नहीं है।" else result.optString("error").ifBlank { "Mux health check असफल। Supabase Edge Function logs देखें।" }
-                } catch (e: Exception) {
-                    apiStatus = "FAIL · " + (e.message ?: "Mux health request असफल")
-                    uploadStatus = "NOT VERIFIED"
-                    liveStatus = "NOT VERIFIED"
-                    signingStatus = "NOT VERIFIED"
-                    detail = "Android से Supabase Edge Function request पूरी नहीं हुई। Login/session, network और function logs जाँचें।"
-                } finally { checking = false; checked = true }
-            }
-        }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
-            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Mux की जाँच अभी चलाएँ")
+                }
+            },
+            enabled = !checking,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Text("Mux की जाँच अभी चलाएँ")
         }
+
         HorizontalDivider()
-        Text("Mux API", style = MaterialTheme.typography.titleMedium); Text(apiStatus)
-        Text("Video Upload API", style = MaterialTheme.typography.titleMedium); Text(uploadStatus)
-        Text("LIVE API", style = MaterialTheme.typography.titleMedium); Text(liveStatus)
-        Text("Playback Signing", style = MaterialTheme.typography.titleMedium); Text(signingStatus)
-        if (checked && detail.isNotBlank()) { HorizontalDivider(); Text(detail) }
-        Text("API login सफल होना upload completion नहीं है। असली upload test में छोटा test asset बनाना, bytes भेजना, asset ready और playback verify करना होगा। LIVE के लिए broadcaster और दूसरे viewer device से end-to-end test जरूरी है।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        Text("Mux API Authentication", style = MaterialTheme.typography.titleMedium)
+        Text(apiStatus)
+        Text("Direct Video Upload Permission", style = MaterialTheme.typography.titleMedium)
+        Text(uploadStatus)
+        Text("Mux LIVE API Authentication", style = MaterialTheme.typography.titleMedium)
+        Text(liveStatus)
+        Text("Playback Signing", style = MaterialTheme.typography.titleMedium)
+        Text(signingStatus)
+        if (checked && detail.isNotBlank()) {
+            HorizontalDivider()
+            Text(detail)
+        }
+        Text(
+            "ध्यान दें: Direct Upload permission PASS होने का मतलब सिर्फ upload URL बनाने की अनुमति है। असली upload के लिए test video bytes भेजना, asset ready होना और playback चलना अलग से जाँचना होगा। LIVE के लिए broadcaster और दूसरे viewer device से end-to-end test जरूरी है।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
     }
 }
