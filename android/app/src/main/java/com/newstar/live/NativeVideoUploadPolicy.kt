@@ -9,6 +9,7 @@ import java.io.IOException
 object NativeVideoUploadPolicy {
     const val MAX_TITLE_LENGTH = 300
     const val MAX_DESCRIPTION_LENGTH = 3500
+    const val MAX_HASHTAGS_LENGTH = 1000
     const val MAX_CATEGORY_LENGTH = 100
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
@@ -24,6 +25,15 @@ object NativeVideoUploadPolicy {
             "Video duration cannot exceed 10 minutes."
         }
         return if (durationSeconds <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
+    }
+
+    fun normalizeHashtags(raw: String): List<String> {
+        return Regex("""#?([\\p{L}\\p{N}_]{1,50})""")
+            .findAll(raw)
+            .map { "#${it.groupValues[1]}" }
+            .distinct()
+            .take(30)
+            .toList()
     }
 
     fun uniqueWorkName(userId: String): String {
