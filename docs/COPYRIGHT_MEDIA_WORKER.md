@@ -85,7 +85,11 @@ The worker is not active just because its workflow file exists. Confirm the secr
 
 ## Not yet live
 
-The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. The latest claim-attempt fencing migration and matching Edge Function source are committed to the feature branch but are not yet applied/deployed together in production; the deployed Edge Function is still on its previous contract. Roll out the SQL migration and matching Edge Function as a coordinated change while no worker is processing jobs. Until the worker and secrets exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
+Production and the feature branch are not yet in sync. The live Supabase project currently has the deferred-upload copyright guard, but its scan-job table and claim RPC do not yet include the Mux media-provider contract. The deployed `copyright-media-worker` is still version 20, and the deployed `video-url` function has not yet received the branch's non-blocking playback change. The new Mux audio rendition preparation action, 200-distinct-feed-viewer queue migration, and scheduled GitHub Actions worker exist only in this feature branch.
+
+The production worker scheduler and the required `COPYRIGHT_MEDIA_WORKER_SECRET` / ACRCloud secrets have not been verified. The GitHub Actions worker workflow runs automatically only after it is merged into the repository's default branch, and it requires a repository secret named `COPYRIGHT_MEDIA_WORKER_SECRET` matching the Supabase Edge Function secret. Do not apply the new queue migration until the matching Edge Function and worker scheduler are ready. Otherwise, videos reaching 200 feed viewers could enter a pending scan state with monetization held and no worker available to complete the scan.
+
+Mux audio-only static renditions can incur extra provider processing, storage, and delivery charges. The code requests them only after a video reaches 200 distinct feed viewers, but production activation should wait until the account's Mux billing impact is accepted. Do not mark the integration as live or claim that a real upload has passed the deferred scan until a controlled end-to-end test succeeds.
 
 ## Coordinated production rollout checklist
 
@@ -112,7 +116,7 @@ where status = 'scanning'
 order by updated_at;
 ```
 
-If the second query returns any rows, do not proceed until each active worker is drained or its lease is deliberately expired and the resulting job state is understood. Never delete scan jobs to make the preflight pass. Keep videos private during the rollout. Do not resume workers until both the database migration set and matching Edge Function are deployed.
+If the second query returns any rows, do not proceed until each active worker is drained or its lease is deliberately expired and the resulting job state is understood. Never delete scan jobs to make the preflight pass. Keep the existing playback policy unchanged during the rollout; do not activate the new threshold queue before the worker is ready. Do not resume workers until the database migration set, matching Edge Function, and scheduled worker are deployed and tested together.
 
 Rollback is also coordinated: pause workers first, then restore a database/function pair with matching RPC signatures. Do not roll back only the Edge Function while the attempt-aware SQL functions are active.
 
