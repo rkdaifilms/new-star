@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
     private val openGamingSignal = mutableIntStateOf(0)
     private val sharedVideoId = mutableStateOf<String?>(null)
     private val referralId = mutableStateOf<String?>(null)
+    private val adConsentCanRequestAds = mutableStateOf(false)
+    private val adPrivacyOptionsRequired = mutableStateOf(false)
     private var referralSyncInProgress = false
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -193,26 +195,54 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NewStarNativeTheme {
-                NativeApp(
-                    googleSession = oauthSession.value,
-                    notificationCreatorId = notificationCreatorId.value,
-                    notificationRowId = notificationRowId.value,
-                    notificationType = notificationType.value,
-                    openGamingSignal = openGamingSignal.intValue,
-                    onNotificationIntentHandled = {
-                        notificationCreatorId.value = null
-                        notificationRowId.value = null
-                        notificationType.value = null
-                    },
-                    sharedVideoId = sharedVideoId.value,
-                    onSharedVideoIntentHandled = { sharedVideoId.value = null },
-                    referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
-                    gamingRoomId = activeGamingRoomState.value,
-                    onStartGaming = ::prepareGaming,
-                    onStopGaming = ::stopGaming
-                )
+                Box(Modifier.fillMaxSize()) {
+                    NativeApp(
+                        googleSession = oauthSession.value,
+                        notificationCreatorId = notificationCreatorId.value,
+                        notificationRowId = notificationRowId.value,
+                        notificationType = notificationType.value,
+                        openGamingSignal = openGamingSignal.intValue,
+                        onNotificationIntentHandled = {
+                            notificationCreatorId.value = null
+                            notificationRowId.value = null
+                            notificationType.value = null
+                        },
+                        sharedVideoId = sharedVideoId.value,
+                        onSharedVideoIntentHandled = { sharedVideoId.value = null },
+                        referralId = referralId.value,
+                        onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                        gamingRoomId = activeGamingRoomState.value,
+                        onStartGaming = ::prepareGaming,
+                        onStopGaming = ::stopGaming
+                    )
+                    if (adPrivacyOptionsRequired.value) {
+                        TextButton(
+                            onClick = {
+                                AdMobConsentManager(this@MainActivity).showPrivacyOptions { canRequest, required ->
+                                    adConsentCanRequestAds.value = canRequest
+                                    adPrivacyOptionsRequired.value = required
+                                }
+                            },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.TopEnd)
+                                .padding(top = 42.dp, end = 8.dp)
+                        ) {
+                            Text("Ad privacy")
+                        }
+                    }
+                }
             }
+        }
+
+        // UMP consent information is refreshed on every app launch. No ad request
+        // is made here; real publisher IDs and ad placements are still a release gate.
+        AdMobConsentManager(this).refresh { canRequest, privacyRequired ->
+            adConsentCanRequestAds.value = canRequest
+            adPrivacyOptionsRequired.value = privacyRequired
+            android.util.Log.i(
+                "NewStarAdConsent",
+                "UMP updated: canRequestAds=$canRequest, privacyOptionsRequired=$privacyRequired"
+            )
         }
     }
 
