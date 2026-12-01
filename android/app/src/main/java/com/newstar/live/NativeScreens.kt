@@ -186,6 +186,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var followerProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var followerCount by remember { mutableIntStateOf(0) }
     var followingCount by remember { mutableIntStateOf(0) }
+    var totalVideoCount by remember { mutableIntStateOf(0) }
     var showFollowers by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
@@ -389,9 +390,25 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            // Keep the visible grid lightweight, but calculate the real total with paged ID-only reads.
+            totalVideoCount = 0
+            var videoOffset = 0
+            while (true) {
+                val page = NativeSupabase.get("/rest/v1/videos?select=id&user_id=eq.$id&limit=1000&offset=$videoOffset", session)
+                totalVideoCount += page.length()
+                if (page.length() < 1000) break
+                videoOffset += 1000
+            }
             val followerRows = NativeSupabase.get("/rest/v1/followers?select=follower_id&following_id=eq.$id&limit=1000", session)
             val followerIds = (0 until followerRows.length()).mapNotNull { followerRows.optJSONObject(it)?.optString("follower_id")?.takeIf { value -> value.isNotBlank() } }.distinct()
-            followerCount = followerIds.size
+            followerCount = followerRows.length()
+            var followerOffset = followerRows.length()
+            while (followerRows.length() == 1000 && followerOffset < 100000) {
+                val page = NativeSupabase.get("/rest/v1/followers?select=follower_id&following_id=eq.$id&limit=1000&offset=$followerOffset", session)
+                followerCount += page.length()
+                if (page.length() < 1000) break
+                followerOffset += 1000
+            }
             followerProfiles = if (followerIds.isEmpty()) emptyList() else {
                 val idsFilter = Uri.encode("(" + followerIds.joinToString(",") + ")")
                 val rows = NativeSupabase.get("/rest/v1/profiles?select=user_id,username,full_name,avatar_url&user_id=in.$idsFilter&limit=1000", session)
@@ -399,6 +416,13 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             val followingRows = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000", session)
             followingCount = followingRows.length()
+            var followingOffset = followingRows.length()
+            while (followingRows.length() == 1000 && followingOffset < 100000) {
+                val page = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000&offset=$followingOffset", session)
+                followingCount += page.length()
+                if (page.length() < 1000) break
+                followingOffset += 1000
+            }
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
@@ -443,7 +467,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(videos.size.toString(), style = MaterialTheme.typography.titleMedium)
+                        Text(totalVideoCount.toString(), style = MaterialTheme.typography.titleMedium)
                         Text("Videos", style = MaterialTheme.typography.bodySmall)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
