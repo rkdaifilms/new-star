@@ -196,6 +196,7 @@ fun NativeProfileScreen(
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
+    var showProfileMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -397,13 +398,38 @@ fun NativeProfileScreen(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(onClick = onOpenSettings) { Text("⚙ Settings") }
-                TextButton(onClick = onLogout) { Text("Logout") }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { showProfileMenu = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Profile settings and edit menu")
+                    }
+                    DropdownMenu(
+                        expanded = showProfileMenu,
+                        onDismissRequest = { showProfileMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit profile") },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = { showProfileMenu = false; editing = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Main Settings") },
+                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            onClick = { showProfileMenu = false; onOpenSettings() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Monetization & Earnings") },
+                            leadingIcon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                            onClick = { showProfileMenu = false; onOpenMonetization() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Logout") },
+                            leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
+                            onClick = { showProfileMenu = false; onLogout() }
+                        )
+                    }
+                }
             }
-        }
-        OutlinedButton(onClick = onOpenMonetization, modifier = Modifier.fillMaxWidth()) {
-            Text("Creator Monetization & Earnings")
         }
         if (loading) CircularProgressIndicator()
         else {
@@ -696,7 +722,7 @@ fun NativeProfileScreen(
                         }) { Text("$label · ${socialLinks[key]}") }
                     }
                 }
-                OutlinedButton(onClick = { editing = true }) { Text("✎ Edit profile") }
+                TextButton(onClick = { showProfileMenu = true }) { Text("Edit profile options") }
             }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
