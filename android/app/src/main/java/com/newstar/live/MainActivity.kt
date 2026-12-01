@@ -1715,6 +1715,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
+    var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
+    var giftBusy by remember(creatorId) { mutableStateOf(false) }
+    var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
+    var giftMessage by remember(creatorId) { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val visibleVideos = remember(videos, videoTab) {
@@ -2005,6 +2009,26 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        giftDialogOpen = true
+                        giftMessage = if (videos.isEmpty()) {
+                            "इस Creator का कोई उपलब्ध public video नहीं है। Gift भेजने के लिए कम-से-कम एक उपलब्ध video जरूरी है।"
+                        } else ""
+                        if (videos.isNotEmpty()) scope.launch {
+                            try {
+                                val balance = NativeSupabase.invokeFunction(
+                                    "video-gift", JSONObject().put("action", "balance"), session
+                                )
+                                if (balance.optBoolean("success")) giftBalance = balance.optInt("balance", -1)
+                                else giftMessage = balance.optString("error", "Wallet balance नहीं मिल सका।")
+                            } catch (e: Exception) {
+                                giftMessage = e.message ?: "Wallet balance नहीं मिल सका।"
+                            }
+                        }
+                    }
+                ) { Text("🎁 Send Gift") }
             }
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 Text(
@@ -2049,6 +2073,77 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+    if (giftDialogOpen) {
+        val giftOptions = listOf(
+            "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+            "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+            "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+            "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+        )
+        AlertDialog(
+            onDismissRequest = { if (!giftBusy) giftDialogOpen = false },
+            title = { Text("Send Gift to @${profile?.optString("username").orEmpty()}") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(if (giftBalance >= 0) "Available coins: $giftBalance" else "Wallet balance checking…")
+                    if (giftMessage.isNotBlank()) {
+                        Text(
+                            giftMessage,
+                            color = if (giftMessage.startsWith("Gift sent")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (videos.isNotEmpty()) {
+                        Text("Gift आपके इस Creator के सबसे नए उपलब्ध video पर जाएगा।")
+                        LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(giftOptions) { option ->
+                                val (giftName, coins) = option
+                                TextButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !giftBusy && giftBalance >= coins,
+                                    onClick = {
+                                        val targetVideoId = videos.firstOrNull()?.optString("id").orEmpty()
+                                        if (targetVideoId.isBlank()) {
+                                            giftMessage = "अभी कोई उपलब्ध video नहीं है।"
+                                        } else {
+                                            giftBusy = true
+                                            giftMessage = ""
+                                            scope.launch {
+                                                try {
+                                                    val result = NativeSupabase.invokeFunction(
+                                                        "video-gift",
+                                                        JSONObject()
+                                                            .put("action", "send")
+                                                            .put("videoId", targetVideoId)
+                                                            .put("giftName", giftName)
+                                                            .put("coins", coins)
+                                                            .put("requestId", UUID.randomUUID().toString()),
+                                                        session
+                                                    )
+                                                    if (!result.optBoolean("success")) {
+                                                        throw IllegalStateException(result.optString("error", "Gift नहीं भेजा जा सका।"))
+                                                    }
+                                                    giftMessage = "Gift sent: $giftName · $coins coins"
+                                                    val balance = NativeSupabase.invokeFunction(
+                                                        "video-gift", JSONObject().put("action", "balance"), session
+                                                    )
+                                                    if (balance.optBoolean("success")) giftBalance = balance.optInt("balance", giftBalance)
+                                                } catch (e: Exception) {
+                                                    giftMessage = e.message ?: "Gift भेजना असफल हुआ।"
+                                                } finally { giftBusy = false }
+                                            }
+                                        }
+                                    }
+                                ) { Text("$giftName · $coins coins") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !giftBusy, onClick = { giftDialogOpen = false }) { Text("Close") }
+            }
+        )
     }
 }
 
