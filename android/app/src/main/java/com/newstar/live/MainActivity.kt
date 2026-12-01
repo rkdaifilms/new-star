@@ -2015,15 +2015,16 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         profile?.let { creator ->
             val extras = publicExtras
             val cover = extras?.optString("cover_url").orEmpty()
-            if (cover.startsWith("https://")) {
-                val transform = extras?.optJSONObject("cover_transform") ?: JSONObject()
-                val scale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
-                val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
-                val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
-                Box(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
-                ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                if (cover.startsWith("https://")) {
+                    val transform = extras?.optJSONObject("cover_transform") ?: JSONObject()
+                    val scale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
+                    val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
+                    val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
                     AsyncImage(
                         model = cover,
                         contentDescription = "Creator profile cover",
@@ -2035,6 +2036,16 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         },
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                     )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("No cover photo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
             val avatar = creator.optString("avatar_url")
