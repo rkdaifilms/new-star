@@ -179,7 +179,12 @@ fun NativeAuthScreen(
 }
 
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(
+    session: NativeSession,
+    onLogout: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMonetization: () -> Unit
+) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -190,6 +195,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
+    var showAvatarPreview by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -388,9 +394,16 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onClick = onOpenSettings) { Text("⚙ Settings") }
+                TextButton(onClick = onLogout) { Text("Logout") }
+            }
+        }
+        OutlinedButton(onClick = onOpenMonetization, modifier = Modifier.fillMaxWidth()) {
+            Text("Creator Monetization & Earnings")
         }
         if (loading) CircularProgressIndicator()
         else {
@@ -419,6 +432,16 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         },
                         contentScale = ContentScale.Crop
                     )
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "Profile photo — tap to enlarge",
+                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                                .size(84.dp).clip(CircleShape)
+                                .clickable { showAvatarPreview = true },
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
                 Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
                     style = MaterialTheme.typography.bodySmall)
@@ -461,12 +484,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(model = avatarUrl, contentDescription = "Profile photo",
-                        modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                }
                 Column(Modifier.weight(1f)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
                     Text("@$username")
@@ -667,7 +687,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }) { Text("$label · ${socialLinks[key]}") }
                     }
                 }
-                TextButton(onClick = { editing = true }) { Text("Edit profile") }
+                OutlinedButton(onClick = { editing = true }) { Text("✎ Edit profile") }
             }
             Text("आपकी वीडियो पोस्ट: ${videos.size}")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -707,6 +727,21 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
             }
         }
+    }
+
+    if (showAvatarPreview && avatarUrl.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { showAvatarPreview = false },
+            confirmButton = { TextButton(onClick = { showAvatarPreview = false }) { Text("Close") } },
+            text = {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "Expanded profile photo",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        )
     }
 
     selectedVideoForManagement?.let { selected ->
@@ -2298,7 +2333,10 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
         if (cameraStudioOpen) {
             NativeCameraStudio(
