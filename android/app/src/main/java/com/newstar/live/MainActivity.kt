@@ -1578,6 +1578,19 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
     val chatState by chatViewModel.state.collectAsState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    var liveGiftDialogOpen by remember(roomId) { mutableStateOf(false) }
+    var liveGiftBusy by remember(roomId) { mutableStateOf(false) }
+    var liveGiftBalance by remember(roomId) { mutableIntStateOf(-1) }
+    var liveGiftNotice by remember(roomId) { mutableStateOf("") }
+    val liveGiftOptions = remember {
+        listOf(
+            "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+            "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+            "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+            "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+        )
+    }
 
     LaunchedEffect(roomId, session.userId, session.accessToken) {
         chatViewModel.start(roomId, session)
@@ -1601,6 +1614,22 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("LIVE Chat", style = MaterialTheme.typography.titleMedium)
+            Button(
+                enabled = !liveGiftBusy,
+                onClick = {
+                    liveGiftDialogOpen = true
+                    liveGiftBalance = -1
+                    liveGiftNotice = ""
+                    scope.launch {
+                        try {
+                            liveGiftBalance = NativeLiveRepository.getLiveGiftBalance(session)
+                        } catch (error: Exception) {
+                            liveGiftNotice = error.message ?: "Wallet balance लोड नहीं हुआ।"
+                        }
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) { Text("🎁 Gift") }
             if (chatState.loading && chatState.messages.isEmpty()) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
@@ -1704,6 +1733,66 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                 } else Text("Send")
             }
         }
+    }
+
+    if (liveGiftDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!liveGiftBusy) liveGiftDialogOpen = false },
+            title = { Text("Send a LIVE Gift") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (liveGiftBalance >= 0) "Available coins: ${liveGiftBalance}" else "Wallet balance checking…",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (liveGiftNotice.isNotBlank()) {
+                        Text(liveGiftNotice, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    liveGiftOptions.forEach { (giftName, coins) ->
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !liveGiftBusy && liveGiftBalance >= coins,
+                            onClick = {
+                                scope.launch {
+                                    liveGiftBusy = true
+                                    liveGiftNotice = ""
+                                    try {
+                                        val result = NativeLiveRepository.sendLiveGift(roomId, giftName, coins, session)
+                                        liveGiftBalance = result.optInt("remaining_coins", liveGiftBalance - coins)
+                                        liveGiftNotice = if (result.optBoolean("duplicate")) {
+                                            "यह Gift request पहले ही process हो चुकी है।"
+                                        } else {
+                                            "Gift sent: $giftName · $coins coins. Creator received ${result.optInt("creator_net_coins")} coins."
+                                        }
+                                    } catch (error: Exception) {
+                                        liveGiftNotice = error.message ?: "LIVE Gift नहीं भेजा जा सका।"
+                                        try { liveGiftBalance = NativeLiveRepository.getLiveGiftBalance(session) } catch (_: Exception) {}
+                                    } finally {
+                                        liveGiftBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("${giftName} · ${coins} coins")
+                        }
+                    }
+                    if (liveGiftBusy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Secure transaction processing…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !liveGiftBusy, onClick = { liveGiftDialogOpen = false }) { Text("Close") }
+            }
+        )
     }
 }
 
