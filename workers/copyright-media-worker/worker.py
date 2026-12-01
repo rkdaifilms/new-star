@@ -75,8 +75,10 @@ class CopyrightWorker:
     def __init__(self) -> None:
         self.supabase_url = required_env("SUPABASE_URL").rstrip("/")
         self.worker_secret = required_env("COPYRIGHT_MEDIA_WORKER_SECRET")
-        self.account_id = required_env("CLOUDFLARE_ACCOUNT_ID")
-        self.stream_token = required_env("CLOUDFLARE_STREAM_TOKEN")
+        # Mux jobs use signed Mux renditions via the Supabase bridge and do not
+        # need Cloudflare credentials. Require these only if a Cloudflare job is claimed.
+        self.account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        self.stream_token = os.getenv("CLOUDFLARE_STREAM_TOKEN", "").strip()
         self.bridge_url = self.supabase_url + "/functions/v1/copyright-media-worker"
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": "NewStar-Copyright-Worker/1.0"})
@@ -96,6 +98,8 @@ class CopyrightWorker:
         return data
 
     def cloudflare(self, method: str, stream_id: str, audio_only: bool = False) -> dict[str, Any]:
+        if not self.account_id or not self.stream_token:
+            raise WorkerError("Cloudflare copyright scanning credentials are not configured")
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", stream_id):
             raise WorkerError("Invalid Cloudflare Stream media identifier")
         suffix = "/downloads/audio" if audio_only else "/downloads"
