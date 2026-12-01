@@ -1,4 +1,12 @@
-# New Star Cloudflare media copyright worker
+# New Star deferred media copyright worker
+
+## Deferred feed-threshold behavior
+
+The database queues a media fingerprint scan only after 200 distinct accounts have actually recorded a Short Feed or Long Feed impression for that video. Upload and playback do not wait for the scan. Monetization is held only for that video until a conclusive no-match result is saved. A match sets that video's copyright review status and keeps that video's monetization excluded; other videos from the same creator are unaffected.
+
+Mux videos use an on-demand audio-only static rendition. The signed bridge creates it only after the 200-viewer threshold is reached, polls until it is ready, and returns a short-lived signed audio URL to the trusted worker. The worker downloads only the audio rendition and extracts two non-overlapping samples. Cloudflare videos continue to use the audio-only Stream download endpoint.
+
+Mux static audio renditions can incur additional provider processing, storage, and delivery charges. They are generated only for videos that cross the 200-distinct-viewer threshold, not at upload time. Production rollout should be approved with the account's Mux billing plan in mind.
 
 ## Current server-side contract
 
