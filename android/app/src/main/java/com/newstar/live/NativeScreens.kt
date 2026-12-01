@@ -2853,7 +2853,7 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("11. Publish · सभी जानकारी जाँचने के बाद Publish दबाएँ।", style = MaterialTheme.typography.titleSmall)
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && title.isNotBlank() && category.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
+        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
             val links = listOf("Video Link" to videoLink, "Social Media Link" to socialMediaLink, "Affiliate Link" to affiliateLink)
             for ((label, raw) in links) {
@@ -3218,7 +3218,6 @@ internal object NativeVideoUploader {
         location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
-        require(title.isNotBlank()) { "वीडियो का Title लिखना जरूरी है।" }
         val queriedSize = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
