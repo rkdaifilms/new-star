@@ -3609,7 +3609,7 @@ private object NativeFeed {
         require(safeTerm.length >= 2) { "कम से कम 2 अक्षर लिखें।" }
         val pattern = Uri.encode("(caption.ilike.*$safeTerm*,username.ilike.*$safeTerm*,category.ilike.*$safeTerm*)")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
             session
         )
         if (rows.length() == 0) return@withContext emptyList()
@@ -3633,7 +3633,7 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
 
@@ -3663,7 +3663,7 @@ private object NativeFeed {
         // Match the web feed's recovery path: a failed or empty recommendation RPC
         // falls back to published, public, all-audience videos instead of blanking Home.
         if (sourceRows.isEmpty()) {
-            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
+            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at,duration_seconds,width,height"
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
                 "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
@@ -3676,7 +3676,11 @@ private object NativeFeed {
                     .filter { row ->
                         val matchesCategory = category == "All" ||
                             row.optString("category").equals(category, ignoreCase = true)
-                        val type = row.optString("video_type").ifBlank { "short" }
+                        val type = NativeVideoUploadPolicy.resolveVideoType(
+                            row.optString("video_type").takeUnless { it == "null" },
+                            row.optDouble("duration_seconds").takeIf { it > 0.0 },
+                            row.optInt("width"), row.optInt("height")
+                        )
                         val matchesType = videoType == null || type.equals(videoType, ignoreCase = true)
                         matchesCategory && matchesType
                     }
@@ -3715,7 +3719,7 @@ private object NativeFeed {
                 row.optString("username").takeUnless { it == "null" }.orEmpty(),
                 row.optString("category").takeUnless { it == "null" }.orEmpty(),
                 row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
 
@@ -3734,7 +3738,7 @@ private object NativeFeed {
         if (visibleCreatorIds.isEmpty()) return@withContext emptyList()
         val idsFilter = Uri.encode("(" + visibleCreatorIds.joinToString(",") + ")")
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
             session
         )
         val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -3749,7 +3753,7 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
     suspend fun loadSharedVideo(videoId: String, session: NativeSession?): NativeVideo = withContext(Dispatchers.IO) {
@@ -3782,7 +3786,7 @@ private object NativeFeed {
             row.optString("category").takeUnless { it == "null" }.orEmpty(),
             row.optInt("likes_count"),
             row.optInt("views_count"),
-            row.optString("video_type").ifBlank { "short" },
+            NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")),
             row.optString("user_id")
         )
     }
