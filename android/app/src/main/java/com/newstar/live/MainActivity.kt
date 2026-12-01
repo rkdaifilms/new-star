@@ -2755,7 +2755,7 @@ private fun NativeHome(
 }
 
 @Composable
-private fun NativeVideoCard(
+internal fun NativeVideoCard(
     video: NativeVideo,
     session: NativeSession?,
     isActive: Boolean = false,
