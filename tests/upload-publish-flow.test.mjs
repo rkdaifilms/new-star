@@ -60,7 +60,11 @@ test("Mux health reports which server credentials are missing before calling the
   assert.ok(muxFunction.includes("}, 200, headers);"));
   assert.ok(nativeScreens.includes('JSONObject().put("action", "health")'));
   assert.match(nativeScreens, /वीडियो फ़ाइल अभी फोन से कॉपी या अपलोड नहीं की गई/);
-  assert.match(muxFunction, /await muxRequest\("\/video\/v1\/assets\?limit=1"\)/);
+  assert.match(muxFunction, /await muxRequest\("\/video\/v1\/uploads", "POST"/);
+  assert.match(muxFunction, /diagnostic_upload_cancelled/);
+  assert.match(muxFunction, /direct_upload_permission: true/);
+  assert.match(muxFunction, /playback_ready/);
+  assert.match(muxFunction, /MUX_SIGNING_PRIVATE_KEY/);
 });
 
 
@@ -115,7 +119,9 @@ test("native Android upload has no arbitrary GiB file-size cap while duration ru
   assert.doesNotMatch(muxFunction, /MAX_VIDEO_BYTES|5 GiB/);
   assert.doesNotMatch(nativeScreens, /5 GiB|5L \\* 1024 \\* 1024 \\* 1024/);
   assert.ok(nativeScreens.includes("A provider fallback already created a durable app-private file."));
-  assert.ok(muxChunkUploader.includes("CHUNK_BYTES = 20L * 1024L * 1024L"));
+  assert.ok(muxChunkUploader.includes("CHUNK_BYTES = 8L * 1024L * 1024L"));
+  assert.match(muxChunkUploader, /callTimeout\(10, TimeUnit\.MINUTES\)/);
+  assert.match(muxChunkUploader, /onBytesUploaded\(offset\)/);
   assert.ok(muxFunction.includes("MAX_VIDEO_SECONDS = 10 * 60"));
 });
 
