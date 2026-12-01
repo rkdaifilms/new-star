@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
  * Chunked PUT uploader for Mux Direct Upload URLs.
  *
  * Mux's resumable Direct Upload endpoint uses Content-Range + PUT (308 while
- * more chunks remain), not the TUS PATCH protocol.
+ * more chunks remain), not the TUS PATCH protocol. A 20 MiB chunk is a
+ * 256 KiB multiple and reduces sequential request overhead for large files.
  */
 internal object NativeMuxChunkUploader {
     private const val CHUNK_BYTES = 20L * 1024L * 1024L
