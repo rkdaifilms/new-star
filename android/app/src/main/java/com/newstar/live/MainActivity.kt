@@ -5701,7 +5701,7 @@ private fun NativeVideoCard(
     val scope = rememberCoroutineScope()
     suspend fun loadVideoComments(viewer: NativeSession?) {
         val rows = NativeSupabase.get(
-            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at,parent_comment_id&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
             viewer
         )
         val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
