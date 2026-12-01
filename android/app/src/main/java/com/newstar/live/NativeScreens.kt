@@ -2165,6 +2165,22 @@ fun NativeUploadScreen(session: NativeSession) {
     var cameraStudioOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var showUploadMenu by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    val uploadThemePrefs = remember(context) {
+        context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE)
+    }
+    var activeUploadTheme by remember {
+        mutableStateOf(uploadThemePrefs.getString("theme", "dark") ?: "dark")
+    }
+    val uploadThemeOptions = listOf(
+        "dark" to "Dark", "light" to "Light", "ocean" to "Ocean", "forest" to "Forest",
+        "sunset" to "Sunset", "purple" to "Purple", "rose" to "Rose", "crimson" to "Crimson",
+        "gold" to "Gold", "teal" to "Teal", "cyan" to "Cyan", "indigo" to "Indigo",
+        "lavender" to "Lavender", "mint" to "Mint", "emerald" to "Emerald", "ruby" to "Ruby",
+        "amber" to "Amber", "coral" to "Coral", "slate" to "Slate", "coffee" to "Coffee",
+        "plum" to "Plum", "sakura" to "Sakura", "neon" to "Neon", "sand" to "Sand",
+        "aurora" to "Aurora"
+    )
     var advancedUploadSettingsOpen by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
@@ -2583,9 +2599,8 @@ fun NativeUploadScreen(session: NativeSession) {
                         text = { Text("Color Theme") },
                         onClick = {
                             showUploadMenu = false
-                            runCatching {
-                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS))
-                            }.onFailure { status = "Device Color Theme settings नहीं खुल सकीं।" }
+                            activeUploadTheme = uploadThemePrefs.getString("theme", "dark") ?: "dark"
+                            showThemeDialog = true
                         }
                     )
                     DropdownMenuItem(
@@ -2611,6 +2626,39 @@ fun NativeUploadScreen(session: NativeSession) {
                 enabled = !uploading && selected != null,
                 modifier = Modifier.weight(1f)
             ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
+        }
+        if (showThemeDialog) {
+            AlertDialog(
+                onDismissRequest = { showThemeDialog = false },
+                title = { Text("New Star Color Theme") },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(uploadThemeOptions) { option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    activeUploadTheme = option.first
+                                    uploadThemePrefs.edit().putString("theme", option.first).apply()
+                                    showThemeDialog = false
+                                }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = activeUploadTheme == option.first,
+                                    onClick = {
+                                        activeUploadTheme = option.first
+                                        uploadThemePrefs.edit().putString("theme", option.first).apply()
+                                        showThemeDialog = false
+                                    }
+                                )
+                                Text(option.second, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showThemeDialog = false }) { Text("Close") }
+                }
+            )
         }
         if (cameraStudioOpen) {
             NativeCameraStudio(
