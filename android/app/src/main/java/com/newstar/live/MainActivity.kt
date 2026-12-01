@@ -2088,7 +2088,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         scope.launch {
                             try {
                                 val idsResponse = NativeSupabase.get(
-                                    "/rest/v1/followers?select=follower_id&following_id=eq.${Uri.encode(creatorId)}&order=created_at.desc&limit=500",
+                                    "/rest/v1/followers?select=follower_id&following_id=eq.${Uri.encode(creatorId)}&limit=500",
                                     session
                                 )
                                 val ids = (0 until idsResponse.length()).mapNotNull { index ->
