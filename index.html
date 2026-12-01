@@ -26,18 +26,25 @@ button{cursor:pointer}
 #feed{height:100%;width:100%;position:relative;background:#080808;overflow:hidden;touch-action:none}
 #video{height:100%;width:100%;object-fit:contain;background:#000;touch-action:none}
 .video-info{position:absolute;z-index:5;left:13px;right:82px;bottom:85px;text-shadow:0 1px 4px #000;pointer-events:none}
-.video-info h3{font-size:15px;margin-bottom:7px}
+.video-info h3{display:none}
 .video-info p{font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 .video-info a{pointer-events:auto;display:none;color:#25f4ee;font-size:12px;margin-top:8px}
 .video-meta{font-size:11px;color:#ddd;margin-top:6px}
 .actions{position:absolute;right:8px;bottom:90px;z-index:30;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:auto;touch-action:manipulation}
-.action{border:0;background:transparent;color:#fff;min-width:48px;text-align:center;font-size:10px;padding:0}
-.action-icon{width:40px;height:40px;border-radius:50%;background:#252525c9;border:1px solid #ffffff55;display:flex;align-items:center;justify-content:center;font-size:21px;margin:0 auto 3px}
+.action{border:0;background:transparent;color:#fff;min-width:48px;text-align:center;font-size:11px;font-weight:700;padding:0;text-shadow:0 1px 4px #000}
+.action-icon{width:40px;height:40px;border-radius:50%;background:#111e2b!important;border:2px solid #ffffffbb!important;box-shadow:0 2px 9px #000b;display:flex;align-items:center;justify-content:center;font-size:22px;margin:0 auto 3px}
 .action.liked .action-icon{color:#fe2c55}
 .action:disabled{opacity:.5}
 .video-settings-wrap{position:relative;display:none;align-items:center;justify-content:center;min-height:34px;margin-bottom:2px}
 #videoSettingsBtn{width:34px;height:34px;min-width:34px;min-height:34px;border:1px solid #ffffff66;border-radius:50%;background:#252525e8;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}#videoSettingsBtn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 .actions{gap:9px}
+.creator-follow-card{width:60px;display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 auto 2px}
+.creator-avatar-follow{position:relative;width:48px;height:48px;min-width:48px;border:2px solid #fff;border-radius:50%;padding:0;background:#202020;overflow:visible;display:block;box-shadow:0 2px 8px #000b}
+.creator-avatar-follow img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#333}
+.creator-follow-mark{position:absolute;right:-5px;bottom:-4px;width:21px;height:21px;border:2px solid #fff;border-radius:50%;background:#fe2c55;color:#fff;font-size:16px;font-weight:900;line-height:17px;text-align:center}
+.creator-avatar-follow.following .creator-follow-mark{background:#248b55}
+.creator-avatar-follow:disabled{opacity:.85}
+.creator-feed-name{max-width:68px;color:#fff;font-size:10px;font-weight:700;line-height:1.15;text-align:center;overflow-wrap:anywhere;text-shadow:0 1px 4px #000}
 #feed{overscroll-behavior:contain}
 #videoSettingsMenu{position:absolute;right:36px;bottom:0;width:185px;max-height:52vh;overflow:auto;background:#20202b;border:1px solid #55556a;border-radius:10px;padding:4px;z-index:100010;box-shadow:0 8px 24px #000b}
 #videoSettingsMenu[hidden]{display:none!important}
@@ -101,7 +108,7 @@ button{cursor:pointer}
 /* Full-screen video viewing and flying like-heart feedback */
 #video{cursor:pointer;touch-action:manipulation}
 #feed.video-expanded{position:fixed!important;inset:0!important;z-index:99999!important;width:100vw!important;height:100vh!important;height:100dvh!important;background:#000!important;overflow:hidden!important}
-#feed.video-expanded #video{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain!important;background:#000}
+#feed.video-expanded #video{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover!important;background:#000}
 #feed.video-expanded .top-area,#feed.video-expanded #playHint{display:none!important}
 #feed.video-expanded .video-info{display:block!important;left:12px;right:84px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:100001}
 #feed.video-expanded .actions{display:flex!important;position:fixed!important;right:max(8px,env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));z-index:100002!important}
@@ -246,7 +253,7 @@ button{cursor:pointer}
  <section class="video-info">
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
    <h3 id="username"></h3>
-   <button id="followCreatorBtn" type="button" style="display:none;background:#fe2c55;color:#fff;border:0;border-radius:18px;padding:6px 14px;font-weight:700">Follow</button>
+   
   </div>
   <p id="caption"></p>
   <a id="affiliate" href="#" target="_blank" rel="noopener noreferrer nofollow sponsored">🔗 Brand / Affiliate Link</a>
@@ -259,6 +266,7 @@ button{cursor:pointer}
     <button type="button" data-feed-manage="voice">🎙️ <span data-i18n="action.recordVoice">Record Voice</span></button><button type="button" data-feed-manage="gallery">🎵 <span data-i18n="action.chooseAudio">Choose Audio from Gallery</span></button>
     <button type="button" data-feed-manage="mix">🎚️ <span data-i18n="action.mixSave">Mix & Save</span></button><button type="button" data-feed-manage="delete">🗑️ <span data-i18n="action.deleteVideo">Delete Video</span></button>
    </div></div>
+  <div class="creator-follow-card" id="creatorFollowCard"><button class="creator-avatar-follow" id="followCreatorBtn" type="button" aria-label="Follow creator"><img id="creatorAvatar" alt=""><span class="creator-follow-mark" id="creatorFollowMark">+</span></button><span class="creator-feed-name" id="creatorName">New Star Creator</span></div>
   <button class="action" id="likeBtn"><div class="action-icon">❤️</div><span id="likes">0</span></button>
   <button class="action" id="commentBtn"><div class="action-icon">💬</div><span id="commentCount">0</span><span data-i18n="action.comment">Comments</span></button>
   <button class="action" id="giftBtn"><div class="action-icon">🎁</div><span data-i18n="action.gift">Gift</span></button>
@@ -515,6 +523,24 @@ async function resolveFeedVideoUrls(items){
  return rows.map(v=>({...v,video_url:payload.urls[String(v.id)]||""})).filter(v=>v.video_url);
 }
 
+async function hydrateFeedCreatorProfiles(items){
+ const ids=[...new Set((items||[]).map(v=>String(v.user_id||"")).filter(Boolean))];
+ if(!ids.length)return;
+ try{
+  const {data,error}=await db.from("creator_public_profiles")
+   .select("user_id,username,full_name,avatar_url,is_private").in("user_id",ids);
+  if(error)throw error;
+  const byId=new Map((data||[]).map(p=>[String(p.user_id),p]));
+  for(const item of items){
+   const profile=byId.get(String(item.user_id));
+   if(!profile)continue;
+   item.avatar_url=profile.avatar_url||"";
+   item.username=profile.username||profile.full_name||item.username||"New Star Creator";
+   item.creator_is_private=!!profile.is_private;
+  }
+ }catch(error){console.warn("Creator profile details unavailable:",error.message);}
+}
+
 async function loadFeed(){
  $("loading").style.display="flex";$("empty").style.display="none";
  if(!db){$("loading").style.display="none";showEmpty("Supabase client नहीं मिला।");return;}
@@ -539,7 +565,8 @@ async function loadFeed(){
   }
   if(!videos.length)throw new Error("कोई playable public video नहीं मिला। वीडियो का Storage URL और publish status जाँचें।");
   videos=await resolveFeedVideoUrls(videos);
-  await hydrateFeedVideoMetadata();
+  await hydrateFeedCreatorProfiles(videos);
+   await hydrateFeedVideoMetadata();
   await loadLikes();
   await applyFilters();
  }catch(error){
@@ -772,33 +799,38 @@ function recordEngagement(videoId,eventType){
 
 let followButtonVideoId=null;
 async function refreshCreatorFollowButton(item){
- const button=$("followCreatorBtn");
- if(!button)return;
- followButtonVideoId=String(item?.id||"");
- if(!currentUser||!item?.user_id||String(item.user_id)===String(currentUser.id)){
-  button.style.display="none";return;
- }
- button.style.display="inline-block";button.disabled=true;button.textContent="…";
- try{
-  const {data:card,error:profileError}=await db.from("creator_public_profiles")
-   .select("user_id,is_private").eq("user_id",String(item.user_id)).maybeSingle();
-  if(profileError)throw profileError;
-  if(!card){button.style.display="none";return;}
-  const {data:row,error}=await db.from("followers").select("id")
-   .eq("follower_id",currentUser.id).eq("following_id",String(item.user_id)).maybeSingle();
-  if(error)throw error;
-  if(followButtonVideoId!==String(item.id))return;
-  if(row){button.textContent=feedText("action.following","Following");button.classList.add("following");}
-  else if(card.is_private){
-   const {data:request,error:requestError}=await db.from("follow_requests").select("id")
-    .eq("requester_id",currentUser.id).eq("target_user_id",String(item.user_id)).eq("status","pending").maybeSingle();
-   if(requestError)throw requestError;
-   button.textContent=request?feedText("action.requested","Requested"):feedText("action.requestFollow","Request Follow");button.classList.toggle("following",!!request);
-  }else{button.textContent=feedText("action.follow","Follow");button.classList.remove("following");}
- }catch(error){
-  console.warn("Follow state:",error.message);
-  button.textContent=feedText("action.follow","Follow");
- }finally{button.disabled=false;}
+  const button=$("followCreatorBtn"),mark=$("creatorFollowMark");
+  if(!button)return;
+  followButtonVideoId=String(item?.id||"");
+  const avatar=$("creatorAvatar"),name=$("creatorName");
+  if(avatar)avatar.src=item?.avatar_url||"";
+  if(name)name.textContent=(item?.username||"New Star Creator").replace(/^@/,"");
+  const own=!!currentUser&&String(item?.user_id)===String(currentUser.id);
+  button.style.display="block";
+  if(own||!item?.user_id){button.style.visibility="hidden";return;}
+  button.style.visibility="visible";
+  if(!currentUser){button.disabled=false;button.classList.remove("following");if(mark)mark.textContent="+";return;}
+  button.disabled=true;if(mark)mark.textContent="…";
+  try{
+   const {data:card,error:profileError}=await db.from("creator_public_profiles")
+    .select("user_id,is_private").eq("user_id",String(item.user_id)).maybeSingle();
+   if(profileError)throw profileError;
+   if(!card){button.style.visibility="hidden";return;}
+   const {data:row,error}=await db.from("followers").select("id")
+    .eq("follower_id",currentUser.id).eq("following_id",String(item.user_id)).maybeSingle();
+   if(error)throw error;
+   if(followButtonVideoId!==String(item.id))return;
+   if(row){button.classList.add("following");if(mark)mark.textContent="✓";}
+   else if(card.is_private){
+    const {data:request,error:requestError}=await db.from("follow_requests").select("id")
+     .eq("requester_id",currentUser.id).eq("target_user_id",String(item.user_id)).eq("status","pending").maybeSingle();
+    if(requestError)throw requestError;
+    button.classList.toggle("following",!!request);if(mark)mark.textContent=request?"…":"+";
+   }else{button.classList.remove("following");if(mark)mark.textContent="+";}
+  }catch(error){
+   console.warn("Follow state:",error.message);
+   button.classList.remove("following");if(mark)mark.textContent="+";
+  }finally{button.disabled=false;}
 }
 async function toggleCreatorFollow(){
  const item=currentVideo,button=$("followCreatorBtn");
@@ -866,9 +898,10 @@ function renderVideo(){
  const next=filtered[currentIndex+1];if(next?.video_url){const preload=document.createElement("video");preload.preload="metadata";preload.src=next.video_url;}
  const currentDuration=Number(currentVideo.duration_seconds)||0;
   const currentIsShort=currentVideo.video_type==="short"?true:currentVideo.video_type==="long"?false:(currentDuration>0?currentDuration<=60:Number(currentVideo.height)>Number(currentVideo.width));
-  player.style.objectFit=currentVideo.frame_fit==="cover"?"cover":"contain";
+  player.style.objectFit=currentIsShort?"cover":(currentVideo.frame_fit==="cover"?"cover":"contain");
  const name=currentVideo.username||"New Star Creator";
  $("username").textContent=name.startsWith("@")?name:"@"+name;
+  $("creatorName").textContent=name.replace(/^@/,"");
  refreshCreatorFollowButton(currentVideo);
  $("caption").textContent=currentVideo.caption||"";
  $("meta").textContent=numberFormat(currentVideo.views_count)+" views · Video information loading...";
