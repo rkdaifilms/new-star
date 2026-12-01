@@ -1730,10 +1730,20 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    fun isShortCreatorVideo(row: JSONObject): Boolean {
+        val declared = row.optString("video_type")
+        if (declared.equals("short", true)) return true
+        if (declared.equals("long", true)) return false
+        val duration = row.optDouble("duration_seconds", -1.0)
+        if (duration >= 0.0) return duration <= 60.0
+        val width = row.optInt("width")
+        val height = row.optInt("height")
+        return width > 0 && height > width
+    }
     val visibleVideos = remember(videos, videoTab) {
         when (videoTab) {
-            "Shorts" -> videos.filter { it.optString("video_type").equals("short", true) }
-            "Long videos" -> videos.filter { it.optString("video_type").equals("long", true) }
+            "Shorts" -> videos.filter(::isShortCreatorVideo)
+            "Long videos" -> videos.filterNot(::isShortCreatorVideo)
             else -> videos
         }
     }
@@ -1849,7 +1859,12 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
                     }
-                    creatorVideoCount = videos.size
+                    creatorVideoCount = runCatching {
+                        NativeSupabase.countRows(
+                            "/rest/v1/videos?select=id&user_id=eq.$safeId",
+                            session
+                        ).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    }.getOrDefault(videos.size)
                 } else {
                     videos = emptyList()
                     creatorVideoCount = 0
