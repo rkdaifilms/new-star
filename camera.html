@@ -98,6 +98,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <button class="secondary music-action" type="button" id="topMusicButton">🎵 Add Music</button>
   <button class="secondary gear-action" type="button" id="editorToolsToggle" aria-expanded="false" aria-controls="editorTools">⚙️ Editing Tools</button>
  </div>
+ <input type="file" id="musicInput" accept="audio/*" class="hidden">
  <div class="preview">
   <video id="editorVideo" playsinline controls></video>
   <div id="previewText"></div>
@@ -182,7 +183,6 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <input class="range" id="musicVolume" type="range" min="0" max="100" value="40">
   <label>Voice Volume</label>
   <input class="range" id="voiceVolume" type="range" min="0" max="100" value="100">
-  <input type="file" id="musicInput" accept="audio/*" class="hidden">
   <button class="secondary" id="musicButton">🎵 Select Music</button>
   <div class="row">
    <button class="secondary" id="voiceStart">🎙 Start Voice</button>
