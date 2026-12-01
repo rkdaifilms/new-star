@@ -4223,8 +4223,13 @@ internal object NativeVideoUploader {
                         "Supabase Edge Function Secrets में ${missingNames.joinToString(" और ")} जोड़ें।"
                     health.optString("api") == "not_configured" ->
                         "Mux API credentials Supabase Edge Function तक नहीं पहुँचीं।"
+                    health.has("playback_ready") && !health.optBoolean("playback_ready") ->
+                        "Mux signed playback keys अधूरी या गलत format में हैं। MUX_SIGNING_KEY_ID और valid unencrypted PKCS8 MUX_SIGNING_PRIVATE_KEY जाँचें।"
+                    health.has("diagnostic_upload_cancelled") && !health.optBoolean("diagnostic_upload_cancelled") ->
+                        "Mux का test upload cancel होने की पुष्टि नहीं हुई। Supabase logs जाँचें और फिर कोशिश करें।"
                     else ->
-                        "Mux API से कनेक्शन सत्यापित नहीं हुआ। Supabase Edge Function logs जाँचें।"
+                        health.optString("error").takeIf { it.isNotBlank() }
+                            ?: "Mux API से कनेक्शन सत्यापित नहीं हुआ। Supabase Edge Function logs जाँचें।"
                 }
                 throw IllegalStateException("वीडियो upload शुरू नहीं हुआ। $detail वीडियो फ़ाइल अभी फोन से कॉपी या अपलोड नहीं की गई।")
             }
