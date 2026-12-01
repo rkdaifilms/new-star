@@ -3630,7 +3630,7 @@ fun NativeUploadScreen(session: NativeSession) {
         )
         Text("Video format · Auto detected", style = MaterialTheme.typography.titleSmall)
         Text(
-            if (uploadFormat == "short") "Short · Portrait/Square · अधिकतम 3 मिनट (YouTube Shorts नियम)।"
+            if (uploadFormat == "short") "New Star Short · Portrait/Square · अधिकतम 3 मिनट।"
             else "Long Video · Landscape · अधिकतम 10 मिनट।",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
