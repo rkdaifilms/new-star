@@ -90,3 +90,30 @@ begin
   execute v_definition;
 end;
 $migration$;
+
+
+-- Repair historical deduped view classification created by the old 60-second rule.
+update private.video_view_dedupe d
+   set video_type = case
+     when v.video_type='short' then 'short'
+     when v.video_type='long' then 'long'
+     when v.video_type='square' and v.duration_seconds between 1 and 180 then 'short'
+     when v.duration_seconds between 1 and 180 and coalesce(v.height,0)>=coalesce(v.width,0) then 'short'
+     else 'long'
+   end
+  from public.videos v
+ where v.id=d.video_id
+   and d.video_type is distinct from case
+     when v.video_type='short' then 'short'
+     when v.video_type='long' then 'long'
+     when v.video_type='square' and v.duration_seconds between 1 and 180 then 'short'
+     when v.duration_seconds between 1 and 180 and coalesce(v.height,0)>=coalesce(v.width,0) then 'short'
+     else 'long'
+   end;
+
+-- The former 60-second cutoff incorrectly credited 61-180 second Shorts as Long watch hours.
+delete from private.creator_watch_daily d
+using public.videos v
+where v.id=d.video_id
+  and v.video_type in ('short','square')
+  and v.duration_seconds between 61 and 180;
