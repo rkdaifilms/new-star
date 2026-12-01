@@ -473,6 +473,21 @@ private fun NativeApp(
         }
     }
 
+    LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId) {
+        val updated = videoManagerState.updatedVideo
+        if (updated != null) {
+            managementDialogOpen = false
+            Toast.makeText(context, "वीडियो की जानकारी सेव हो गई।", Toast.LENGTH_SHORT).show()
+            videoManager.clearFeedback()
+        }
+        if (videoManagerState.deletedVideoId == video.id) {
+            deleteVideoDialogOpen = false
+            managementDialogOpen = false
+            managementVideo = null
+            Toast.makeText(context, "वीडियो हट गया।", Toast.LENGTH_SHORT).show()
+            videoManager.clearFeedback()
+        }
+    }
     LaunchedEffect(session?.userId) {
         val current = session ?: return@LaunchedEffect
         notificationBaselineReady = false
@@ -2778,6 +2793,18 @@ private fun NativeVideoCard(
     var likedUsersLoading by remember(video.id) { mutableStateOf(false) }
     var likedUsersError by remember(video.id) { mutableStateOf<String?>(null) }
     var likedUsers by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val videoManager: NativeProfileVideoManagementViewModel = viewModel(key = "feed-video-manager-${video.id}")
+    val videoManagerState = videoManager.uiState
+    var videoMenuExpanded by remember(video.id) { mutableStateOf(false) }
+    var managementVideo by remember(video.id) { mutableStateOf<JSONObject?>(null) }
+    var managementDialogOpen by remember(video.id) { mutableStateOf(false) }
+    var deleteVideoDialogOpen by remember(video.id) { mutableStateOf(false) }
+    var editVideoTitle by remember(video.id) { mutableStateOf("") }
+    var editVideoDescription by remember(video.id) { mutableStateOf("") }
+    var editVideoTags by remember(video.id) { mutableStateOf("") }
+    var editVideoVisibility by remember(video.id) { mutableStateOf("public") }
+    var managementLoading by remember(video.id) { mutableStateOf(false) }
+    var audioMixVideo by remember(video.id) { mutableStateOf<JSONObject?>(null) }
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
@@ -3065,6 +3092,87 @@ private fun NativeVideoCard(
                         }
                     }
                 }
+            if (session?.userId == video.userId && video.userId.isNotBlank()) {
+                Box(Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(10.dp)) {
+                    IconButton(onClick = { videoMenuExpanded = true }) {
+                        Text("⋮", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.headlineMedium)
+                    }
+                    DropdownMenu(expanded = videoMenuExpanded, onDismissRequest = { videoMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit title and description") },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption,tags,visibility&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        val row = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        managementVideo = row
+                                        val parts = row.optString("caption").split("\\n\\n", limit = 2)
+                                        editVideoTitle = parts.firstOrNull().orEmpty()
+                                        editVideoDescription = parts.getOrNull(1).orEmpty()
+                                        val tags = row.optJSONArray("tags") ?: JSONArray()
+                                        editVideoTags = (0 until tags.length()).joinToString(", ") { tags.optString(it) }
+                                        editVideoVisibility = row.optString("visibility").takeIf { it in setOf("public", "private", "unlisted") } ?: "public"
+                                        videoManager.clearFeedback()
+                                        managementDialogOpen = true
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो जानकारी लोड नहीं हुई।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Change voice / music") },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        managementVideo = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        audioMixVideo = JSONObject(managementVideo.toString())
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो लोड नहीं हुआ।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete video", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        managementVideo = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        deleteVideoDialogOpen = true
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो लोड नहीं हुआ।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
             if (immersive) {
                 if (fullScreenShorts && onExitFullScreenShorts != null) {
                     Surface(
@@ -3568,6 +3676,110 @@ private fun NativeVideoCard(
             }
         }
     }
+    }
+    if (managementDialogOpen && managementVideo != null) {
+        AlertDialog(
+            onDismissRequest = { if (!videoManagerState.busy) managementDialogOpen = false },
+            title = { Text("Edit video details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editVideoTitle,
+                        onValueChange = { editVideoTitle = it.take(2000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Title") },
+                        enabled = !videoManagerState.busy
+                    )
+                    OutlinedTextField(
+                        value = editVideoDescription,
+                        onValueChange = { editVideoDescription = it.take(4000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Description") },
+                        minLines = 3,
+                        enabled = !videoManagerState.busy
+                    )
+                    OutlinedTextField(
+                        value = editVideoTags,
+                        onValueChange = { editVideoTags = it.take(1000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Hashtags") },
+                        enabled = !videoManagerState.busy
+                    )
+                    Text("Visibility")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { option ->
+                            FilterChip(
+                                selected = editVideoVisibility == option.first,
+                                onClick = { editVideoVisibility = option.first },
+                                enabled = !videoManagerState.busy,
+                                label = { Text(option.second) }
+                            )
+                        }
+                    }
+                    videoManagerState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (videoManagerState.busy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp)); Text("Saving…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !videoManagerState.busy,
+                    onClick = {
+                        val current = session ?: return@TextButton
+                        val combinedCaption = listOf(editVideoTitle.trim(), editVideoDescription.trim())
+                            .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                        videoManager.update(current, video.id, combinedCaption, editVideoTags, editVideoVisibility)
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(enabled = !videoManagerState.busy, onClick = { managementDialogOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+    if (deleteVideoDialogOpen && managementVideo != null) {
+        AlertDialog(
+            onDismissRequest = { if (!videoManagerState.busy) deleteVideoDialogOpen = false },
+            title = { Text("Delete video?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("यह वीडियो आपके प्रोफ़ाइल और feed से हट जाएगा। यह कार्रवाई वापस नहीं की जा सकती।")
+                    videoManagerState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (videoManagerState.busy) CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !videoManagerState.busy,
+                    onClick = {
+                        val current = session ?: return@TextButton
+                        val row = managementVideo ?: return@TextButton
+                        videoManager.delete(current, row)
+                    }
+                ) { Text("Delete permanently") }
+            },
+            dismissButton = {
+                TextButton(enabled = !videoManagerState.busy, onClick = { deleteVideoDialogOpen = false }) { Text("Keep video") }
+            }
+        )
+    }
+    audioMixVideo?.let { mixVideo ->
+        val current = session
+        if (current != null) {
+            NativeProfileVideoAudioMixerDialog(
+                session = current,
+                video = mixVideo,
+                onDismiss = { audioMixVideo = null },
+                onSaved = {
+                    audioMixVideo = null
+                    Toast.makeText(context, "Voice / music mix सेव हो गया।", Toast.LENGTH_LONG).show()
+                }
+            )
+        }
     }
     if (blockCreatorDialogOpen) {
         val current = session
