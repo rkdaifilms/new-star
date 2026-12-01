@@ -2494,38 +2494,56 @@ fun NativeUploadScreen(session: NativeSession) {
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
             Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
-                    enabled = !uploading && selected != null
-                ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
-                Box {
-                    IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
-                    }
-                    DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (editing) "Close Video Editor" else "Open Video Editor") },
-                            onClick = { showUploadMenu = false; editing = !editing }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (videoInfoExpanded) "Hide Video Details" else "Video Details") },
-                            onClick = {
-                                showUploadMenu = false
-                                if (selected != null) {
-                                    if (videoInfoExpanded) videoInfoExpanded = false
-                                    else inspectSelectedVideo(selected!!)
-                                }
-                            },
-                            enabled = selected != null
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (advancedUploadSettingsOpen) "Hide Advanced Settings" else "Advanced Settings") },
-                            onClick = { showUploadMenu = false; advancedUploadSettingsOpen = !advancedUploadSettingsOpen }
-                        )
-                    }
+            Box {
+                IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
+                    Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                }
+                DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (editing) "Close Video Editing" else "Video Editing") },
+                        onClick = { showUploadMenu = false; editing = !editing }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Voice Change / Voiceover") },
+                        onClick = {
+                            showUploadMenu = false
+                            editing = true
+                            status = "Voice tools खोलें: Editor के Audio / Music सेक्शन में voiceover रिकॉर्ड और mix करें।"
+                        },
+                        enabled = selected != null
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Color Theme") },
+                        onClick = {
+                            showUploadMenu = false
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS))
+                            }.onFailure { status = "Device Color Theme settings नहीं खुल सकीं।" }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings & System") },
+                        onClick = {
+                            showUploadMenu = false
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }.onFailure { status = "Android App Settings नहीं खुल सकीं।" }
+                        }
+                    )
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
+                enabled = !uploading && selected != null,
+                modifier = Modifier.weight(1f)
+            ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
         }
         if (cameraStudioOpen) {
             NativeCameraStudio(
@@ -2533,11 +2551,42 @@ fun NativeUploadScreen(session: NativeSession) {
                 onClose = { cameraStudioOpen = false }
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("New Star Camera Studio") }
+        if (selected == null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("New Star Video Upload", style = MaterialTheme.typography.titleLarge)
+                    Text("Gallery से वीडियो चुनें या New Star Camera से रिकॉर्ड करें।",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = { picker.launch(arrayOf("video/*")) },
+                        enabled = !uploading && !voiceRecording,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Gallery से वीडियो चुनें") }
+                    OutlinedButton(
+                        onClick = { cameraStudioOpen = true },
+                        enabled = !uploading && !voiceRecording,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("New Star Camera Studio") }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("video/*")) },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Change Video") }
+                OutlinedButton(
+                    onClick = { cameraStudioOpen = true },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Record Again") }
+            }
         }
-        if (selected == null) Text("कोई वीडियो नहीं चुना गया")
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -2545,7 +2594,7 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         if (previewPlayer != null) {
-            Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
+            Box(Modifier.fillMaxWidth().height(300.dp).onSizeChanged { previewTextSize = it }) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
@@ -2981,7 +3030,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("▦  Category")
+                Text("▦  Category · $category")
             }
             DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
                 if (categoryOptions.isEmpty()) {
@@ -2993,24 +3042,52 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showAudienceMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("♙  Audience")
-            }
-            DropdownMenu(expanded = showAudienceMenu, onDismissRequest = { showAudienceMenu = false }) {
-                listOf("kids" to "बच्चों के लिए है", "adult" to "18+ के लिए है", "under18" to "18 से कम के लिए है", "all" to "दोनों के लिए है").forEach { (value, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { audienceType = value; showAudienceMenu = false }, enabled = !uploading)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Audience", style = MaterialTheme.typography.titleSmall)
+                listOf(
+                    "kids" to "बच्चों के लिए है",
+                    "adult" to "18+ के लिए है",
+                    "under18" to "18 से कम के लिए है",
+                    "all" to "दोनों के लिए है"
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = audienceType == value,
+                        onClick = { audienceType = value },
+                        enabled = !uploading,
+                        label = { Text(label) }
+                    )
                 }
             }
         }
-        Box(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showVisibilityMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("◉  Visibility")
-            }
-            DropdownMenu(expanded = showVisibilityMenu, onDismissRequest = { showVisibilityMenu = false }) {
-                listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { visibility = value; showVisibilityMenu = false }, enabled = !uploading)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Visibility", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
+                        FilterChip(
+                            selected = visibility == value,
+                            onClick = { visibility = value },
+                            enabled = !uploading,
+                            label = { Text(label) }
+                        )
+                    }
                 }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Video Size", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (sourceDurationSeconds <= 0) "वीडियो चुनने पर Short / Long अपने-आप तय होगा।"
+                    else if (sourceDurationSeconds <= NativeVideoUploadPolicy.SHORTS_MAX_DURATION_SECONDS)
+                        "Short · ${sourceDurationSeconds} सेकंड"
+                    else "Long · ${sourceDurationSeconds} सेकंड",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text("Short: 60 सेकंड तक · Long: 60 सेकंड से अधिक, अधिकतम 10 मिनट",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text("Video Location · जगह खोजें", style = MaterialTheme.typography.titleSmall)
