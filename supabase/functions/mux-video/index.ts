@@ -145,7 +145,7 @@ Deno.serve(async (req: Request) => {
           user_id: auth.user.id,
           signing_key_configured: signing.configured,
           signing_key_valid: signing.valid,
-        }, 503, headers);
+        }, 200, headers);
       }
       await muxRequest("/video/v1/assets?limit=1");
       return json({
