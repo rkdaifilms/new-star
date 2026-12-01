@@ -2290,7 +2290,7 @@ fun NativeUploadScreen(session: NativeSession) {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
-                sourceDurationSeconds = ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                sourceDurationSeconds = kotlin.math.ceil((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0).toInt()
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
@@ -2874,7 +2874,7 @@ fun NativeUploadScreen(session: NativeSession) {
                         val meta = MediaMetadataRetriever()
                         try {
                             meta.setDataSource(first.absolutePath)
-                            sourceDurationSeconds = ((meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                            sourceDurationSeconds = kotlin.math.ceil((meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0).toInt()
                             sourceWidth = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: sourceWidth
                             sourceHeight = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: sourceHeight
                         } finally { meta.release() }
@@ -3131,7 +3131,7 @@ fun NativeUploadScreen(session: NativeSession) {
                         val editedMetadata = MediaMetadataRetriever()
                         try {
                             editedMetadata.setDataSource(output.absolutePath)
-                            sourceDurationSeconds = ((editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                            sourceDurationSeconds = kotlin.math.ceil((editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0).toInt()
                             sourceWidth = editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: sourceWidth
                             sourceHeight = editedMetadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: sourceHeight
                         } finally {
@@ -3172,7 +3172,7 @@ fun NativeUploadScreen(session: NativeSession) {
                         val meta = MediaMetadataRetriever()
                         try {
                             meta.setDataSource(part.path!!)
-                            sourceDurationSeconds = ((meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                            sourceDurationSeconds = kotlin.math.ceil((meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0).toInt()
                             sourceWidth = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: sourceWidth
                             sourceHeight = meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: sourceHeight
                         } finally { meta.release() }
