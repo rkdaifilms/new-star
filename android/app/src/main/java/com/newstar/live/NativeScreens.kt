@@ -4207,6 +4207,31 @@ internal object NativeVideoUploader {
             ?.takeIf { it.userId == session.userId }
             ?: throw IllegalStateException("Mux upload शुरू करने के लिए Login session सत्यापित नहीं हुआ।")
 
+        // Check provider configuration before copying a potentially multi-gigabyte
+        // video into the temporary cache. Missing server credentials previously
+        // let the UI reach 5% and then fail before a Direct Upload URL existed.
+        if (streamId.isBlank()) {
+            val health = NativeSupabase.invokeFunction(
+                "mux-video",
+                JSONObject().put("action", "health"),
+                activeSession
+            )
+            if (!health.optBoolean("ok")) {
+                val missing = health.optJSONArray("required_secrets")
+                val missingNames = if (missing == null) emptyList() else
+                    (0 until missing.length()).mapNotNull { missing.optString(it).takeIf { name -> name.isNotBlank() } }
+                val detail = when {
+                    missingNames.isNotEmpty() ->
+                        "Supabase Edge Function Secrets में ${missingNames.joinToString(" और ")} जोड़ें।"
+                    health.optString("api") == "not_configured" ->
+                        "Mux API credentials Supabase Edge Function तक नहीं पहुँचीं।"
+                    else ->
+                        "Mux API से कनेक्शन सत्यापित नहीं हुआ। Supabase Edge Function logs जाँचें।"
+                }
+                throw IllegalStateException("वीडियो upload शुरू नहीं हुआ। $detail वीडियो फ़ाइल अभी फोन से कॉपी या अपलोड नहीं की गई।")
+            }
+        }
+
         // Old Cloudflare-only drafts cannot be resumed by the Mux SDK.
         if (savedDraft != null && savedDraft.optString("mux_upload_id").isBlank() &&
             savedDraft.optString("stream_id").isNotBlank() && finalizedVideoId.isBlank()) {
