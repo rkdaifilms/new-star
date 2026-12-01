@@ -3175,68 +3175,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 )
             }
         }
-        Box(Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("▦  Category · $category")
-            }
-            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
-                if (categoryOptions.isEmpty()) {
-                    DropdownMenuItem(text = { Text("अभी Category सूची configure नहीं है") }, onClick = { showCategoryMenu = false }, enabled = false)
-                } else {
-                    categoryOptions.forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = { category = option; showCategoryMenu = false })
-                    }
-                }
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Audience", style = MaterialTheme.typography.titleSmall)
-                listOf(
-                    "kids" to "बच्चों के लिए है",
-                    "adult" to "18+ के लिए है",
-                    "under18" to "18 से कम के लिए है",
-                    "all" to "दोनों के लिए है"
-                ).forEach { (value, label) ->
-                    FilterChip(
-                        selected = audienceType == value,
-                        onClick = { audienceType = value },
-                        enabled = !uploading,
-                        label = { Text(label) }
-                    )
-                }
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Visibility", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
-                        FilterChip(
-                            selected = visibility == value,
-                            onClick = { visibility = value },
-                            enabled = !uploading,
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Video Size", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (sourceDurationSeconds <= 0) "वीडियो चुनने पर Short / Long अपने-आप तय होगा।"
-                    else if (sourceDurationSeconds <= NativeVideoUploadPolicy.SHORTS_MAX_DURATION_SECONDS)
-                        "Short · ${sourceDurationSeconds} सेकंड"
-                    else "Long · ${sourceDurationSeconds} सेकंड",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text("Short: 60 सेकंड तक · Long: 60 सेकंड से अधिक, अधिकतम 10 मिनट",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Location", style = MaterialTheme.typography.titleSmall)
@@ -3280,6 +3218,20 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("▦  Category · $category")
+            }
+            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
+                if (categoryOptions.isEmpty()) {
+                    DropdownMenuItem(text = { Text("अभी Category सूची configure नहीं है") }, onClick = { showCategoryMenu = false }, enabled = false)
+                } else {
+                    categoryOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { category = option; showCategoryMenu = false })
+                    }
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("Affiliate Program", style = MaterialTheme.typography.titleSmall)
@@ -3290,6 +3242,54 @@ fun NativeUploadScreen(session: NativeSession) {
                     singleLine = true,
                     enabled = !uploading
                 )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Visibility", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
+                        FilterChip(
+                            selected = visibility == value,
+                            onClick = { visibility = value },
+                            enabled = !uploading,
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Audience", style = MaterialTheme.typography.titleSmall)
+                listOf(
+                    "kids" to "बच्चों के लिए है",
+                    "adult" to "18+ के लिए है",
+                    "under18" to "18 से कम के लिए है",
+                    "all" to "दोनों के लिए है"
+                ).forEach { (value, label) ->
+                    FilterChip(
+                        selected = audienceType == value,
+                        onClick = { audienceType = value },
+                        enabled = !uploading,
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Video Size", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (sourceDurationSeconds <= 0) "वीडियो चुनने पर Short / Long अपने-आप तय होगा।"
+                    else if (sourceDurationSeconds <= NativeVideoUploadPolicy.SHORTS_MAX_DURATION_SECONDS)
+                        "Short · ${sourceDurationSeconds} सेकंड"
+                    else "Long · ${sourceDurationSeconds} सेकंड",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text("Short: 60 सेकंड तक · Long: 60 सेकंड से अधिक, अधिकतम 10 मिनट",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (advancedUploadSettingsOpen) {
