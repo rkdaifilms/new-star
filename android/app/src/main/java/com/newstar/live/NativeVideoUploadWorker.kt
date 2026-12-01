@@ -61,6 +61,7 @@ object NativeVideoUploadWork {
             .putString(KEY_USER_ID, userId)
             .putString(KEY_TITLE, NativeVideoUploadPolicy.bounded(title, NativeVideoUploadPolicy.MAX_TITLE_LENGTH))
             .putString(KEY_DESCRIPTION, NativeVideoUploadPolicy.bounded(description, NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH))
+            .putString(KEY_TAGS, tags.joinToString(","))
             .putString(KEY_CATEGORY, NativeVideoUploadPolicy.bounded(category, NativeVideoUploadPolicy.MAX_CATEGORY_LENGTH))
             .putString(KEY_VISIBILITY, visibility)
             .putString(KEY_AUDIENCE, audienceType)
@@ -141,6 +142,7 @@ object NativeVideoUploadWork {
     internal const val KEY_USER_ID = "user_id"
     internal const val KEY_TITLE = "title"
     internal const val KEY_DESCRIPTION = "description"
+    internal const val KEY_TAGS = "tags"
     internal const val KEY_CATEGORY = "category"
     internal const val KEY_VISIBILITY = "visibility"
     internal const val KEY_AUDIENCE = "audience_type"
@@ -186,6 +188,7 @@ class NativeVideoUploadWorker(
                 session,
                 inputData.getString(NativeVideoUploadWork.KEY_TITLE).orEmpty(),
                 inputData.getString(NativeVideoUploadWork.KEY_DESCRIPTION).orEmpty(),
+                inputData.getString(NativeVideoUploadWork.KEY_TAGS).orEmpty().split(",").filter { it.isNotBlank() }.take(30),
                 inputData.getString(NativeVideoUploadWork.KEY_CATEGORY) ?: "General",
                 inputData.getString(NativeVideoUploadWork.KEY_VISIBILITY) ?: "public",
                 inputData.getString(NativeVideoUploadWork.KEY_AUDIENCE) ?: "all",
