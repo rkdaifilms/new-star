@@ -140,7 +140,7 @@ jobs:
           adb install -r "$APK"
           adb logcat -c
           adb shell am force-stop com.newstar.live.test
-          adb shell am start -W -n com.newstar.live.test/.MainActivity | tee android-test-results/launch.txt
+          adb shell am start -W -n com.newstar.live.test/com.newstar.live.MainActivity | tee android-test-results/launch.txt
           sleep 35
           adb logcat -d -v time > android-test-results/logcat-startup.txt
           adb shell dumpsys activity activities > android-test-results/activities.txt
