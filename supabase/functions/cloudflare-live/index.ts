@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
   const cloudflareTokens = [
     Deno.env.get("CLOUDFLARE_STREAM_TOKEN"),
     Deno.env.get("CLOUDFLARE_API_TOKEN"),
-  ].map((value) => (value || "").trim().replace(/^Bearer\\s+/i, "").trim())
+  ].map((value) => (value || "").trim().replace(/^Bearer\s+/i, "").trim())
     .filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
   if (!url || !anon || !service) return json({ error: "Server configuration incomplete." }, 503, headers);
 
@@ -46,7 +46,7 @@ Deno.serve(async (req: Request) => {
     for (const candidate of cloudflareTokens) {
       const requestHeaders = new Headers(init.headers || {});
       requestHeaders.set("Authorization", `Bearer ${candidate}`);
-      const response = await cloudflareStreamFetch(input, { ...init, headers: requestHeaders });
+      const response = await fetch(input, { ...init, headers: requestHeaders });
       if (response.ok || ![401, 403].includes(response.status)) return response;
       lastResponse = response;
     }
