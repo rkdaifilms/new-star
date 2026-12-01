@@ -140,6 +140,8 @@ Deno.serve(async (req: Request) => {
           required_secrets: [
             ...(!tokenIdConfigured ? ["MUX_TOKEN_ID"] : []),
             ...(!tokenSecretConfigured ? ["MUX_TOKEN_SECRET"] : []),
+            ...(!signing.configured ? ["MUX_SIGNING_KEY_ID", "MUX_SIGNING_PRIVATE_KEY"] : []),
+            ...(signing.configured && !signing.valid ? ["MUX_SIGNING_PRIVATE_KEY (valid unencrypted PKCS8 format)"] : []),
           ],
           user_id: auth.user.id,
           signing_key_configured: signing.configured,
@@ -172,12 +174,17 @@ Deno.serve(async (req: Request) => {
       } catch (cancelError) {
         console.error("Mux diagnostic upload cleanup failed:", cancelError);
       }
+      const playbackReady = signing.configured && signing.valid;
+      const diagnosticsReady = diagnosticCancelled && playbackReady;
       return json({
-        ok: true,
+        ok: diagnosticsReady,
         provider: "mux",
         api: "reachable",
         direct_upload_permission: true,
+        playback_ready: playbackReady,
         diagnostic_upload_cancelled: diagnosticCancelled,
+        ...(!diagnosticCancelled ? { error: "Mux Direct Upload permission works, but the temporary diagnostic upload could not be confirmed cancelled. Retry diagnostics before uploading." } : {}),
+        ...(!playbackReady ? { error: "Mux signed playback keys are missing or invalid. Configure MUX_SIGNING_KEY_ID and a valid unencrypted PKCS8 MUX_SIGNING_PRIVATE_KEY before uploading." } : {}),
         diagnostic_upload_status: diagnosticUpload.status || "waiting",
         api_credentials_configured: true,
         token_id_configured: true,
