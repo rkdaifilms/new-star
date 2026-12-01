@@ -48,9 +48,9 @@ function providerHttpError(status: number, data: any) {
 }
 
 async function generateGeminiImage(key: string, prompt: string, aspectRatio: string, imageSize: string) {
-  // Gemini 3.1 Flash Image (Nano Banana 2) uses generateContent with
-  // responseModalities. Keep Gemini 2.5 Flash Image as compatibility fallback.
-  const models = ["gemini-nano-banana-2.1", "gemini-2.5-flash-image"];
+  // Gemini 3.1 Flash Image and Flash Lite Image use generateContent with
+  // responseModalities. Avoid the retired Gemini 2.5 Flash Image model.
+  const models = ["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"];
   let lastFailure = "GEMINI_IMAGE_UNAVAILABLE";
   for (const model of models) {
     const response = await fetchWithTimeout(
@@ -64,7 +64,7 @@ async function generateGeminiImage(key: string, prompt: string, aspectRatio: str
             responseModalities: ["TEXT", "IMAGE"],
             imageConfig: {
               aspectRatio,
-              ...(model === "gemini-nano-banana-2.1" ? { imageSize } : {})
+              ...(model === "gemini-3.1-flash-image" ? { imageSize } : {})
             }
           }
         })
