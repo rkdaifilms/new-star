@@ -52,6 +52,14 @@ const musicPicker = readFileSync(new URL("../android/app/src/main/java/com/newst
 const musicMigration = readFileSync(new URL("../supabase/migrations/20261130160000_rank_music_by_current_country.sql", import.meta.url), "utf8");
 const tusProxy = readFileSync(new URL("../supabase/functions/cloudflare-tus-proxy/index.ts", import.meta.url), "utf8");
 const liveFunction = readFileSync(new URL("../supabase/functions/cloudflare-live/index.ts", import.meta.url), "utf8");
+test("Mux health reports which server credentials are missing before calling the provider", () => {
+  assert.match(muxFunction, /const tokenIdConfigured = Boolean\(Deno\.env\.get\("MUX_TOKEN_ID"\)/);
+  assert.match(muxFunction, /const tokenSecretConfigured = Boolean\(Deno\.env\.get\("MUX_TOKEN_SECRET"\)/);
+  assert.match(muxFunction, /api: "not_configured"/);
+  assert.match(muxFunction, /required_secrets:/);
+  assert.match(muxFunction, /await muxRequest\("\/video\/v1\/assets\?limit=1"\)/);
+});
+
 
 test("native Android upload survives gallery providers without persistable URI grants", () => {
   assert.match(nativeScreens, /takePersistableUriPermission/);
