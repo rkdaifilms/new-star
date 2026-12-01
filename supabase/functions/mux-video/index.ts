@@ -126,9 +126,39 @@ Deno.serve(async (req: Request) => {
   const action = String(body?.action || "");
   try {
     if (action === "health") {
-      await muxRequest("/video/v1/assets?limit=1");
+      const tokenIdConfigured = Boolean(Deno.env.get("MUX_TOKEN_ID")?.trim());
+      const tokenSecretConfigured = Boolean(Deno.env.get("MUX_TOKEN_SECRET")?.trim());
       const signing = await validateMuxSigningConfig();
-      return json({ ok: true, provider: "mux", api: "reachable", user_id: auth.user.id, signing_key_configured: signing.configured, signing_key_valid: signing.valid }, 200, headers);
+      const apiCredentialsConfigured = tokenIdConfigured && tokenSecretConfigured;
+      if (!apiCredentialsConfigured) {
+        return json({
+          ok: false,
+          provider: "mux",
+          api: "not_configured",
+          api_credentials_configured: false,
+          token_id_configured: tokenIdConfigured,
+          token_secret_configured: tokenSecretConfigured,
+          required_secrets: [
+            ...(!tokenIdConfigured ? ["MUX_TOKEN_ID"] : []),
+            ...(!tokenSecretConfigured ? ["MUX_TOKEN_SECRET"] : []),
+          ],
+          user_id: auth.user.id,
+          signing_key_configured: signing.configured,
+          signing_key_valid: signing.valid,
+        }, 503, headers);
+      }
+      await muxRequest("/video/v1/assets?limit=1");
+      return json({
+        ok: true,
+        provider: "mux",
+        api: "reachable",
+        api_credentials_configured: true,
+        token_id_configured: true,
+        token_secret_configured: true,
+        user_id: auth.user.id,
+        signing_key_configured: signing.configured,
+        signing_key_valid: signing.valid,
+      }, 200, headers);
     }
 
     if (action === "create-upload") {
