@@ -3245,16 +3245,15 @@ internal object NativeVideoUploader {
                 it.optString("user_id") == session.userId
         }
         val finalizedVideoId = savedDraft?.optString("video_id").orEmpty()
-        val createUrl = URL("https://uzsusgoetrkujmofxcmb.supabase.co/functions/v1/cloudflare-tus-proxy")
+        val createUrl = URL("$SUPABASE_URL/functions/v1/cloudflare-tus-proxy")
         var streamId = savedDraft?.optString("stream_id").orEmpty()
         var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
         if (savedDraft == null) {
             NativeUploadDraftStore.clear(context, session.userId)
             val create = (createUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000
-                setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
+                setRequestProperty("apikey", SUPABASE_KEY)
                 setRequestProperty("Authorization", "Bearer ${session.accessToken}")
-                setRequestProperty("Origin", "https://new-star-delta.vercel.app")
                 setRequestProperty("Tus-Resumable", "1.0.0")
                 setRequestProperty("Upload-Length", size.toString())
                 setRequestProperty("Upload-Metadata", metadata)
@@ -3262,9 +3261,22 @@ internal object NativeVideoUploader {
             }
             val code = create.responseCode
             if (code !in 200..299) {
-                val error = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val responseBody = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 create.disconnect()
-                throw IllegalStateException("Upload session नहीं बनी ($code): ${error.take(500)}")
+                val serviceMessage = runCatching {
+                    JSONObject(responseBody).optString("error").takeIf { it.isNotBlank() }
+                }.getOrNull()
+                val providerCode = runCatching {
+                    JSONObject(responseBody).optString("code").takeIf { it.isNotBlank() }
+                }.getOrNull()
+                val message = when (providerCode) {
+                    "CLOUDFLARE_STREAM_NOT_ENABLED_OR_PERMISSION_MISSING" ->
+                        "Cloudflare Stream चालू नहीं है या token में Account > Stream > Edit अनुमति नहीं है। Cloudflare खाते की सेटिंग ठीक होने के बाद फिर Publish करें।"
+                    "CLOUDFLARE_STREAM_TOKEN_INVALID" ->
+                        "Cloudflare Stream token अमान्य या expire है। सही account का Stream Edit token सेट करना होगा।"
+                    else -> serviceMessage ?: "Upload session नहीं बनी ($code): ${responseBody.take(300)}"
+                }
+                throw IllegalStateException(message)
             }
             val locationHeader = create.getHeaderField("Location")
             streamId = create.getHeaderField("stream-media-id").orEmpty()
