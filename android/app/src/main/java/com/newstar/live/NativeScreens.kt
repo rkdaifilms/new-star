@@ -401,7 +401,7 @@ fun NativeProfileScreen(
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Box {
                     IconButton(onClick = { showProfileMenu = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Profile settings and edit menu")
+                        Text("✎", style = MaterialTheme.typography.headlineSmall)
                     }
                     DropdownMenu(
                         expanded = showProfileMenu,
@@ -409,22 +409,22 @@ fun NativeProfileScreen(
                     ) {
                         DropdownMenuItem(
                             text = { Text("Edit profile") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            leadingIcon = { Text("✎") },
                             onClick = { showProfileMenu = false; editing = true }
                         )
                         DropdownMenuItem(
                             text = { Text("Main Settings") },
-                            leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            leadingIcon = { Text("⚙") },
                             onClick = { showProfileMenu = false; onOpenSettings() }
                         )
                         DropdownMenuItem(
                             text = { Text("Monetization & Earnings") },
-                            leadingIcon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                            leadingIcon = { Text("₹") },
                             onClick = { showProfileMenu = false; onOpenMonetization() }
                         )
                         DropdownMenuItem(
                             text = { Text("Logout") },
-                            leadingIcon = { Icon(Icons.Default.Logout, contentDescription = null) },
+                            leadingIcon = { Text("↪") },
                             onClick = { showProfileMenu = false; onLogout() }
                         )
                     }
