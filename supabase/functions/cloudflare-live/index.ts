@@ -33,9 +33,26 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID");
-  const token = Deno.env.get("CLOUDFLARE_STREAM_TOKEN");
+  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim() || "";
+  const cloudflareTokens = [
+    Deno.env.get("CLOUDFLARE_STREAM_TOKEN"),
+    Deno.env.get("CLOUDFLARE_API_TOKEN"),
+  ].map((value) => (value || "").trim().replace(/^Bearer\s+/i, "").trim())
+    .filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
   if (!url || !anon || !service) return json({ error: "Server configuration incomplete." }, 503, headers);
+
+  async function cloudflareStreamFetch(input: string, init: RequestInit = {}): Promise<Response> {
+    let lastResponse: Response | null = null;
+    for (const candidate of cloudflareTokens) {
+      const requestHeaders = new Headers(init.headers || {});
+      requestHeaders.set("Authorization", `Bearer ${candidate}`);
+      const response = await fetch(input, { ...init, headers: requestHeaders });
+      if (response.ok || ![401, 403].includes(response.status)) return response;
+      lastResponse = response;
+    }
+    if (lastResponse) return lastResponse;
+    throw new Error("No Cloudflare Stream account token is configured.");
+  }
 
   const authorization = req.headers.get("authorization") || "";
   if (!authorization.startsWith("Bearer ")) return json({ error: "Login required." }, 401, headers);
@@ -97,21 +114,6 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const creatorId = auth.user.id;
-
-  // Enforce the product's 1,000-follower LIVE eligibility rule server-side.
-  // This applies only to starting/confirming a broadcast, not viewers or room interactions.
-  if (action === "prepare" || action === "confirm") {
-    const { count: followerCount, error: followerCountError } = await admin
-      .from("followers").select("follower_id", { count: "exact", head: true })
-      .eq("following_id", creatorId).neq("follower_id", creatorId);
-    if (followerCountError) {
-      console.error("LIVE follower eligibility lookup failed:", followerCountError.message);
-      return json({ error: "Could not verify LIVE eligibility. Please retry." }, 503, headers);
-    }
-    if ((followerCount || 0) < 1000) {
-      return json({ error: "LIVE unlocks at 1,000 genuine followers.", follower_count: followerCount || 0 }, 403, headers);
-    }
-  }
 
   async function getActiveRoom(roomId: string) {
     if (!roomId) return { data: null, error: new Error("Room ID is required.") };
@@ -921,7 +923,7 @@ Deno.serve(async (req: Request) => {
     }, 200, headers);
   }
 
-  if (!accountId || !token) return json({ error: "Cloudflare Stream is not configured. Ask the project owner to check the server-side Cloudflare secrets." }, 503, headers);
+  if (!accountId || cloudflareTokens.length === 0) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
   if (action === "stop") {
     if (!body.room_id) return json({ error: "Room ID is required." }, 400, headers);
     const { data, error } = await admin.from("live_rooms").update({
@@ -932,9 +934,9 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true }, 200, headers);
   }
 
-  // LIVE camera and Gaming LIVE are enabled from signup by the current
-  // get_creator_feature_access() policy and live_rooms_insert_own_from_signup RLS policy.
-  // Sponsorship/campaign and earnings thresholds remain enforced by their own server policies.
+  // LIVE and LIVE Gaming are creator features, not monetization rewards.
+  // Do not apply the 1,000-follower threshold here. Campaigns, sponsorship and
+  // affiliate program eligibility remain separate creator-monetization policies.
 
   if (action === "confirm") {
     if (!body.room_id) return json({ error: "Room ID is required." }, 400, headers);
@@ -971,8 +973,7 @@ Deno.serve(async (req: Request) => {
   let input: any = null;
   if (existing?.stream_room_name) {
     try {
-      const get = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs/${encodeURIComponent(existing.stream_room_name)}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const get = await cloudflareStreamFetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs/${encodeURIComponent(existing.stream_room_name)}`, {
       });
       if (get.ok) {
         const payload = await get.json();
@@ -987,7 +988,6 @@ Deno.serve(async (req: Request) => {
       response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
           "Idempotency-Key": crypto.randomUUID(),
         },
