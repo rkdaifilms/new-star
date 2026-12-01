@@ -28,7 +28,7 @@ object NativeVideoUploadPolicy {
     }
 
     fun normalizeHashtags(raw: String): List<String> {
-        return Regex("""#?([\p{L}\p{N}_]{1,50})""")
+        return Regex("""#?([\p{L}\p{N}][\p{L}\p{M}\p{N}_]{0,49})""")
             .findAll(raw)
             .map { "#${it.groupValues[1]}" }
             .distinct()
