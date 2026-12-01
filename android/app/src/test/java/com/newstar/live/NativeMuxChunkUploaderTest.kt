@@ -28,9 +28,9 @@ class NativeMuxChunkUploaderTest {
     }
 
     @Test
-    fun shortVideosUseMuxRecommendedEightMegabyteChunksAndLargeVideosUseFour() {
-        assertEquals(8L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(20L * 1024L * 1024L))
-        assertEquals(4L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(100L * 1024L * 1024L))
+    fun uploadsUseTwentyMegabyteChunksToReduceSequentialRequestOverhead() {
+        assertEquals(20L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(20L * 1024L * 1024L))
+        assertEquals(20L * 1024L * 1024L, NativeMuxChunkUploader.chunkSizeBytes(100L * 1024L * 1024L))
     }
 
     @Test
