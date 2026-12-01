@@ -3161,8 +3161,8 @@ internal object NativeVideoUploader {
         }.getOrDefault(-1L)
         val size = listOf(queriedSize, assetDescriptorSize, parcelDescriptorSize)
             .firstOrNull { it > 0 } ?: -1L
-        require(size in 1..(5L * 1024 * 1024 * 1024)) {
-            "वीडियो का आकार इस फ़ाइल provider से नहीं पढ़ा जा सका या 5 GiB से बड़ा है। कृपया फ़ाइल को डिवाइस में डाउनलोड करके फिर चुनें।"
+        require(size in 1..(29L * 1000 * 1000 * 1000)) {
+            "वीडियो का आकार इस फ़ाइल provider से नहीं पढ़ा जा सका या Cloudflare Stream की 29 GB सीमा से बड़ा है। कृपया फ़ाइल को डिवाइस में डाउनलोड करके फिर चुनें।"
         }
         val retriever = MediaMetadataRetriever()
         val (duration, width, height) = try {
