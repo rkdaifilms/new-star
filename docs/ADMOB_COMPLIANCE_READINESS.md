@@ -53,3 +53,11 @@ Record only operational diagnostics needed for reliability and policy monitoring
 - Android UMP setup and consent flow: https://developers.google.com/admob/android/privacy
 - Android Mobile Ads SDK setup: https://developers.google.com/admob/android/quick-start
 - Ad serving limits: https://support.google.com/admob/answer/9493252
+
+## Creator-facing monetization rules (New Star policy v1)
+
+The Android Creator Monetization Hub now includes a persistent **Creator Monetization Rules** entry. It explains genuine audience requirements, invalid traffic and ad-click restrictions, original-content/copyright responsibilities, advertiser suitability, sponsorship disclosure, revenue uncertainty, enforcement, and the review/appeal route. Google policy links are included, and the UI explicitly says New Star's summary is not a replacement for Google's official policies or an approval guarantee.
+
+Acceptance is versioned as `newstar-creator-monetization-2026-12-v1` in `creator_monetization_policy_acceptances`. The accompanying migration enables RLS and restricts each authenticated creator to their own acceptance records. The app only enables the acceptance action when the server reports the account's 18+ verification flag. The policy remains accessible from Creator Monetization Hub after acceptance.
+
+**Deployment gate:** apply the new Supabase migration before using this screen in a live build. This UI records acknowledgement; it does not replace server-side monetization eligibility, moderation, enforcement, Google AdMob account configuration, or legal review. Existing server feature-access RPCs remain authoritative for unlocking monetization features.
