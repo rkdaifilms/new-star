@@ -1822,6 +1822,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var creatorVideoCount by remember(creatorId) { mutableIntStateOf(0) }
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
+    var followerDialogOpen by remember(creatorId) { mutableStateOf(false) }
+    var followerRows by remember(creatorId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followersLoading by remember(creatorId) { mutableStateOf(false) }
+    var followersError by remember(creatorId) { mutableStateOf("") }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1950,6 +1954,62 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
     }
 
+    if (followerDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { followerDialogOpen = false },
+            title = { Text("Followers (${followerCount})") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (followersLoading) {
+                        CircularProgressIndicator()
+                    } else if (followersError.isNotBlank()) {
+                        Text(followersError, color = MaterialTheme.colorScheme.error)
+                    } else if (followerRows.isEmpty()) {
+                        Text("अभी कोई follower नहीं है।")
+                    } else {
+                        followerRows.forEach { person ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val avatar = person.optString("avatar_url")
+                                if (avatar.isNotBlank()) {
+                                    AsyncImage(
+                                        model = avatar,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp).clip(CircleShape),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    Surface(Modifier.size(40.dp), shape = CircleShape) {
+                                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                            Text("👤")
+                                        }
+                                    }
+                                }
+                                Column {
+                                    Text(person.optString("full_name").ifBlank { person.optString("username") })
+                                    person.optString("username").takeIf { it.isNotBlank() }?.let {
+                                        Text("@$it", style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { followerDialogOpen = false }) { Text("Close") }
+            }
+        )
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         if (profile == null && error.isBlank()) CircularProgressIndicator()
         profile?.let { creator ->
@@ -2019,7 +2079,40 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     Text(creatorVideoCount.toString(), fontWeight = FontWeight.Bold)
                     Text("Videos", style = MaterialTheme.typography.labelSmall)
                 }
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable(enabled = !countsLoading) {
+                        followerDialogOpen = true
+                        followersLoading = true
+                        followersError = ""
+                        scope.launch {
+                            try {
+                                val idsResponse = NativeSupabase.get(
+                                    "/rest/v1/followers?select=follower_id&following_id=eq.${Uri.encode(creatorId)}&order=created_at.desc&limit=500",
+                                    session
+                                )
+                                val ids = (0 until idsResponse.length()).mapNotNull { index ->
+                                    idsResponse.optJSONObject(index)?.optString("follower_id")
+                                        ?.takeIf { it.isNotBlank() }
+                                }.distinct()
+                                followerRows = if (ids.isEmpty()) emptyList() else {
+                                    val encodedIds = Uri.encode("(${ids.joinToString(",")})")
+                                    val profiles = NativeSupabase.get(
+                                        "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url,is_private&user_id=in.$encodedIds&limit=500",
+                                        session
+                                    )
+                                    (0 until profiles.length()).mapNotNull { index ->
+                                        profiles.optJSONObject(index)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                followersError = e.message ?: "Followers list लोड नहीं हुई।"
+                            } finally {
+                                followersLoading = false
+                            }
+                        }
+                    }
+                ) {
                     Text(followerCount.toString(), fontWeight = FontWeight.Bold)
                     Text("Followers", style = MaterialTheme.typography.labelSmall)
                 }
