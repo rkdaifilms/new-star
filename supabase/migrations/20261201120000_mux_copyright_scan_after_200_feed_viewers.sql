@@ -312,3 +312,57 @@ revoke all on function private.complete_copyright_media_scan_job(uuid,uuid,text,
   from public,anon,authenticated;
 grant execute on function private.complete_copyright_media_scan_job(uuid,uuid,text,text,text,jsonb,integer)
   to service_role;
+
+
+-- Hold monetization on each new provider-hosted video until its own scan returns a no-match.
+-- This is independent of the creator's account and does not affect playback.
+create or replace function private.hold_video_monetization_until_copyright_scan()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.video_provider in ('cloudflare','mux') then
+    new.creator_monetization_excluded := true;
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.hold_video_monetization_until_copyright_scan()
+  from public,anon,authenticated;
+
+drop trigger if exists videos_hold_monetization_for_deferred_scan on public.videos;
+create trigger videos_hold_monetization_for_deferred_scan
+before insert on public.videos
+for each row execute function private.hold_video_monetization_until_copyright_scan();
+
+-- Backfill only videos that have not already completed an audited or background scan.
+update public.videos v
+   set creator_monetization_excluded=true
+ where v.video_provider in ('cloudflare','mux')
+   and v.copyright_scan_id is null
+   and not exists (
+     select 1 from private.copyright_media_scan_jobs j
+     where j.video_id=v.id and j.status='passed'
+   );
+
+-- If a video already crossed the 200-viewer threshold before this migration,
+-- enqueue it once now rather than waiting for a 201st impression.
+insert into private.copyright_media_scan_jobs(
+  video_id,user_id,stream_video_id,original_visibility,status,media_provider
+)
+select v.id,v.user_id,v.provider_video_id,v.visibility,'pending',v.video_provider
+from public.videos v
+where v.video_provider in ('cloudflare','mux')
+  and nullif(btrim(coalesce(v.provider_video_id,'')),'') is not null
+  and coalesce(v.processing_status,'published')='published'
+  and coalesce(v.visibility,'public') in ('public','unlisted')
+  and coalesce(v.audience_type,'all')='all'
+  and (
+    select count(distinct i.viewer_id)
+    from private.video_feed_impressions i
+    where i.video_id=v.id and i.surface in ('short_feed','long_feed')
+  ) >= 200
+on conflict(video_id) do nothing;
