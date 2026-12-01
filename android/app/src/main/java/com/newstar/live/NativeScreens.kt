@@ -1926,6 +1926,8 @@ fun NativeUploadScreen(session: NativeSession) {
     var audienceType by remember { mutableStateOf("all") }
     var mediaKind by remember { mutableStateOf("video") }
     var affiliateLink by remember { mutableStateOf("") }
+    var videoLink by remember { mutableStateOf("") }
+    var socialMediaLink by remember { mutableStateOf("") }
     var locationQuery by remember { mutableStateOf("") }
     var locationResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var locationSearchMessage by remember { mutableStateOf("लोकेशन जोड़ना वैकल्पिक है।") }
@@ -2839,19 +2841,35 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("9. Affiliate Link (optional)") }, singleLine = true, enabled = !uploading)
-        Text("Video Link और Social Media Link के लिए अलग cloud fields अभी database में उपलब्ध नहीं हैं; इन्हें publish में जोड़ने से पहले database अनुमति/migration चाहिए।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("9. Links", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate Link (optional)") }, singleLine = true, enabled = !uploading)
+        OutlinedTextField(videoLink, { videoLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Video Link (optional)") }, singleLine = true, enabled = !uploading)
+        OutlinedTextField(socialMediaLink, { socialMediaLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Social Media Link (optional)") }, singleLine = true, enabled = !uploading)
+        Text("10. Audience / Age", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("All audiences") })
+            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for kids") })
+        }
+        Text("11. Publish · सभी जानकारी जाँचने के बाद Publish दबाएँ।", style = MaterialTheme.typography.titleSmall)
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
         Button(enabled = selected != null && title.isNotBlank() && category.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
-            val affiliate = affiliateLink.trim()
-            if (affiliate.isNotEmpty()) {
-                val parsedAffiliate = Uri.parse(affiliate)
-                if (parsedAffiliate.scheme != "https" || parsedAffiliate.host.isNullOrBlank()) {
-                    status = "Affiliate Link में सही HTTPS URL डालें।"
-                    return@Button
+            val links = listOf("Video Link" to videoLink, "Social Media Link" to socialMediaLink, "Affiliate Link" to affiliateLink)
+            for ((label, raw) in links) {
+                val value = raw.trim()
+                if (value.isNotEmpty()) {
+                    val parsed = Uri.parse(value)
+                    if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) {
+                        status = "$label में सही HTTPS URL डालें।"
+                        return@Button
+                    }
                 }
+            }
+            val savedDescription = buildString {
+                append(description.trim())
+                if (videoLink.isNotBlank()) append("\n\nVideo Link: ${videoLink.trim()}")
+                if (socialMediaLink.isNotBlank()) append("\nSocial Media: ${socialMediaLink.trim()}")
             }
             try {
                 if (uri.scheme == "content") {
@@ -2867,7 +2885,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     uri,
                     session.userId,
                     title,
-                    description,
+                    savedDescription,
                     hashtags,
                     category,
                     visibility,
