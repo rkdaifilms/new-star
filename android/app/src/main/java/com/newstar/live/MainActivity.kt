@@ -2020,19 +2020,22 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 val scale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
                 val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
                 val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
-                AsyncImage(
-                    model = cover,
-                    contentDescription = "Creator profile cover",
+                Box(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .graphicsLayer {
+                        .clip(RoundedCornerShape(12.dp))
+                ) {
+                    AsyncImage(
+                        model = cover,
+                        contentDescription = "Creator profile cover",
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                             translationX = offsetX / 100f * size.width
                             translationY = offsetY / 100f * size.height
-                        }
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                )
+                        },
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                }
             }
             val avatar = creator.optString("avatar_url")
             if (avatar.isNotBlank()) {
