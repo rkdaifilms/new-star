@@ -423,6 +423,26 @@ private fun NativeApp(
     var liveInviteAlertRefreshBusy by remember(session?.userId) { mutableStateOf(false) }
     var liveInviteAlertRefreshQueued by remember(session?.userId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    suspend fun loadVideoComments(viewer: NativeSession?) {
+        val rows = NativeSupabase.get(
+            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+            viewer
+        )
+        val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        commentRows = loaded
+        val ids = loaded.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.distinct()
+        if (ids.isEmpty()) {
+            commentProfiles = emptyMap()
+        } else {
+            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+            val profiles = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                viewer
+            )
+            commentProfiles = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                .associateBy { it.optString("user_id") }
+        }
+    }
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
 
@@ -2818,6 +2838,9 @@ private fun NativeVideoCard(
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentProfiles by remember(video.id) { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    var activeCommentMenuId by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentActionBusy by remember(video.id) { mutableStateOf(false) }
     var giftDialogOpen by remember(video.id) { mutableStateOf(false) }
     var giftBusy by remember(video.id) { mutableStateOf(false) }
     var giftBalance by remember(video.id) { mutableIntStateOf(-1) }
@@ -3267,11 +3290,7 @@ private fun NativeVideoCard(
                             commentError = null
                             scope.launch {
                                 try {
-                                    val rows = NativeSupabase.get(
-                                        "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                        session
-                                    )
-                                    commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                    loadVideoComments(session)
                                 } catch (e: Exception) { commentError = e.message ?: "Comments लोड नहीं हुए।" }
                             }
                         }
@@ -3560,11 +3579,7 @@ private fun NativeVideoCard(
                         commentError = null
                         scope.launch {
                             try {
-                                val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                    session
-                                )
-                                commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                loadVideoComments(session)
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
                             }
@@ -4028,10 +4043,116 @@ private fun NativeVideoCard(
                 Column(Modifier.fillMaxWidth()) {
                     LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(commentRows) { row ->
-                            Column(Modifier.fillMaxWidth()) {
-                                Text("@${row.optString("username").ifBlank { "creator" }}",
-                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text(row.optString("comment"))
+                            val commentId = row.optString("id")
+                            val commenterId = row.optString("user_id")
+                            val commenterProfile = commentProfiles[commenterId]
+                            val commenterName = commenterProfile?.optString("username")
+                                ?.takeIf { it.isNotBlank() } ?: row.optString("username").ifBlank { "creator" }
+                            Box(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().combinedClickable(
+                                        onClick = { },
+                                        onLongClick = { activeCommentMenuId = commentId }
+                                    )
+                                ) {
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        val commenterAvatar = commenterProfile?.optString("avatar_url")
+                                            ?.takeIf { it.startsWith("https://") }
+                                        if (commenterAvatar != null) {
+                                            AsyncImage(
+                                                model = commenterAvatar,
+                                                contentDescription = "Commenter profile",
+                                                modifier = Modifier.size(34.dp).clip(CircleShape)
+                                                    .clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                        onOpenCreator?.invoke(commenterId)
+                                                    }
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                        onOpenCreator?.invoke(commenterId)
+                                                    },
+                                                contentAlignment = androidx.compose.ui.Alignment.Center
+                                            ) { Text("👤") }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "@$commenterName",
+                                            modifier = Modifier.clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                onOpenCreator?.invoke(commenterId)
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(row.optString("comment"))
+                                }
+                                DropdownMenu(
+                                    expanded = activeCommentMenuId == commentId,
+                                    onDismissRequest = { activeCommentMenuId = null }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Copy") },
+                                        onClick = {
+                                            activeCommentMenuId = null
+                                            runCatching {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("New Star comment", row.optString("comment")))
+                                            }.onFailure { Toast.makeText(context, it.message ?: "Copy नहीं हुआ।", Toast.LENGTH_SHORT).show() }
+                                        }
+                                    )
+                                    if (session != null && (commenterId == session.userId || video.userId == session.userId)) {
+                                        DropdownMenuItem(
+                                            text = { Text("Delete comment", color = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                activeCommentMenuId = null
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        val deleted = NativeSupabase.deleteReturning(
+                                                            "/rest/v1/video_comments?id=eq.${Uri.encode(commentId)}&select=id",
+                                                            session
+                                                        )
+                                                        if (JSONArray(deleted).length() != 1) {
+                                                            throw IllegalStateException("आपको यह comment हटाने की अनुमति नहीं है।")
+                                                        }
+                                                        commentRows = commentRows.filterNot { it.optString("id") == commentId }
+                                                    } catch (e: Exception) {
+                                                        commentError = e.message ?: "Comment delete नहीं हुआ।"
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (session != null && commenterId.isNotBlank() && commenterId != session.userId) {
+                                        DropdownMenuItem(
+                                            text = { Text("Block user") },
+                                            onClick = {
+                                                activeCommentMenuId = null
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        NativeSupabase.post(
+                                                            "/rest/v1/user_blocks",
+                                                            JSONObject().put("blocker_id", session.userId).put("blocked_id", commenterId),
+                                                            session
+                                                        )
+                                                        commentRows = commentRows.filterNot { it.optString("user_id") == commenterId }
+                                                        Toast.makeText(context, "यूज़र block हो गया।", Toast.LENGTH_SHORT).show()
+                                                    } catch (e: Exception) {
+                                                        val message = e.message ?: "यूज़र block नहीं हुआ।"
+                                                        if (message.contains("409") || message.contains("duplicate", true)) {
+                                                            commentRows = commentRows.filterNot { it.optString("user_id") == commenterId }
+                                                            Toast.makeText(context, "यह यूज़र पहले से blocked है।", Toast.LENGTH_SHORT).show()
+                                                        } else commentError = message
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -4058,6 +4179,12 @@ private fun NativeVideoCard(
                         Text("अभी कोई Comment नहीं है।")
                     }
                     if (commentError != null) Text(commentError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    if (commentActionBusy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp)); Text("Comment action चल रहा है…")
+                        }
+                    }
                     OutlinedTextField(
                         value = commentDraft,
                         onValueChange = { if (it.length <= 2000) commentDraft = it },
@@ -4087,11 +4214,7 @@ private fun NativeVideoCard(
                                     current
                                 )
                                 commentDraft = ""
-                                val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                    current
-                                )
-                                commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                loadVideoComments(current)
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comment भेजा नहीं गया।"
                             } finally { commentBusy = false }
