@@ -828,13 +828,17 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(session!!) {
-                    val current = session
-                    if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
-                    }
-                }
+                "Profile" -> NativeProfileScreen(
+                    session = session!!,
+                    onLogout = {
+                        val current = session
+                        if (current != null) scope.launch {
+                            try { NativeSupabase.deleteSession(context, current) }
+                            finally { session = null; page = "Home" }
+                        }
+                    },
+                    onSettings = { page = "Settings" }
+                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
@@ -2282,7 +2286,6 @@ private fun NativeHome(
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 listOf(
                                     "My Profile" to "Profile",
-                                    "Settings" to "Settings",
                                     "Creator Studio AI" to "Creator AI",
                                     "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload",
