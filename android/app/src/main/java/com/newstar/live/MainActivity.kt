@@ -485,6 +485,7 @@ private fun NativeApp(
             managementDialogOpen = false
             managementVideo = null
             Toast.makeText(context, "वीडियो हट गया।", Toast.LENGTH_SHORT).show()
+            onVideoDeleted?.invoke()
             videoManager.clearFeedback()
         }
     }
@@ -2723,7 +2724,8 @@ private fun NativeHome(
                                     session = session,
                                     isActive = active,
                                     immersive = false,
-                                    onOpenCreator = onOpenCreator
+                                    onOpenCreator = onOpenCreator,
+                                    onVideoDeleted = { refresh++ }
                                 )
                             }
                         } else {
@@ -2734,7 +2736,8 @@ private fun NativeHome(
                                 immersive = true,
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
-                                onOpenCreator = onOpenCreator
+                                onOpenCreator = onOpenCreator,
+                                onVideoDeleted = { refresh++ }
                             )
                         }
                     }
@@ -2778,7 +2781,8 @@ private fun NativeVideoCard(
     immersive: Boolean = false,
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
-    onOpenCreator: ((String) -> Unit)? = null
+    onOpenCreator: ((String) -> Unit)? = null,
+    onVideoDeleted: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
