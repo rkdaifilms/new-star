@@ -2451,6 +2451,31 @@ fun NativeUploadScreen(session: NativeSession) {
             locationSearchMessage = "✓ वर्तमान लोकेशन मिल गई। Publish में यही लोकेशन जाएगी।"
         }
     }
+    fun requestCurrentUploadLocation() {
+        try {
+            val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val provider = when {
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                else -> null
+            }
+            if (provider == null) {
+                locationSearchMessage = "फोन की Location/GPS setting चालू करें।"
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                manager.getCurrentLocation(provider, CancellationSignal(), context.mainExecutor) { found ->
+                    applyDetectedUploadLocation(found)
+                }
+                locationSearchMessage = "आपकी वर्तमान लोकेशन खोजी जा रही है…"
+            } else {
+                @Suppress("MissingPermission")
+                applyDetectedUploadLocation(manager.getLastKnownLocation(provider))
+            }
+        } catch (error: SecurityException) {
+            locationSearchMessage = "लोकेशन अनुमति नहीं मिली। जगह का नाम खोजें।"
+        } catch (error: Exception) {
+            locationSearchMessage = error.message ?: "वर्तमान लोकेशन नहीं मिल सकी।"
+        }
+    }
     val uploadLocationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -2461,30 +2486,17 @@ fun NativeUploadScreen(session: NativeSession) {
         if (!granted) {
             locationSearchMessage = "लोकेशन अनुमति नहीं मिली। आप जगह का नाम लिखकर खोज सकते हैं।"
         } else {
-            try {
-                val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-                val provider = when {
-                    manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-                    manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-                    else -> null
-                }
-                if (provider == null) {
-                    locationSearchMessage = "फोन की Location/GPS setting चालू करें।"
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    manager.getCurrentLocation(provider, CancellationSignal(), context.mainExecutor) { found ->
-                        applyDetectedUploadLocation(found)
-                    }
-                    locationSearchMessage = "आपकी वर्तमान लोकेशन खोजी जा रही है…"
-                } else {
-                    @Suppress("MissingPermission")
-                    applyDetectedUploadLocation(manager.getLastKnownLocation(provider))
-                }
-            } catch (error: SecurityException) {
-                locationSearchMessage = "लोकेशन अनुमति नहीं मिली। जगह का नाम खोजें।"
-            } catch (error: Exception) {
-                locationSearchMessage = error.message ?: "वर्तमान लोकेशन नहीं मिल सकी।"
-            }
+            requestCurrentUploadLocation()
         }
+    }
+    LaunchedEffect(session.userId) {
+        val hasPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasPermission) requestCurrentUploadLocation()
+        else uploadLocationPermission.launch(
+            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        )
     }
     LaunchedEffect(session.accessToken) {
         try {
