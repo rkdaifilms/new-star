@@ -442,11 +442,13 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 }
                 resolved.optJSONObject("urls") ?: JSONObject()
             } else JSONObject()
-            videos = profileVideoRows.mapNotNull { row ->
+            // Keep every uploaded row in the profile manager, including uploads still processing
+            // or rows whose playback URL is temporarily unavailable. Play stays disabled for those
+            // rows, while Manage video remains available.
+            videos = profileVideoRows.map { row ->
                 val videoId = row.optString("id")
                 val playbackUrl = resolvedProfileVideoUrls.optString(videoId)
-                if (!playbackUrl.startsWith("https://")) null
-                else row.put("playback_url", playbackUrl)
+                row.put("playback_url", playbackUrl.takeIf { it.startsWith("https://") }.orEmpty())
             }
             // Keep the visible grid lightweight, but calculate the real total with paged ID-only reads.
             totalVideoCount = 0
