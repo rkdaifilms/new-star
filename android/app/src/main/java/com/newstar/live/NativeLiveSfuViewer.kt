@@ -43,7 +43,8 @@ internal fun NativeLiveSfuViewer(session: NativeSession, roomId: String) {
             if (active == null) {
                 loading = true
                 try {
-                    subscriber = NativeSfuSubscriber.start(context, roomId, session)
+                    val iceServers = NativeLiveRepository.getIceServers(session)
+                    subscriber = NativeSfuSubscriber.start(context, roomId, session, iceServers)
                     notice = "LIVE guest media connected."
                 } catch (error: Exception) {
                     notice = error.message ?: "LIVE guest media अभी उपलब्ध नहीं है।"
