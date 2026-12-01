@@ -64,4 +64,28 @@ class NativeVideoUploadPolicyTest {
     fun invalidAttemptCountsAreNotRetried() {
         assertFalse(NativeVideoUploadPolicy.shouldRetry(IOException("network down"), -1))
     }
+    @Test
+    fun defaultCategoryListIsCompleteAndUniqueIgnoringCase() {
+        assertTrue(NativeVideoUploadPolicy.DEFAULT_CATEGORIES.size >= 25)
+        assertTrue(NativeVideoUploadPolicy.DEFAULT_CATEGORIES.contains("General"))
+        assertTrue(NativeVideoUploadPolicy.DEFAULT_CATEGORIES.contains("Gaming"))
+        assertTrue(NativeVideoUploadPolicy.DEFAULT_CATEGORIES.contains("Education"))
+        assertEquals(
+            NativeVideoUploadPolicy.DEFAULT_CATEGORIES.size,
+            NativeVideoUploadPolicy.DEFAULT_CATEGORIES.map { it.lowercase() }.distinct().size
+        )
+    }
+
+    @Test
+    fun configuredCategoriesAreAddedWithoutDuplicatesOrInvalidValues() {
+        val merged = NativeVideoUploadPolicy.mergeCategories(
+            listOf("Gaming", " Local News ", "", "x".repeat(101), "local news")
+        )
+        assertTrue(merged.contains("General"))
+        assertTrue(merged.contains("Local News"))
+        assertEquals(1, merged.count { it.equals("Gaming", ignoreCase = true) })
+        assertEquals(1, merged.count { it.equals("local news", ignoreCase = true) })
+        assertFalse(merged.any { it.isBlank() || it.length > 100 })
+    }
+
 }
