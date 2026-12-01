@@ -2578,6 +2578,7 @@ private fun NativeVideoCard(
     var giftBalance by remember(video.id) { mutableIntStateOf(-1) }
     var giftMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var currentUsername by remember(session?.userId) { mutableStateOf("creator") }
+    var creatorAvatarUrl by remember(video.userId) { mutableStateOf("") }
     var followLabel by remember(video.id, session?.userId) { mutableStateOf("") }
     var followBusy by remember(video.id, session?.userId) { mutableStateOf(false) }
     var followError by remember(video.id, session?.userId) { mutableStateOf<String?>(null) }
@@ -2605,6 +2606,23 @@ private fun NativeVideoCard(
             ).optJSONObject(0)
             currentUsername = profile?.optString("username")?.takeIf { it.isNotBlank() } ?: "creator"
         } catch (_: Exception) { }
+    }
+    LaunchedEffect(video.userId, session?.userId) {
+        if (video.userId.isBlank()) {
+            creatorAvatarUrl = ""
+            return@LaunchedEffect
+        }
+        try {
+            val profile = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=username,avatar_url&user_id=eq.\${Uri.encode(video.userId)}&limit=1",
+                session
+            ).optJSONObject(0)
+            creatorAvatarUrl = profile?.optString("avatar_url").orEmpty()
+                .takeIf { it.startsWith("https://") }.orEmpty()
+            profile?.optString("username")?.takeIf { it.isNotBlank() }?.let { currentUsername = it }
+        } catch (_: Exception) {
+            creatorAvatarUrl = ""
+        }
     }
     LaunchedEffect(video.userId, session?.userId) {
         val current = session ?: run { followLabel = ""; return@LaunchedEffect }
@@ -2997,11 +3015,35 @@ private fun NativeVideoCard(
                     Spacer(Modifier.height(10.dp))
                 }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(
-                        "@${video.username.ifBlank { "creator" }}",
-                        modifier = Modifier.weight(1f).then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f)
+                            .then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        if (creatorAvatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = creatorAvatarUrl,
+                                contentDescription = "Creator profile",
+                                modifier = Modifier.size(40.dp).clip(CircleShape)
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) { Text("👤") }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                "@${currentUsername.ifBlank { video.username.ifBlank { "creator" } }}",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text("View profile", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     if (followLabel.isNotBlank()) {
                         TextButton(
                             modifier = Modifier.height(30.dp),
