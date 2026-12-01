@@ -411,7 +411,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             followerProfiles = if (followerIds.isEmpty()) emptyList() else {
                 val idsFilter = Uri.encode("(" + followerIds.joinToString(",") + ")")
-                val rows = NativeSupabase.get("/rest/v1/profiles?select=user_id,username,full_name,avatar_url&user_id=in.$idsFilter&limit=1000", session)
+                val rows = NativeSupabase.get("/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url&user_id=in.$idsFilter&limit=1000", session)
                 (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
             }
             val followingRows = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000", session)
