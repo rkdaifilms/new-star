@@ -56,7 +56,6 @@ object NativeVideoUploadWork {
         location: String?,
         locationVisibility: String
     ): UUID {
-        validateVideoDuration(context, uri)
         val data = Data.Builder()
             .putString(KEY_URI, uri.toString())
             .putString(KEY_USER_ID, userId)
