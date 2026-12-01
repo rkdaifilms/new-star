@@ -923,7 +923,7 @@ Deno.serve(async (req: Request) => {
     }, 200, headers);
   }
 
-  if (!accountId || !token) return json({ error: "Cloudflare Stream is not configured. Ask the project owner to check the server-side Cloudflare secrets." }, 503, headers);
+  if (!accountId || cloudflareTokens.length === 0) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
   if (action === "stop") {
     if (!body.room_id) return json({ error: "Room ID is required." }, 400, headers);
     const { data, error } = await admin.from("live_rooms").update({
