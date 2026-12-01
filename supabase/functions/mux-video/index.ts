@@ -25,7 +25,6 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-rkdaifilms-8858.vercel.app",
   "https://new-star-nepal.netlify.app",
 ]);
-const MAX_VIDEO_BYTES = 5 * 1024 * 1024 * 1024;
 const MAX_VIDEO_SECONDS = 10 * 60;
 
 function cors(req: Request) {
@@ -164,8 +163,8 @@ Deno.serve(async (req: Request) => {
     if (action === "create-upload") {
       const size = Number(body?.size_bytes);
       const duration = Number(body?.duration_seconds);
-      if (!Number.isSafeInteger(size) || size < 1 || size > MAX_VIDEO_BYTES) {
-        return json({ error: "Video file must be between 1 byte and 5 GiB." }, 413, headers);
+      if (!Number.isSafeInteger(size) || size < 1) {
+        return json({ error: "Video file size could not be verified." }, 400, headers);
       }
       if (!Number.isInteger(duration) || duration < 1 || duration > MAX_VIDEO_SECONDS) {
         return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, headers);
