@@ -11,7 +11,7 @@
 <script src="./supabase-config.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
-body{background:#000;color:#fff;padding-bottom:75px}
+html{min-height:100%;overflow-y:auto;scroll-behavior:smooth}body{background:#000;color:#fff;padding:0 0 calc(24px + env(safe-area-inset-bottom));min-height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y}
 button,input,select,textarea{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -40,7 +40,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 #editorActions .primary{display:block;margin:0}
 
 .savebar{position:absolute;bottom:12px;left:5%;width:90%;z-index:10}
-.panel{border-radius:10px}
+.panel{border-radius:10px}#publishPanel{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin;scroll-margin-top:12px;padding-bottom:calc(20px + env(safe-area-inset-bottom))}#publishPanel label{margin-top:12px}#publishPanel .input,#publishPanel .select{min-height:46px;font-size:16px}#publishPanel textarea.input{min-height:104px;resize:vertical}#editorScreen{padding-bottom:24px}#editorActions .tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#editorActions .tool-grid button{margin:0;min-height:44px}#publishPanel:focus{outline:none}
 .panel-head{display:flex;justify-content:space-between;align-items:center}
 .close{background:#333;color:white;border:0;border-radius:50%;padding:6px 10px}
 .range{width:100%;accent-color:#fe2c55}
@@ -67,8 +67,8 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <div style="font-size:40px">🎬</div>
   <h2>New Star Video Studio</h2>
   <p>Camera से वीडियो रिकॉर्ड करें या Gallery से वीडियो चुनें। Shorts 60 सेकंड तक और Long Videos अधिकतम 10 मिनट तक हैं। Camera Recording की सीमा 10 मिनट है।</p>
-  <button class="primary" id="openCameraBtn">🎥 Open Camera Studio</button>
-  <button class="secondary" id="galleryBtn">📁 Select Gallery Video</button>
+  <button class="primary" id="openCameraBtn">1. 🎥 Open Camera Studio</button>
+  <button class="secondary" id="galleryBtn">1. 📁 Select Gallery Video</button>
   <input id="videoInput" type="file" accept="video/*" class="hidden">
  </div>
  <div class="home-modes">
@@ -100,7 +100,18 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 
  </div>
  <div id="editorActions">
-  <div class="editor-meta" id="editorMeta">Video select करें — पूरा frame preview में दिखेगा</div>
+  <div class="editor-meta" id="editorMeta">वीडियो प्रीव्यू</div>
+  <div class="tool-grid">
+   <button class="secondary" type="button" data-panel="trimPanel">Trim / Split Preview</button>
+   <button class="secondary" type="button" data-panel="cropPanel">Crop & Rotate</button>
+   <button class="secondary" type="button" data-panel="filterPanel">Filters</button>
+   <button class="secondary" type="button" data-panel="speedPanel">Speed</button>
+   <button class="secondary" type="button" data-panel="textPanel">Text & Subtitle</button>
+   <button class="secondary" type="button" data-panel="audioPanel">Audio / Music</button>
+   <button class="secondary" type="button" data-panel="copyrightPanel">Copyright</button>
+   <button class="secondary" type="button" data-panel="infoPanel">Video Info</button>
+   <button class="secondary" type="button" id="resetEditorButton">Reset Edits</button>
+  </div>
   <button class="primary" id="saveEditsButton">Continue to Upload</button>
  </div>
 
@@ -111,7 +122,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   <label>End Time (seconds)</label>
   <input class="input" id="trimEnd" type="number" min="0">
   <button class="primary" id="applyTrim">Preview Trim</button>
-  <p>यह Trim Preview है। स्थायी कटिंग के लिए Export Engine आवश्यक है।</p>
+  <p>Start और End समय चुनकर Preview देखें।</p>
  </section>
 
  <section id="cropPanel" class="panel hidden">
@@ -175,7 +186,7 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
   </div>
   <audio id="musicAudio" loop></audio>
   <audio id="voiceAudio"></audio>
-  <p>Music और Voice अभी Preview में चलते हैं; Exported Video में Mix नहीं होते।</p>
+  <p>चुना गया Music और Voice Preview के लिए उपलब्ध है। Publish से पहले बदलावों का Preview जाँचें।</p>
  </section>
 
  <section id="copyrightPanel" class="panel hidden">
@@ -192,37 +203,21 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
 
  <section id="publishPanel" class="panel hidden">
   <div class="panel-head"><h3>🚀 Publish Video</h3><button class="secondary" type="button" id="backToPreviewButton">← Back to Preview</button></div>
-  <label>Video Title</label>
-  <input class="input" id="videoTitle" maxlength="150" placeholder="वीडियो का Title">
-  <label>Description & Hashtags</label>
+  <label>2. Video Title *</label>
+  <input class="input" id="videoTitle" maxlength="150" autocomplete="off" placeholder="वीडियो का Title लिखें">
+  <label>3. Hashtags (अधिकतम 30)</label>
+  <input class="input" id="videoHashtags" maxlength="1000" autocomplete="off" placeholder="#NewStar #Music #Gaming">
+  <label>4. Description</label>
   <textarea class="input" id="videoDescription" rows="3" maxlength="4000" placeholder="वीडियो के बारे में लिखें"></textarea>
-  <label>Category</label>
-  <select class="select" id="videoCategory">
-   <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
-   <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
-  </select>
-  <label>Media Type</label>
-  <select class="select" id="mediaKind">
-   <option value="video">General Video</option>
-   <option value="movie">Film / Movie</option>
-   <option value="music">Song / Music Video</option>
-   <option value="story">Story / Documentary</option>
-  </select>
-  <label>Affiliate / Promotion Link (optional)</label>
-  <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
-  <label>Video Privacy</label>
+  <label>5. Video Size (अपने आप पढ़ा जाएगा)</label>
+  <input class="input" id="videoSizeDisplay" value="वीडियो चुनने के बाद अपने आप दिखेगा" readonly aria-readonly="true">
+  <label>6. Video Privacy</label>
   <select class="select" id="videoVisibility">
    <option value="public">🌍 Public — सभी देख सकते हैं</option>
-   <option value="unlisted">🔗 Unlisted — लिंक वाले (Private Account पर केवल approved followers)</option>
-   <option value="private">🔒 Private — केवल मैं देख सकता हूँ</option>
+   <option value="unlisted">🔗 Unlisted — लिंक वाले</option>
+   <option value="private">🔒 Private — केवल आप</option>
   </select>
-  <label>Audience Setting (Privacy से अलग)</label>
-  <select class="select" id="audienceType">
-   <option value="all">General Audience</option>
-   <option value="kids">Made for Kids</option>
-   <option value="adult">18+ Restricted Content</option>
-  </select>
-  <label>🌍 Video Location (दुनिया के किसी भी देश/शहर की जगह खोजें)</label>
+  <label>7. 🌍 Video Location (वैकल्पिक)</label>
   <input class="input" id="videoLocationSearch" type="search" maxlength="160" autocomplete="off" placeholder="City, region, country या address खोजें">
   <div id="videoLocationResults" class="status" role="listbox" aria-label="Location search results"></div>
   <div class="status" id="videoLocationSelected">कोई लोकेशन नहीं चुनी गई। लोकेशन जोड़ना वैकल्पिक है।</div>
@@ -231,9 +226,18 @@ label{display:block;color:#ccc;font-size:12px;margin-top:8px}
    <option value="public">🌍 Public location</option>
    <option value="hidden">🔒 Hide exact location from viewers</option>
   </select>
+  <label>8. Category</label>
+  <select class="select" id="videoCategory">
+   <option>Entertainment & Comedy</option><option>Music</option><option data-i18n="page.gaming">Gaming</option>
+   <option>Education & Tech</option><option>Vlogs & People</option><option>Shorts</option><option data-i18n="feed.reels">Reels</option>
+  </select>
+  <label>9. Affiliate / Social Media Link (optional)</label>
+  <input class="input" id="affiliateLink" type="url" placeholder="https://example.com">
+  <input type="hidden" id="mediaKind" value="video">
+  <input type="hidden" id="audienceType" value="all">
   <div class="status" id="publishStatus">वीडियो Publish करने के लिए Login आवश्यक है।</div>
   <progress id="uploadProgress" class="progress hidden" max="100"></progress>
-  <button class="primary" id="publishButton">🚀 Publish Video</button>
+  <button class="primary" id="publishButton">10. 🚀 Publish Video</button>
  </section>
 </section>
 </main>
@@ -509,6 +513,7 @@ async function loadVideo(file) {
  video.style.objectFit="contain";
  applyOutputFrame();
  $("editorMeta").textContent=metadata.width+" × "+metadata.height+" · "+getRatioLabel(metadata.width,metadata.height)+" · "+formatClock(metadata.duration)+" · "+(file.size/1048576).toFixed(1)+" MB";
+ $("videoSizeDisplay").value=(file.size/1048576).toFixed(2)+" MB ("+file.size.toLocaleString()+" bytes)";
  video.playbackRate = 1;
  inspectVideo();
  video.play().catch(() => {});
@@ -530,10 +535,7 @@ document.querySelectorAll("[data-panel]").forEach(button => {
 });
 document.querySelectorAll(".close").forEach(button => button.onclick = closePanels);
 $("backToPreviewButton").onclick = closePanels;
-document.addEventListener("pointerdown",e=>{
- const openPanel=document.querySelector(".panel:not(.hidden)");
- if(openPanel && !openPanel.contains(e.target)) closePanels();
-},true);
+// Panels stay open while the creator scrolls or fills fields; close only with panel close/back controls.
 
 /* Zoom and Rotate */
 document.querySelectorAll("[data-zoom]").forEach(button => {
@@ -753,6 +755,10 @@ locationInput.addEventListener("keydown", event => {
 });
 
 /* Supabase Publish */
+function parseVideoHashtags(value) {
+ const matches = String(value || "").match(/#?[\p{L}\p{N}_]+/gu) || [];
+ return [...new Set(matches.map(tag => "#"+tag.replace(/^#/, "").slice(0,50)))].slice(0,30);
+}
 async function publishVideo() {
  if (publishing) return;
  const button = $("publishButton");
@@ -783,8 +789,10 @@ async function publishVideo() {
   if(mediaInfo.duration>MAX_UPLOAD_SECONDS)throw new Error("10 मिनट से बड़ा वीडियो Publish नहीं हो सकता।");
 
   const title = $("videoTitle").value.trim();
+  const hashtags = parseVideoHashtags($("videoHashtags").value);
   const description = $("videoDescription").value.trim();
   const category = $("videoCategory").value;
+  if (!title) throw new Error("वीडियो का Title लिखना जरूरी है।");
   const audience = $("audienceType").value;
   const visibility = $("videoVisibility").value;
   const mediaKind=$("mediaKind").value;
@@ -796,7 +804,7 @@ async function publishVideo() {
   if (affiliate) {
    let link;
    try { link = new URL(affiliate); } catch { throw new Error("Affiliate Link सही नहीं है।"); }
-   if (!["http:","https:"].includes(link.protocol)) throw new Error("Affiliate Link में HTTP या HTTPS होना चाहिए।");
+   if (link.protocol !== "https:") throw new Error("Affiliate / Social Media Link में HTTPS होना चाहिए।");
   }
   const caption = [title,description].filter(Boolean).join("\n\n") || "New Star Video";
   let username = user.user_metadata?.username || user.user_metadata?.full_name ||
@@ -854,7 +862,7 @@ async function publishVideo() {
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
    user_id:user.id,video_url:videoUrl,video_provider:"cloudflare",provider_video_id:cloudflareVideoId,
    provider_status:"processing",caption,category,username:String(username),
-   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,
+   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,tags:hashtags,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
    video_type:videoType,processing_status:"processing",visibility,
    location_name:selectedMapboxLocation?.name || null,
@@ -888,6 +896,17 @@ async function publishVideo() {
  }
 }
 $("publishButton").onclick = publishVideo;
+
+document.querySelectorAll("#publishPanel input:not([type=hidden]),#publishPanel textarea,#publishPanel select").forEach(field=>{
+ field.addEventListener("focus",()=>{setTimeout(()=>field.scrollIntoView({behavior:"smooth",block:"center"}),180);});
+});
+
+$("resetEditorButton").onclick=()=>{
+ zoom=1;rotation=0;trimEnd=null;video.playbackRate=1;video.style.filter="none";video.style.transform="";video.style.objectFit="contain";
+ $("textInput").value="";updateText();$("videoVolume").value=100;$("musicVolume").value=40;$("voiceVolume").value=100;updateVolumes();
+ $("trimStart").value=0;$("trimEnd").value=Number.isFinite(video.duration)?video.duration.toFixed(2):0;
+ toast("Editor preview settings reset हो गईं।");
+};
 
 /* Cleanup */
 window.addEventListener("beforeunload",() => {

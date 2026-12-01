@@ -21,9 +21,19 @@ class NativeVideoUploadPolicyTest {
     fun metadataIsBoundedToWorkManagerSafeLimits() {
         assertEquals(300, NativeVideoUploadPolicy.bounded("x".repeat(500), NativeVideoUploadPolicy.MAX_TITLE_LENGTH).length)
         assertEquals(3500, NativeVideoUploadPolicy.bounded("x".repeat(4000), NativeVideoUploadPolicy.MAX_DESCRIPTION_LENGTH).length)
+        assertEquals(1000, NativeVideoUploadPolicy.bounded("x".repeat(1200), NativeVideoUploadPolicy.MAX_HASHTAGS_LENGTH).length)
         assertEquals(100, NativeVideoUploadPolicy.bounded("x".repeat(150), NativeVideoUploadPolicy.MAX_CATEGORY_LENGTH).length)
         assertEquals(1000, NativeVideoUploadPolicy.bounded("x".repeat(1200), NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH).length)
         assertEquals(2500, NativeVideoUploadPolicy.bounded("x".repeat(3000), NativeVideoUploadPolicy.MAX_LOCATION_LENGTH).length)
+    }
+
+    @Test
+    fun hashtagsAreNormalizedDeduplicatedAndLimitedToThirty() {
+        assertEquals(
+            listOf("#NewStar", "#नेपाल", "#gaming"),
+            NativeVideoUploadPolicy.normalizeHashtags("NewStar #नेपाल, #gaming #NewStar")
+        )
+        assertEquals(30, NativeVideoUploadPolicy.normalizeHashtags((1..40).joinToString(" ") { "#tag$it" }).size)
     }
 
     @Test

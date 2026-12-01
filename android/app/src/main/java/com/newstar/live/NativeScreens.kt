@@ -1918,6 +1918,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var selected by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
@@ -1954,6 +1955,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 selected = Uri.parse(savedDraft.optString("uri"))
                 title = savedDraft.optString("title")
                 description = savedDraft.optString("description")
+                hashtags = savedDraft.optString("hashtags")
                 category = savedDraft.optString("category", "General")
             }
             when (info.state) {
@@ -2055,7 +2057,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 10,800 sec (3 hours)"
+                "Gallery upload maximum: 600 sec (10 minutes)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
@@ -2106,7 +2108,9 @@ fun NativeUploadScreen(session: NativeSession) {
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
-                if (source == "camera") require(sourceDurationSeconds <= 600) { "Camera recording 10 मिनट से अधिक है। कृपया 10 मिनट या उससे छोटा वीडियो रिकॉर्ड करें।" }
+                require(sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS) {
+                    "Gallery और Camera दोनों से अधिकतम 10 मिनट का वीडियो अपलोड हो सकता है।"
+                }
             } finally {
                 retriever.release()
             }
@@ -2128,8 +2132,8 @@ fun NativeUploadScreen(session: NativeSession) {
             overlayTextPosition = "center"
             overlayTextX = 0f
             overlayTextY = 0f
+            inspectSelectedVideo(uri)
             videoInfoExpanded = false
-            videoInfoDetails = ""
             editing = true
             status = if (source == "camera") "Camera recording मिल गई। Native editor में बदलाव करके Publish करें।" else "वीडियो चुना गया। Trim, rotate या mute सेट करके Apply edits दबाएँ।"
         } catch (e: Exception) {
@@ -2153,6 +2157,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 selected = draftUri
                 title = draft.optString("title")
                 description = draft.optString("description")
+                hashtags = draft.optString("hashtags")
                 category = draft.optString("category", "General")
                 visibility = draft.optString("visibility", "public")
                 audienceType = draft.optString("audience_type", "all")
@@ -2298,8 +2303,8 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Native Video Upload", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2307,8 +2312,8 @@ fun NativeUploadScreen(session: NativeSession) {
             )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Native Camera Studio") }
+            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("1. Gallery से वीडियो चुनें") }
+            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("1. Camera Studio") }
         }
         Text(selected?.lastPathSegment ?: "कोई वीडियो नहीं चुना गया")
         if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
@@ -2738,28 +2743,34 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") })
-        Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("2. Video Title *") },
+            singleLine = true,
+            enabled = !uploading
+        )
+        OutlinedTextField(
+            value = hashtags,
+            onValueChange = { hashtags = it.take(NativeVideoUploadPolicy.MAX_HASHTAGS_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("3. Hashtags (comma or space separated)") },
+            supportingText = { Text("अधिकतम 30 hashtags; # अपने आप जोड़ा जाएगा।") },
+            enabled = !uploading
+        )
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("4. Description") }, minLines = 2, enabled = !uploading)
+        Text(
+            "5. Video Size · " + (videoInfoDetails.lineSequence().firstOrNull { it.startsWith("File size:") }?.removePrefix("File size: ") ?: "वीडियो चुनने के बाद अपने आप दिखेगा"),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text("6. Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
                 FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
             }
         }
-        Text("Audience", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("General") })
-            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
-        }
-        Text("Media Type", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
-                FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
-            }
-        }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate / Promotion HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
-        Text("Video Location · दुनिया भर की जगह खोजें", style = MaterialTheme.typography.titleSmall)
+        Text("7. Video Location · दुनिया भर की जगह खोजें (वैकल्पिक)", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
             onValueChange = {
@@ -2794,9 +2805,11 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
             FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
         }
+        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("8. Category") }, enabled = !uploading)
+        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("9. Affiliate / Social Media HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
+        Button(enabled = selected != null && title.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
             try {
                 if (uri.scheme == "content") {
@@ -2813,6 +2826,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     session.userId,
                     title,
                     description,
+                    hashtags,
                     category,
                     visibility,
                     audienceType,
@@ -2829,7 +2843,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 uploading = false
                 status = error.message ?: "Background upload शुरू नहीं हो सका।"
             }
-        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else "Publish Video") }
+        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else "10. Publish Video") }
         if (activeUploadWork != null) {
             TextButton(onClick = { NativeVideoUploadWork.cancel(context, session.userId) }) {
                 Text("Cancel background upload")
@@ -3139,11 +3153,12 @@ private object NativeUploadDraftStore {
 
 internal object NativeVideoUploader {
     suspend fun upload(
-        context: Context, uri: Uri, session: NativeSession, title: String, description: String,
+        context: Context, uri: Uri, session: NativeSession, title: String, description: String, hashtags: String,
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
+        require(title.isNotBlank()) { "वीडियो का Title लिखना जरूरी है।" }
         val queriedSize = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
@@ -3237,6 +3252,7 @@ internal object NativeVideoUploader {
             put("offset", 0L)
             put("title", title)
             put("description", description)
+            put("hashtags", hashtags)
             put("category", category)
             put("visibility", visibility)
             put("audience_type", audienceType)
@@ -3251,6 +3267,7 @@ internal object NativeVideoUploader {
         }
         draft.put("title", title)
         draft.put("description", description)
+        draft.put("hashtags", hashtags)
         draft.put("category", category)
         draft.put("visibility", visibility)
         draft.put("audience_type", audienceType)
@@ -3384,7 +3401,8 @@ internal object NativeVideoUploader {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
             put("video_provider", "cloudflare"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
-            put("caption", caption); put("category", category.trim().ifBlank { "General" })
+            put("caption", caption); put("tags", JSONArray(NativeVideoUploadPolicy.normalizeHashtags(hashtags)))
+            put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
             put("video_type", videoType)
@@ -3611,6 +3629,9 @@ fun NativeGamingScreen(
             onValueChange = gamingViewModel::setTitle,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Gaming room title") },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = MaterialTheme.colorScheme.primary
+            ),
             enabled = !state.preparing && !state.streaming
         )
         Button(
