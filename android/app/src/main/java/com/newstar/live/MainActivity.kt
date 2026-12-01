@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private val adConsentCanRequestAds = mutableStateOf(false)
     private val adPrivacyOptionsRequired = mutableStateOf(false)
     private var referralSyncInProgress = false
+    @Volatile private var adsSdkInitializationStarted = false
 
     private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val session = queuedGamingSession
@@ -221,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                 AdMobConsentManager(this@MainActivity).showPrivacyOptions { canRequest, required ->
                                     adConsentCanRequestAds.value = canRequest
                                     adPrivacyOptionsRequired.value = required
+                                    initializeGoogleMobileAdsIfAllowed()
                                 }
                             },
                             modifier = Modifier
@@ -239,10 +241,31 @@ class MainActivity : ComponentActivity() {
         AdMobConsentManager(this).refresh { canRequest, privacyRequired ->
             adConsentCanRequestAds.value = canRequest
             adPrivacyOptionsRequired.value = privacyRequired
+            initializeGoogleMobileAdsIfAllowed()
             android.util.Log.i(
                 "NewStarAdConsent",
                 "UMP updated: canRequestAds=$canRequest, privacyOptionsRequired=$privacyRequired"
             )
+        }
+    }
+
+    private fun initializeGoogleMobileAdsIfAllowed() {
+        if (!adConsentCanRequestAds.value || adsSdkInitializationStarted) return
+        adsSdkInitializationStarted = true
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                com.google.android.libraries.ads.mobile.sdk.MobileAds.initialize(
+                    this@MainActivity,
+                    com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
+                        .Builder(BuildConfig.ADMOB_APP_ID)
+                        .build()
+                ) {
+                    android.util.Log.i("NewStarAdConsent", "Google Mobile Ads SDK initialization completed.")
+                }
+            } catch (error: Exception) {
+                adsSdkInitializationStarted = false
+                android.util.Log.e("NewStarAdConsent", "Google Mobile Ads SDK initialization failed.", error)
+            }
         }
     }
 
