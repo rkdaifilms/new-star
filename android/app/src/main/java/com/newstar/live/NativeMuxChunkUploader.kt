@@ -18,9 +18,7 @@ import java.util.concurrent.TimeUnit
  * more chunks remain), not the TUS PATCH protocol.
  */
 internal object NativeMuxChunkUploader {
-    private const val SHORT_VIDEO_CHUNK_BYTES = 8L * 1024L * 1024L
-    private const val LARGE_VIDEO_CHUNK_BYTES = 4L * 1024L * 1024L
-    private const val LARGE_VIDEO_THRESHOLD_BYTES = 25L * 1024L * 1024L
+    private const val CHUNK_BYTES = 20L * 1024L * 1024L
     private const val PROGRESS_STEP_BYTES = 256L * 1024L
     private const val MAX_ATTEMPTS_PER_CHUNK = 3
     private val retryableStatuses = setOf(408, 429, 500, 502, 503, 504)
@@ -35,9 +33,7 @@ internal object NativeMuxChunkUploader {
         .followSslRedirects(false)
         .build()
 
-    fun chunkSizeBytes(totalBytes: Long): Long =
-        if (totalBytes <= LARGE_VIDEO_THRESHOLD_BYTES) SHORT_VIDEO_CHUNK_BYTES
-        else LARGE_VIDEO_CHUNK_BYTES
+    fun chunkSizeBytes(totalBytes: Long): Long = CHUNK_BYTES
 
     fun progressPercent(uploadedBytes: Long, totalBytes: Long): Int {
         if (totalBytes <= 0L) return 5
