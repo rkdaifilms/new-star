@@ -343,12 +343,18 @@ def main() -> None:
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
     worker = CopyrightWorker()
     interval = max(10, min(300, int(os.getenv("WORKER_POLL_SECONDS", "30"))))
+    idle_exit = max(30, min(900, int(os.getenv("WORKER_IDLE_EXIT_SECONDS", "180"))))
+    last_activity = time.monotonic()
     LOG.info("New Star copyright worker started; batch size=%s", worker.max_video_jobs)
     while True:
         try:
             count = worker.run_once()
             if count:
+                last_activity = time.monotonic()
                 LOG.info("Claimed and processed %s copyright jobs", count)
+            elif time.monotonic() - last_activity >= idle_exit:
+                LOG.info("Copyright queue idle for %s seconds; worker exiting cleanly", idle_exit)
+                return
         except Exception:
             LOG.exception("Copyright worker poll failed")
         time.sleep(interval)
