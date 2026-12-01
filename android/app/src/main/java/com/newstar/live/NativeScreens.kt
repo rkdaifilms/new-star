@@ -2108,7 +2108,9 @@ fun NativeUploadScreen(session: NativeSession) {
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
-                if (source == "camera") require(sourceDurationSeconds <= 600) { "Camera recording 10 मिनट से अधिक है। कृपया 10 मिनट या उससे छोटा वीडियो रिकॉर्ड करें।" }
+                require(sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS) {
+                    "Gallery और Camera दोनों से अधिकतम 10 मिनट का वीडियो अपलोड हो सकता है।"
+                }
             } finally {
                 retriever.release()
             }
@@ -3155,6 +3157,7 @@ internal object NativeVideoUploader {
         location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
+        require(title.isNotBlank()) { "वीडियो का Title लिखना जरूरी है।" }
         val queriedSize = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
