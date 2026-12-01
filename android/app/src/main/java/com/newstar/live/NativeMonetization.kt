@@ -57,6 +57,7 @@ fun NativeMonetizationScreen(
     var policyAccepted by remember { mutableStateOf(false) }
     var policyLoading by remember { mutableStateOf(true) }
     var ageVerificationBusy by remember { mutableStateOf(false) }
+    var showAgeVerificationConsent by remember { mutableStateOf(false) }
     var ageVerificationMessage by remember { mutableStateOf("") }
     var ageVerificationStatus by remember { mutableStateOf("not_started") }
     val scope = rememberCoroutineScope()
@@ -223,31 +224,7 @@ fun NativeMonetizationScreen(
                         Button(
                             enabled = !ageVerificationBusy && p?.ageVerified != true,
                             modifier = Modifier.weight(1f),
-                            onClick = {
-                                ageVerificationBusy = true
-                                ageVerificationMessage = ""
-                                scope.launch {
-                                    try {
-                                        val result = NativeSupabase.invokeFunction(
-                                            "creator-age-verification",
-                                            JSONObject().put("action", "start"),
-                                            session
-                                        )
-                                        val verificationUrl = result.optString("verification_url")
-                                        if (verificationUrl.isBlank()) {
-                                            ageVerificationStatus = result.optString("status", "pending")
-                                            ageVerificationMessage = "Verification session link नहीं मिला। Refresh करके दोबारा कोशिश करें।"
-                                        } else {
-                                            ageVerificationStatus = "pending"
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verificationUrl)))
-                                        }
-                                    } catch (e: Exception) {
-                                        ageVerificationMessage = e.message ?: "Trusted age verification शुरू नहीं हो सका।"
-                                    } finally {
-                                        ageVerificationBusy = false
-                                    }
-                                }
-                            }
+                            onClick = { showAgeVerificationConsent = true }
                         ) { Text(if (ageVerificationBusy) "Opening…" else if (ageVerificationStatus == "pending") "Continue verification" else "Start verification") }
                         OutlinedButton(
                             enabled = !ageVerificationBusy,
@@ -309,6 +286,62 @@ fun NativeMonetizationScreen(
             Text("Payment and payout setup is not enabled here. For any future financial account or payout configuration, an adult parent/guardian must manage the verified account. No payment or earnings are promised.",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+
+    if (showAgeVerificationConsent) {
+        AlertDialog(
+            onDismissRequest = { if (!ageVerificationBusy) showAgeVerificationConsent = false },
+            title = { Text("18+ verification · Privacy notice") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("यह जाँच केवल 18 वर्ष या उससे अधिक आयु के वयस्क creators के लिए है। यदि आपकी उम्र 18 वर्ष से कम है, तो आगे न बढ़ें और monetization उपलब्ध नहीं होगी।")
+                    Text("जाँच एक स्वतंत्र provider Yoti द्वारा की जाती है। Provider आपसे पहचान-पत्र और आवश्यक liveness/selfie जाँच माँग सकता है। यह सामग्री New Star पर upload या store नहीं होती; यह सीधे provider के सुरक्षित verification flow में process होती है।")
+                    Text("Yoti के अनुसार, Doc Scan से प्राप्त document/selfie data उसके UK data centre में session के दौरान process होता है; session पूरा होने पर हटाया जाता है। अधूरे session का data expiry के 25 घंटे बाद तक हटाया जाता है।")
+                    Text("New Star केवल provider reference, verification status और timestamps रखता है। आगे बढ़ने से पहले provider की privacy जानकारी पढ़ें।")
+                    Text("Provider privacy information: https://www.yoti.com/privacy/")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !ageVerificationBusy,
+                    onClick = {
+                        ageVerificationBusy = true
+                        ageVerificationMessage = ""
+                        scope.launch {
+                            try {
+                                val result = NativeSupabase.invokeFunction(
+                                    "creator-age-verification",
+                                    JSONObject().put("action", "start"),
+                                    session
+                                )
+                                val verificationUrl = result.optString("verification_url")
+                                if (verificationUrl.isBlank()) {
+                                    ageVerificationStatus = result.optString("status", "pending")
+                                    ageVerificationMessage = "Verification session link नहीं मिला। Refresh करके दोबारा कोशिश करें।"
+                                } else {
+                                    ageVerificationStatus = "pending"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verificationUrl)))
+                                    showAgeVerificationConsent = false
+                                }
+                            } catch (e: Exception) {
+                                ageVerificationMessage = e.message ?: "Trusted age verification शुरू नहीं हो सका।"
+                            } finally {
+                                ageVerificationBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (ageVerificationBusy) "Opening…" else "Continue to provider") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !ageVerificationBusy,
+                    onClick = { showAgeVerificationConsent = false }
+                ) { Text("Not now") }
+            }
+        )
     }
 
     if (showPolicyDialog) {
