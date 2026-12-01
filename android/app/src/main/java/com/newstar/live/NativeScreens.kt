@@ -487,6 +487,15 @@ fun NativeProfileScreen(
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "Profile photo — tap to enlarge",
+                        modifier = Modifier.size(84.dp).clip(CircleShape)
+                            .clickable { showAvatarPreview = true },
+                        contentScale = ContentScale.Crop
+                    )
+                }
                 Column(Modifier.weight(1f)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
                     Text("@$username")
