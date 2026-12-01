@@ -75,6 +75,14 @@ Send a signed request such as:
 
 For `match_found`, include only concise title/artist/ISRC/score metadata. A fingerprint match alone is not a legal claim. Matching, inconclusive, and failed videos remain private for review. A passed no-match scan restores the video's saved visibility through one atomic SQL transaction, while the creator's rights declaration remains required.
 
+## Scheduled worker setup
+
+The repository includes `.github/workflows/copyright-media-worker-run.yml`. GitHub scheduled workflows run from the repository's default branch, so this workflow becomes automatic only after the branch is merged there. It polls every five minutes, runs FFmpeg on a trusted hosted runner, and exits after the queue has been idle for three minutes.
+
+Before enabling it, add a GitHub Actions repository secret named `COPYRIGHT_MEDIA_WORKER_SECRET` with the exact same value configured as the Supabase Edge Function secret. Do not paste that value into chat or commit it. Optional Cloudflare secrets are `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_TOKEN`; Mux API and signing credentials, plus ACRCloud credentials, remain server-side in Supabase.
+
+The worker is not active just because its workflow file exists. Confirm the secret is present, merge the workflow to the default branch, run one manual dispatch, and verify a test scan completes before enabling production queueing.
+
 ## Not yet live
 
 The queue, SQL claim RPC, signed callback endpoint, and playback gate are deployed. The ACRCloud identification adapter is deployed in the signed worker API and expects `ACRCLOUD_HOST`, `ACRCLOUD_ACCESS_KEY`, and `ACRCLOUD_ACCESS_SECRET` as server-side secrets. It accepts exactly two bounded base64 audio samples through the signed `identify` action and reports `passed` only when both provider responses explicitly return the no-result code. Unknown/provider failures are saved as `inconclusive` and keep the video private. The actual Cloudflare media extraction worker/scheduler, Cloudflare download permission, `COPYRIGHT_MEDIA_WORKER_SECRET`, and ACRCloud provider secrets have not yet been verified/configured. The latest claim-attempt fencing migration and matching Edge Function source are committed to the feature branch but are not yet applied/deployed together in production; the deployed Edge Function is still on its previous contract. Roll out the SQL migration and matching Edge Function as a coordinated change while no worker is processing jobs. Until the worker and secrets exist, new Cloudflare videos remain private and cannot become publicly playable through the video URL endpoint. Do not mark this integration as live or bypass the hold.
