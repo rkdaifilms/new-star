@@ -13,6 +13,18 @@ object NativeVideoUploadPolicy {
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
     const val MAX_RETRY_ATTEMPTS = 4
+    const val MAX_VIDEO_DURATION_SECONDS = 600
+    const val SHORTS_MAX_DURATION_SECONDS = 60
+
+    fun videoTypeForDuration(durationSeconds: Double): String {
+        require(durationSeconds.isFinite() && durationSeconds > 0.0) {
+            "Video duration must be greater than zero."
+        }
+        require(durationSeconds <= MAX_VIDEO_DURATION_SECONDS) {
+            "Video duration cannot exceed 10 minutes."
+        }
+        return if (durationSeconds <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
+    }
 
     fun uniqueWorkName(userId: String): String {
         val normalized = userId.trim()

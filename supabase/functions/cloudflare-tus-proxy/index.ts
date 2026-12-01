@@ -6,8 +6,7 @@ const ALLOWED_ORIGINS = new Set([
   "https://new-star-delta.vercel.app",
   "https://new-star-nepal.netlify.app",
 ]);
-const MAX_FILE_BYTES = 29 * 1000 * 1000 * 1000; // Cloudflare Stream accepts files smaller than 30 GB.
-const MAX_DURATION_SECONDS = 3 * 60 * 60;
+const MAX_DURATION_SECONDS = 10 * 60;
 
 function corsHeaders(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
@@ -74,8 +73,8 @@ Deno.serve(async (req: Request) => {
   if (!uploadLengthHeader || !/^\d+$/.test(uploadLengthHeader)) return json({ error: "Upload-Length is required." }, 400, cors);
 
   const uploadLength = Number(uploadLengthHeader);
-  if (!Number.isSafeInteger(uploadLength) || uploadLength <= 0 || uploadLength > MAX_FILE_BYTES) {
-    return json({ error: "Maximum upload size is 29 GB per video." }, 413, cors);
+  if (!Number.isSafeInteger(uploadLength) || uploadLength <= 0) {
+    return json({ error: "Upload-Length must be a positive safe integer." }, 400, cors);
   }
 
   const metadata = new Map<string, string>();
@@ -87,7 +86,7 @@ Deno.serve(async (req: Request) => {
   const durationEncoded = metadata.get("maxDurationSeconds");
   const durationSeconds = durationEncoded ? Number(decodeMetadataValue(durationEncoded)) : NaN;
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
-    return json({ error: "Video duration must be between 1 second and 3 hours." }, 400, cors);
+    return json({ error: "Video duration must be between 1 second and 10 minutes." }, 400, cors);
   }
 
   const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
