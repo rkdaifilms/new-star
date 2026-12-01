@@ -129,36 +129,6 @@ fun NativeAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    fun enqueueVideoUpload(uri: Uri) {
-        if (uri.scheme == "content") {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-        }
-        NativeVideoUploadWork.enqueue(
-            context,
-            uri,
-            session.userId,
-            title,
-            description,
-            hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }
-                .filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
-            category,
-            visibility,
-            audienceType,
-            mediaKind,
-            affiliateLink,
-            selectedLocation?.toString(),
-            locationVisibility
-        )
-        uploading = true
-        hasRecoverableUpload = true
-        progress = 0
-        status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
-    }
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
@@ -491,7 +461,7 @@ fun NativeProfileScreen(
                 }
                 Box {
                     IconButton(onClick = { showMainMenu = true }) {
-                        Text("⚙", style = MaterialTheme.typography.headlineMedium)
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
                     }
                     DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                         DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
@@ -2433,6 +2403,36 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     val scope = rememberCoroutineScope()
+    fun enqueueVideoUpload(uri: Uri) {
+        if (uri.scheme == "content") {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        NativeVideoUploadWork.enqueue(
+            context,
+            uri,
+            session.userId,
+            title,
+            description,
+            hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }
+                .filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
+            category,
+            visibility,
+            audienceType,
+            mediaKind,
+            affiliateLink,
+            selectedLocation?.toString(),
+            locationVisibility
+        )
+        uploading = true
+        hasRecoverableUpload = true
+        progress = 0
+        status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
+    }
     LaunchedEffect(session.accessToken) {
         try {
             val rows = NativeSupabase.get(
@@ -2531,7 +2531,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
                 Box {
                     IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                        Text("⚙", style = MaterialTheme.typography.headlineMedium)
                     }
                     DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
                         DropdownMenuItem(
