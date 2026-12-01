@@ -49,10 +49,10 @@ internal class NativeWhepViewer private constructor(
     private val egl: EglBase,
     private val peer: PeerConnection,
     private val resourceUrl: String,
-    private val videoTrack: AtomicReference<VideoTrack?>
+    private val videoTrack: AtomicReference<VideoTrack?>,
+    private val rendererRef: AtomicReference<SurfaceViewRenderer?>
 ) {
     private val stopped = AtomicBoolean(false)
-    private val rendererRef = AtomicReference<SurfaceViewRenderer?>()
 
     fun attachRenderer(renderer: SurfaceViewRenderer) {
         if (stopped.get()) return
@@ -146,6 +146,7 @@ internal class NativeWhepViewer private constructor(
             val gathered = CompletableDeferred<Unit>()
             val connected = CompletableDeferred<Unit>()
             val remoteVideo = AtomicReference<VideoTrack?>(null)
+            val remoteRenderer = AtomicReference<SurfaceViewRenderer?>(null)
             var peer: PeerConnection? = null
             try {
                 val iceServers = listOf(
@@ -177,10 +178,16 @@ internal class NativeWhepViewer private constructor(
                     override fun onDataChannel(channel: org.webrtc.DataChannel) {}
                     override fun onRenegotiationNeeded() {}
                     override fun onAddTrack(receiver: org.webrtc.RtpReceiver, streams: Array<out org.webrtc.MediaStream>) {
-                        (receiver.track() as? VideoTrack)?.let { remoteVideo.set(it) }
+                        (receiver.track() as? VideoTrack)?.let { track ->
+                            remoteVideo.set(track)
+                            remoteRenderer.get()?.let { renderer -> track.addSink(renderer) }
+                        }
                     }
                     override fun onTrack(transceiver: RtpTransceiver) {
-                        (transceiver.receiver.track() as? VideoTrack)?.let { remoteVideo.set(it) }
+                        (transceiver.receiver.track() as? VideoTrack)?.let { track ->
+                            remoteVideo.set(track)
+                            remoteRenderer.get()?.let { renderer -> track.addSink(renderer) }
+                        }
                     }
                     override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
                         if (state == PeerConnection.PeerConnectionState.CONNECTED && !connected.isCompleted) connected.complete(Unit)
@@ -222,7 +229,7 @@ internal class NativeWhepViewer private constructor(
                 }
                 setDescription(peer, SessionDescription(SessionDescription.Type.ANSWER, response.second), false)
                 withTimeout(25000) { connected.await() }
-                NativeWhepViewer(factory, egl, peer, response.first, remoteVideo)
+                NativeWhepViewer(factory, egl, peer, response.first, remoteVideo, remoteRenderer)
             } catch (error: Exception) {
                 runCatching { peer?.close(); peer?.dispose() }
                 runCatching { factory.dispose() }
