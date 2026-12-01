@@ -102,7 +102,7 @@ Deno.test("copyright scanner validates catalog music rights and fails closed for
   }
 });
 
-Deno.test("native video selection resets old copyright approval and carries the fresh scan into background upload", async () => {
+Deno.test("native upload does not run synchronous copyright scanning; scan is deferred to feed distribution", async () => {
   const native = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeScreens.kt", import.meta.url));
   const selectIndex = native.indexOf("fun acceptSelectedVideo");
   if (selectIndex < 0) throw new Error("Native video selection handler missing");
@@ -116,23 +116,20 @@ Deno.test("native video selection resets old copyright approval and carries the 
   }
   const worker = await Deno.readTextFile(new URL("../android/app/src/main/java/com/newstar/live/NativeVideoUploadWorker.kt", import.meta.url));
   for (const required of [
-    "NativeCopyrightScan.scan(",
-    "async(Dispatchers.IO)",
-    "requirePublishableScanSession()",
-    "checkScan = {",
-    "beforeFinalize = { requirePublishableScanSession() }"
+    "Copyright scanning is deliberately not run during upload.",
+    "resolveCopyrightScanSession(): String? = null",
+    "beforeFinalize = { resolveCopyrightScanSession() }"
   ]) {
-    if (!worker.includes(required)) throw new Error("Parallel native scan/upload wiring missing: " + required);
+    if (!worker.includes(required)) throw new Error("Deferred native upload wiring missing: " + required);
+  }
+  for (const forbidden of ["NativeCopyrightScan.scan(", "requirePublishableScanSession()", "checkScan = {"]) {
+    if (worker.includes(forbidden)) throw new Error("Synchronous copyright gate must not run during upload: " + forbidden);
   }
   for (const required of [
-    "Upload के साथ Copyright Scan भी चल रहा है",
-    "जाँच पूरी होने तक वीडियो Public नहीं होगा"
+    "पहले 200 अलग-अलग feed दर्शकों तक पहुँचने के बाद इस वीडियो की Copyright जाँच होगी।",
+    "Copyright जाँच पहले 200 feed दर्शकों के बाद होगी"
   ]) {
-    if (!native.includes(required)) throw new Error("Upload screen parallel scan status missing: " + required);
-  }
-  const scanner = await Deno.readTextFile(new URL("../supabase/functions/copyright-scan/index.ts", import.meta.url));
-  if (!scanner.includes("Date.now() + 24 * 60 * 60 * 1000")) {
-    throw new Error("Copyright scan session must remain valid for resumable large uploads");
+    if (!native.includes(required)) throw new Error("Deferred copyright status missing from upload screen: " + required);
   }
 });
 
