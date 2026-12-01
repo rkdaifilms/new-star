@@ -40,6 +40,39 @@ class NativeVideoUploadPolicyTest {
     }
 
     @Test
+    fun durationPolicyRejectsZeroNegativeAndNonFiniteDurations() {
+        listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach { duration ->
+            assertFalse(
+                "Expected invalid duration to be rejected: $duration",
+                runCatching { NativeVideoUploadPolicy.videoTypeForDuration(duration) }.isSuccess
+            )
+        }
+    }
+
+    @Test
+    fun legacyVideoClassificationPrefersExplicitType() {
+        assertEquals("short", NativeVideoUploadPolicy.resolveVideoType("short", 180.0, 1920, 1080))
+        assertEquals("long", NativeVideoUploadPolicy.resolveVideoType("long", 30.0, 1080, 1920))
+    }
+
+    @Test
+    fun legacyVideoClassificationUsesDurationBeforeOrientation() {
+        assertEquals("short", NativeVideoUploadPolicy.resolveVideoType(null, 60.0, 1920, 1080))
+        assertEquals("long", NativeVideoUploadPolicy.resolveVideoType(null, 60.01, 1080, 1920))
+    }
+
+    @Test
+    fun legacyVideoClassificationUsesOrientationWhenDurationIsMissing() {
+        assertEquals("short", NativeVideoUploadPolicy.resolveVideoType("", null, 1080, 1920))
+        assertEquals("long", NativeVideoUploadPolicy.resolveVideoType(null, 0.0, 1920, 1080))
+    }
+
+    @Test
+    fun legacyVideoClassificationDefaultsToLongWhenMetadataIsMissing() {
+        assertEquals("long", NativeVideoUploadPolicy.resolveVideoType(null, null, 0, 0))
+    }
+
+    @Test
     fun ioErrorsAreRetriedOnlyWithinAttemptBudget() {
         val error = IOException("socket disconnected")
         assertTrue(NativeVideoUploadPolicy.shouldRetry(error, 0))

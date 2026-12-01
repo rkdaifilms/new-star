@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -52,11 +54,33 @@ fun NativeMonetizationScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    var policyAccepted by remember { mutableStateOf(false) }
+    var policyLoading by remember { mutableStateOf(true) }
+    var ageVerificationBusy by remember { mutableStateOf(false) }
+    var showAgeVerificationConsent by remember { mutableStateOf(false) }
+    var ageVerificationMessage by remember { mutableStateOf("") }
+    var ageVerificationStatus by remember { mutableStateOf("not_started") }
+    val scope = rememberCoroutineScope()
+    var policyBusy by remember { mutableStateOf(false) }
+    var policyError by remember { mutableStateOf("") }
+    var showPolicyDialog by remember { mutableStateOf(false) }
+    val policyVersion = "newstar-creator-monetization-2026-12-v1"
 
     LaunchedEffect(session.userId, refresh) {
         loading = true
         error = ""
         try {
+            ageVerificationMessage = ""
+            try {
+                val ageState = NativeSupabase.invokeFunction(
+                    "creator-age-verification",
+                    JSONObject().put("action", "status"),
+                    session
+                )
+                ageVerificationStatus = ageState.optString("status", if (ageState.optBoolean("verified")) "approved" else "not_started")
+            } catch (ageError: Exception) {
+                ageVerificationMessage = ageError.message ?: "Age verification status अभी उपलब्ध नहीं है।"
+            }
             val pRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_monetization_progress", JSONObject(), session)
             val fRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_feature_access", JSONObject(), session)
             val p = JSONObject(pRaw)
@@ -73,6 +97,23 @@ fun NativeMonetizationScreen(
         } catch (e: Exception) {
             error = e.message ?: "Creator progress सत्यापित नहीं हो पाया।"
         } finally { loading = false }
+    }
+
+    LaunchedEffect(session.userId, refresh) {
+        policyLoading = true
+        policyError = ""
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/creator_monetization_policy_acceptances?select=policy_version&user_id=eq.${Uri.encode(session.userId)}&policy_version=eq.${Uri.encode(policyVersion)}&limit=1",
+                session
+            )
+            policyAccepted = rows.length() > 0
+        } catch (e: Exception) {
+            policyAccepted = false
+            policyError = e.message ?: "Creator policy acceptance status लोड नहीं हुआ।"
+        } finally {
+            policyLoading = false
+        }
     }
 
     LaunchedEffect(session.userId, refresh) {
@@ -163,6 +204,53 @@ fun NativeMonetizationScreen(
             Text("5,000 genuine followers plus either 1,000 eligible public long-video watch hours OR 300,000 eligible public Shorts views in the last 60 days: video/ads monetization review route.")
             Text("Monetization review requires the creator to be 18+, verified age/identity, verified email or phone, original public content and policy compliance. Meeting thresholds does not guarantee approval or earnings.")
         }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Trusted 18+ Age Verification", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        when {
+                            p?.ageVerified == true -> "Verified by the independent age-check provider. New Star stores only the pass/fail result and provider reference—not your ID image or date of birth."
+                            ageVerificationStatus == "pending" -> "Verification pending. Finish only if you are an eligible adult creator, then return here and refresh."
+                            ageVerificationStatus == "rejected" -> "The provider did not verify 18+. Monetization remains locked. If you are an adult and believe this is an error, contact provider support."
+                            else -> "An independent provider checks whether the account holder is 18+. Under-18 creators are not eligible and must not try to access adult monetization."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (ageVerificationMessage.isNotBlank()) {
+                        Text(ageVerificationMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !ageVerificationBusy && p?.ageVerified != true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { showAgeVerificationConsent = true }
+                        ) { Text(if (ageVerificationBusy) "Opening…" else if (ageVerificationStatus == "pending") "Continue verification" else "Start verification") }
+                        OutlinedButton(
+                            enabled = !ageVerificationBusy,
+                            onClick = { refresh++ }
+                        ) { Text("Refresh") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Creator Monetization Rules", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (policyAccepted) "Policy version v1 accepted and saved for this account."
+                        else "Rules अभी पढ़ सकते हैं। Acceptance और monetization application तभी उपलब्ध होंगे जब New Star का trusted 18+ age/identity verification लागू होगा।",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (policyLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (policyError.isNotBlank()) Text(policyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { showPolicyDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("View Monetization Rules")
+                    }
+                }
+            }
+        }
         item { Text("Creator Features", style = MaterialTheme.typography.titleLarge) }
         item { HubRow("LIVE & LIVE Gaming", "Live creator access is controlled by verified account eligibility.", if (liveAccess) "Unlocked" else "Locked / not verified") }
         item { HubRow("LIVE Gifts & Treasure Box", "Old catalogue is preview-only; secure send/claim route must be active.", if (liveGiftAccess) "Access flag on" else "Setup / eligibility pending") }
@@ -198,6 +286,129 @@ fun NativeMonetizationScreen(
             Text("Payment and payout setup is not enabled here. For any future financial account or payout configuration, an adult parent/guardian must manage the verified account. No payment or earnings are promised.",
                 style = MaterialTheme.typography.bodySmall)
         }
+    }
+
+    if (showAgeVerificationConsent) {
+        AlertDialog(
+            onDismissRequest = { if (!ageVerificationBusy) showAgeVerificationConsent = false },
+            title = { Text("18+ verification · Privacy notice") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("यह जाँच केवल 18 वर्ष या उससे अधिक आयु के वयस्क creators के लिए है। यदि आपकी उम्र 18 वर्ष से कम है, तो आगे न बढ़ें और monetization उपलब्ध नहीं होगी।")
+                    Text("जाँच एक स्वतंत्र provider Yoti द्वारा की जाती है। Provider आपसे पहचान-पत्र और आवश्यक liveness/selfie जाँच माँग सकता है। यह सामग्री New Star पर upload या store नहीं होती; यह सीधे provider के सुरक्षित verification flow में process होती है।")
+                    Text("Yoti के अनुसार, Doc Scan से प्राप्त document/selfie data उसके UK data centre में session के दौरान process होता है; session पूरा होने पर हटाया जाता है। अधूरे session का data expiry के 25 घंटे बाद तक हटाया जाता है।")
+                    Text("New Star केवल provider reference, verification status और timestamps रखता है। आगे बढ़ने से पहले provider की privacy जानकारी पढ़ें।")
+                    Text("Provider privacy information: https://www.yoti.com/privacy/")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !ageVerificationBusy,
+                    onClick = {
+                        ageVerificationBusy = true
+                        ageVerificationMessage = ""
+                        scope.launch {
+                            try {
+                                val result = NativeSupabase.invokeFunction(
+                                    "creator-age-verification",
+                                    JSONObject().put("action", "start"),
+                                    session
+                                )
+                                val verificationUrl = result.optString("verification_url")
+                                if (verificationUrl.isBlank()) {
+                                    ageVerificationStatus = result.optString("status", "pending")
+                                    ageVerificationMessage = "Verification session link नहीं मिला। Refresh करके दोबारा कोशिश करें।"
+                                } else {
+                                    ageVerificationStatus = "pending"
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verificationUrl)))
+                                    showAgeVerificationConsent = false
+                                }
+                            } catch (e: Exception) {
+                                ageVerificationMessage = e.message ?: "Trusted age verification शुरू नहीं हो सका।"
+                            } finally {
+                                ageVerificationBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (ageVerificationBusy) "Opening…" else "Continue to provider") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !ageVerificationBusy,
+                    onClick = { showAgeVerificationConsent = false }
+                ) { Text("Not now") }
+            }
+        )
+    }
+
+    if (showPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!policyBusy) showPolicyDialog = false },
+            title = { Text("New Star Creator Monetization Rules") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Policy version: $policyVersion", style = MaterialTheme.typography.labelSmall)
+                    Text("ये New Star के creator rules हैं। ये Google की official policy का विकल्प नहीं हैं और AdMob approval या कमाई की guarantee नहीं देते।")
+                    Text("1. Genuine audience: bots, purchased views, fake followers, fake likes/comments, automated playback या engagement exchange इस्तेमाल न करें।")
+                    Text("2. Ads पर clicks: अपने ads पर खुद click न करें, दूसरों से click करने को न कहें, click के बदले reward न दें और ads को Like/Comment/Share या playback controls के पास भ्रामक तरीके से न रखें।")
+                    Text("3. Invalid traffic: repeated/forced ad impressions, hidden ads, scripts, refresh loops या किसी भी तरह ad activity बढ़ाने की कोशिश मना है।")
+                    Text("4. Original content: वही video, music, image और material publish करें जिसके rights आपके पास हों या जिसकी अनुमति हो। Copyright complaint या unresolved rights issue पर monetization रोकी जा सकती है।")
+                    Text("5. Safe content: illegal, deceptive, hateful, exploitative या अन्यथा advertiser-ineligible content पर ads सीमित या बंद हो सकते हैं। Comments और अन्य user-generated content भी moderation के दायरे में हैं।")
+                    Text("6. Honest promotion: sponsorship, paid promotion और affiliate relationship को साफ़ disclose करें। Misleading claims या fake giveaways न करें।")
+                    Text("7. Revenue: views, followers या ad requests से निश्चित payment का वादा नहीं है। Ad revenue केवल valid, finalized reporting और applicable adjustments के बाद तय होगा।")
+                    Text("8. Enforcement: उल्लंघन की गंभीरता के अनुसार content removal, warning, ad restriction, monetization suspension या account action हो सकता है। गलती लगे तो in-app Help Center में review/appeal request भेजें; appeal outcome की guarantee नहीं है।")
+                    Text("9. Eligibility: New Star monetization application के लिए account holder का 18+ होना, age/identity verification, verified contact, eligible original public content और policy review आवश्यक हैं।")
+                    Text("10. Google rules: Google Publisher Policies, AdMob Policies and Restrictions तथा Invalid Traffic rules भी लागू होते हैं। New Star की यह सूची उनका पूरा पुनर्लेखन नहीं है।")
+                    Text("Google policy links:")
+                    Text("• https://support.google.com/admob/answer/6128543")
+                    Text("• https://support.google.com/admob/answer/3342054")
+                    Text("• https://support.google.com/admob/answer/10502938")
+                    Text("स्वीकार करने से पहले पढ़ें: acceptance केवल verified 18+ account holder के लिए है।")
+                    if (policyError.isNotBlank()) Text(policyError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !policyBusy && !policyLoading && p?.ageVerified == true && !policyAccepted,
+                    onClick = {
+                        policyBusy = true
+                        policyError = ""
+                        scope.launch {
+                            try {
+                                NativeSupabase.post(
+                                    "/rest/v1/rpc/accept_creator_monetization_policy",
+                                    JSONObject(),
+                                    session
+                                )
+                                policyAccepted = true
+                                showPolicyDialog = false
+                                refresh++
+                            } catch (e: Exception) {
+                                policyError = e.message ?: "Policy acceptance save नहीं हुआ।"
+                            } finally {
+                                policyBusy = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(when {
+                        policyAccepted -> "Already accepted"
+                        p?.ageVerified != true -> "18+ age verification required"
+                        policyBusy -> "Saving…"
+                        else -> "I have read and accept"
+                    })
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPolicyDialog = false }, enabled = !policyBusy) { Text("Close") }
+            }
+        )
     }
 
     if (showReferralDialog) {

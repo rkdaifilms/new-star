@@ -439,6 +439,38 @@ object NativeSupabase {
     suspend fun get(path: String, session: NativeSession? = null): JSONArray =
         withContext(Dispatchers.IO) { JSONArray(request("GET", path, token = session?.accessToken)) }
 
+    /**
+     * Reads an exact PostgREST row count without downloading every matching row.
+     * Uses HEAD + Prefer: count=exact and a one-row range; RLS is still applied
+     * by PostgREST for the supplied authenticated session.
+     */
+    suspend fun countRows(path: String, session: NativeSession): Long = withContext(Dispatchers.IO) {
+        require(path.startsWith("/rest/v1/")) { "Count केवल Supabase REST tables पर किया जा सकता है।" }
+        val connection = (URL("$SUPABASE_URL$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = "HEAD"
+            connectTimeout = 20000
+            readTimeout = 30000
+            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Prefer", "count=exact")
+            setRequestProperty("Range-Unit", "items")
+            setRequestProperty("Range", "0-0")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw NativeSupabaseHttpException(code, "Supabase count request failed ($code)")
+            }
+            val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+            val total = contentRange.substringAfterLast("/", "").toLongOrNull()
+                ?: throw IllegalStateException("Supabase ने exact row count नहीं लौटाया।")
+            total
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun getRange(path: String, session: NativeSession, from: Int, to: Int): JSONArray =
         withContext(Dispatchers.IO) {
             require(from >= 0 && to >= from)
