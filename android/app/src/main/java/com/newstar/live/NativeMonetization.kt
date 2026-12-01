@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -16,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.time.Instant
 
 private data class MonetizationProgress(
     val followers: Long = 0,
@@ -282,8 +283,7 @@ fun NativeMonetizationScreen(
                                     "/rest/v1/creator_monetization_policy_acceptances?on_conflict=user_id,policy_version",
                                     JSONObject()
                                         .put("user_id", session.userId)
-                                        .put("policy_version", policyVersion)
-                                        .put("accepted_at", Instant.now().toString()),
+                                        .put("policy_version", policyVersion),
                                     session
                                 )
                                 policyAccepted = true
