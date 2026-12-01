@@ -116,3 +116,18 @@ Deno.test("Mux copyright scanning is queued after 200 distinct feed viewers and 
     if (!bridge.includes(required)) throw new Error("Mux audio copyright bridge missing: " + required);
   }
 });
+
+Deno.test("three-minute Short format is consistent across feed views and monetization", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261201130000_align_three_minute_shorts_monetization.sql", import.meta.url));
+  for (const required of [
+    "v_declared_video_type",
+    "v_declared_video_type=''short''",
+    "v_declared_video_type=''long''",
+    "coalesce(v_duration,0)<=180",
+    "v_duration between 1 and 10800",
+    "v.duration_seconds BETWEEN 1 AND 180",
+    "d.video_type=''short''"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Three-minute Short monetization alignment missing: " + required);
+  }
+});
