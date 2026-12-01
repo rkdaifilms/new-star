@@ -466,7 +466,15 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             Box {
                 TextButton(onClick = { showMainMenu = true }) { Text("⋮") }
                 DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                    DropdownMenuItem(text = { Text("Main Settings") }, onClick = {
+                    DropdownMenuItem(text = { Text("Edit Profile") }, onClick = {
+                        showMainMenu = false
+                        editing = true
+                    })
+                    DropdownMenuItem(text = { Text("Refresh Profile") }, onClick = {
+                        showMainMenu = false
+                        refresh++
+                    })
+                    DropdownMenuItem(text = { Text("Settings") }, onClick = {
                         showMainMenu = false
                         onOpenSettings()
                     })
