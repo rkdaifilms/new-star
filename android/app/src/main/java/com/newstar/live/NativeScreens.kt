@@ -2642,7 +2642,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 context.contentResolver.openAssetFileDescriptor(sourceUri, "r")?.use { it.length } ?: -1L
             }.getOrDefault(-1L)
             val expectedSize = listOf(queriedSize, descriptorSize).firstOrNull { it > 0 } ?: -1L
-            require(expectedSize <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
             val stat = android.os.StatFs(root.absolutePath)
             require(stat.availableBytes >= (if (expectedSize > 0) expectedSize else 64L * 1024 * 1024) + 64L * 1024 * 1024) {
                 "फोन में वीडियो की सुरक्षित कॉपी बनाने के लिए पर्याप्त खाली जगह नहीं है।"
@@ -2659,7 +2658,6 @@ fun NativeUploadScreen(session: NativeSession) {
                             val count = inputStream.read(buffer)
                             if (count < 0) break
                             total += count
-                            require(total <= 5L * 1024 * 1024 * 1024) { "वीडियो 5 GiB से बड़ा है।" }
                             output.write(buffer, 0, count)
                         }
                         require(total > 0L && (expectedSize <= 0L || total == expectedSize)) {
@@ -4289,7 +4287,14 @@ internal object NativeVideoUploader {
         var videoFile = cachedPath.takeIf { it.isNotBlank() }
             ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
         val cacheRoot = context.cacheDir.canonicalFile
-        if (streamId.isBlank() && (videoFile == null || !videoFile.exists() || videoFile.length() != size ||
+        val directFile = if (uri.scheme == "file") {
+            uri.path?.let { runCatching { File(it).canonicalFile }.getOrNull() }
+        } else null
+        if (streamId.isBlank() && directFile != null && directFile.isFile && directFile.length() == size) {
+            // A provider fallback already created a durable app-private file.
+            // Upload it directly instead of copying the same multi-GB video again.
+            videoFile = directFile
+        } else if (streamId.isBlank() && (videoFile == null || !videoFile.exists() || videoFile.length() != size ||
             videoFile.parentFile != cacheRoot)) {
             val available = android.os.StatFs(context.cacheDir.absolutePath).availableBytes
             require(available >= size + 64L * 1024L * 1024L) {
@@ -4302,7 +4307,7 @@ internal object NativeVideoUploader {
             videoFile = targetFile
             if (!targetFile.exists() || targetFile.length() != size) {
                 targetFile.delete()
-                withContext(Dispatchers.Main) { onStatus("वीडियो को सुरक्षित Mux upload cache में तैयार किया जा रहा है…") }
+                withContext(Dispatchers.Main) { onStatus("वीडियो upload के लिए तैयार हो रहा है…") }
                 val source = context.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("चुनी हुई वीडियो फ़ाइल दोबारा पढ़ी नहीं जा सकी।")
                 try {
