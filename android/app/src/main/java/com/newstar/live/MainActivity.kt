@@ -25,6 +25,7 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -2075,6 +2076,63 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     }
+    if (likedUsersOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!likedUsersLoading) likedUsersOpen = false },
+            title = { Text("Liked by") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (likedUsersLoading) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Loading people…")
+                        }
+                    }
+                    if (likedUsersError != null) {
+                        Text(likedUsersError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (!likedUsersLoading && likedUsersError == null && likedUsers.isEmpty()) {
+                        Text("अभी कोई सार्वजनिक प्रोफ़ाइल उपलब्ध नहीं है।")
+                    }
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(likedUsers) { profile ->
+                            val userId = profile.optString("user_id")
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(enabled = userId.isNotBlank() && onOpenCreator != null) {
+                                        likedUsersOpen = false
+                                        onOpenCreator?.invoke(userId)
+                                    }
+                                    .padding(vertical = 7.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                val avatar = profile.optString("avatar_url").takeIf { it.startsWith("https://") }
+                                if (avatar != null) {
+                                    AsyncImage(
+                                        model = avatar,
+                                        contentDescription = "Liked user's profile",
+                                        modifier = Modifier.size(38.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(38.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) { Text("👤") }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text("@${profile.optString("username").ifBlank { "creator" }}")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { likedUsersOpen = false }) { Text("Close") }
+            }
+        )
+    }
     if (giftDialogOpen) {
         val giftOptions = listOf(
             "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
@@ -2715,6 +2773,10 @@ private fun NativeVideoCard(
     var likeCount by remember(video.id) { mutableIntStateOf(video.likes) }
     var likeBusy by remember(video.id) { mutableStateOf(false) }
     var likeError by remember(video.id) { mutableStateOf<String?>(null) }
+    var likedUsersOpen by remember(video.id) { mutableStateOf(false) }
+    var likedUsersLoading by remember(video.id) { mutableStateOf(false) }
+    var likedUsersError by remember(video.id) { mutableStateOf<String?>(null) }
+    var likedUsers by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
@@ -3023,30 +3085,63 @@ private fun NativeVideoCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TextButton(
-                        enabled = session != null && !likeBusy,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            likeBusy = true
-                            likeError = null
-                            scope.launch {
-                                try {
-                                    val user = Uri.encode(current.userId)
-                                    val videoId = Uri.encode(video.id)
-                                    if (liked) {
-                                        NativeSupabase.delete("/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId", current)
-                                        liked = false
-                                        likeCount = (likeCount - 1).coerceAtLeast(0)
-                                    } else {
-                                        NativeSupabase.post("/rest/v1/likes",
-                                            JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
-                                        liked = true
-                                        likeCount += 1
-                                    }
-                                } catch (e: Exception) {
-                                    likeError = e.message ?: "Like update नहीं हुआ।"
-                                } finally { likeBusy = false }
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                val current = session ?: return@combinedClickable
+                                if (likeBusy) return@combinedClickable
+                                likeBusy = true
+                                likeError = null
+                                scope.launch {
+                                    try {
+                                        val user = Uri.encode(current.userId)
+                                        val videoId = Uri.encode(video.id)
+                                        if (liked) {
+                                            NativeSupabase.delete("/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId", current)
+                                            liked = false
+                                            likeCount = (likeCount - 1).coerceAtLeast(0)
+                                        } else {
+                                            NativeSupabase.post("/rest/v1/likes",
+                                                JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
+                                            liked = true
+                                            likeCount += 1
+                                        }
+                                    } catch (e: Exception) {
+                                        likeError = e.message ?: "Like update नहीं हुआ।"
+                                    } finally { likeBusy = false }
+                                }
+                            },
+                            onLongClick = {
+                                val current = session
+                                if (current == null || likedUsersLoading) return@combinedClickable
+                                likedUsersLoading = true
+                                likedUsersError = null
+                                likedUsersOpen = true
+                                scope.launch {
+                                    try {
+                                        val likes = NativeSupabase.get(
+                                            "/rest/v1/likes?select=user_id&video_id=eq.${Uri.encode(video.id)}&limit=100",
+                                            current
+                                        )
+                                        val ids = (0 until likes.length()).mapNotNull { i ->
+                                            likes.optJSONObject(i)?.optString("user_id")?.takeIf { it.isNotBlank() }
+                                        }.distinct()
+                                        if (ids.isEmpty()) {
+                                            likedUsers = emptyList()
+                                        } else {
+                                            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+                                            val profiles = NativeSupabase.get(
+                                                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                                                current
+                                            )
+                                            likedUsers = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                                        }
+                                    } catch (e: Exception) {
+                                        likedUsersError = e.message ?: "Like करने वालों की सूची लोड नहीं हुई।"
+                                    } finally { likedUsersLoading = false }
+                                }
                             }
-                        }
+                        ),
+                        enabled = session != null && !likeBusy
                     ) { Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount") }
                     TextButton(
                         onClick = {
@@ -3257,36 +3352,69 @@ private fun NativeVideoCard(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
                     TextButton(
-                        enabled = session != null && !likeBusy,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            likeBusy = true
-                            likeError = null
-                            scope.launch {
-                                try {
-                                    val user = Uri.encode(current.userId)
-                                    val videoId = Uri.encode(video.id)
-                                    if (liked) {
-                                        NativeSupabase.delete(
-                                            "/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId",
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                val current = session ?: return@combinedClickable
+                                if (likeBusy) return@combinedClickable
+                                likeBusy = true
+                                likeError = null
+                                scope.launch {
+                                    try {
+                                        val user = Uri.encode(current.userId)
+                                        val videoId = Uri.encode(video.id)
+                                        if (liked) {
+                                            NativeSupabase.delete(
+                                                "/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId",
+                                                current
+                                            )
+                                            liked = false
+                                            likeCount = (likeCount - 1).coerceAtLeast(0)
+                                        } else {
+                                            NativeSupabase.post(
+                                                "/rest/v1/likes",
+                                                JSONObject().put("user_id", current.userId).put("video_id", video.id),
+                                                current
+                                            )
+                                            liked = true
+                                            likeCount += 1
+                                        }
+                                    } catch (e: Exception) {
+                                        likeError = e.message ?: "Like update नहीं हुआ।"
+                                    } finally { likeBusy = false }
+                                }
+                            },
+                            onLongClick = {
+                                val current = session
+                                if (current == null || likedUsersLoading) return@combinedClickable
+                                likedUsersLoading = true
+                                likedUsersError = null
+                                likedUsersOpen = true
+                                scope.launch {
+                                    try {
+                                        val likes = NativeSupabase.get(
+                                            "/rest/v1/likes?select=user_id&video_id=eq.${Uri.encode(video.id)}&limit=100",
                                             current
                                         )
-                                        liked = false
-                                        likeCount = (likeCount - 1).coerceAtLeast(0)
-                                    } else {
-                                        NativeSupabase.post(
-                                            "/rest/v1/likes",
-                                            JSONObject().put("user_id", current.userId).put("video_id", video.id),
-                                            current
-                                        )
-                                        liked = true
-                                        likeCount += 1
-                                    }
-                                } catch (e: Exception) {
-                                    likeError = e.message ?: "Like update नहीं हुआ।"
-                                } finally { likeBusy = false }
+                                        val ids = (0 until likes.length()).mapNotNull { i ->
+                                            likes.optJSONObject(i)?.optString("user_id")?.takeIf { it.isNotBlank() }
+                                        }.distinct()
+                                        if (ids.isEmpty()) {
+                                            likedUsers = emptyList()
+                                        } else {
+                                            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+                                            val profiles = NativeSupabase.get(
+                                                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                                                current
+                                            )
+                                            likedUsers = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                                        }
+                                    } catch (e: Exception) {
+                                        likedUsersError = e.message ?: "Like करने वालों की सूची लोड नहीं हुई।"
+                                    } finally { likedUsersLoading = false }
+                                }
                             }
-                        }
+                        ),
+                        enabled = session != null && !likeBusy
                     ) { Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount") }
                     TextButton(onClick = {
                         commentsOpen = true
