@@ -838,7 +838,9 @@ private fun NativeApp(
                         }
                     },
                     onOpenSettings = { page = "Settings" },
-                    onOpenMonetization = { page = "Monetization" }
+                    onOpenMonetization = { page = "Monetization" },
+                    onNavigate = { destination -> page = destination },
+                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
                 )
                 else -> NativeHome(
                     session = session,
