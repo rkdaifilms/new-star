@@ -14,7 +14,6 @@ object NativeVideoUploadPolicy {
     const val MAX_AFFILIATE_LENGTH = 1000
     const val MAX_LOCATION_LENGTH = 2500
     const val MAX_RETRY_ATTEMPTS = 4
-    const val MAX_VIDEO_BYTES = 5L * 1024L * 1024L * 1024L
     const val MAX_VIDEO_DURATION_SECONDS = 10 * 60
     const val MAX_CAMERA_RECORDING_DURATION_SECONDS = 10 * 60
     const val MAX_SHORT_DURATION_SECONDS = 3 * 60
@@ -27,8 +26,8 @@ object NativeVideoUploadPolicy {
         !hasActiveUploadWork && !copyrightScanning
 
     fun requireSupportedFileSize(sizeBytes: Long) {
-        require(sizeBytes in 1L..MAX_VIDEO_BYTES) {
-            "वीडियो का आकार 1 byte से 5 GiB के बीच होना चाहिए।"
+        require(sizeBytes > 0L) {
+            "वीडियो का सही file size पढ़ा नहीं जा सका।"
         }
     }
 
