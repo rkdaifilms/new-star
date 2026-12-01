@@ -134,9 +134,10 @@ class GamingStreamService : Service() {
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
         }
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
-        )
+        val iceServerPayload = runCatching {
+            org.json.JSONArray(intent.getStringExtra(TURN_ICE_SERVERS) ?: "[]")
+        }.getOrElse { org.json.JSONArray() }
+        val iceServers = NativeLiveRepository.toPeerConnectionIceServers(iceServerPayload)
         peer = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), observer)
             ?: error("Could not create WebRTC connection.")
         peer!!.addTrack(track, listOf("newstar-screen"))
@@ -267,6 +268,7 @@ class GamingStreamService : Service() {
         const val RESULT_DATA = "result_data"
         const val WHIP_URL = "whip_url"
         const val INCLUDE_MIC = "include_mic"
+        const val TURN_ICE_SERVERS = "turn_ice_servers"
         private const val CHANNEL = "newstar_gaming_live"
         private const val NOTIFICATION_ID = 7041
     }
