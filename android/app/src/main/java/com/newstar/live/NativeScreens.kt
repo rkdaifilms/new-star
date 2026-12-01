@@ -1930,7 +1930,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var locationVisibility by remember { mutableStateOf("public") }
     var progress by remember { mutableIntStateOf(0) }
     var editingProgress by remember { mutableIntStateOf(0) }
-    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। अधिकतम आकार 5 GiB है।") }
+    var status by remember { mutableStateOf("3 घंटे तक का वीडियो चुनें। अधिकतम फ़ाइल आकार 29 GB है।") }
     var uploading by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
