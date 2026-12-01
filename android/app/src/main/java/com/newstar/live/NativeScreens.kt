@@ -21,6 +21,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.io.File
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import java.io.ByteArrayOutputStream
 import android.graphics.Color
 import android.content.BroadcastReceiver
 import android.content.Intent
@@ -41,6 +45,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -178,6 +184,24 @@ fun NativeAuthScreen(
     }
 }
 
+private fun makeAvatarCrop(source: Bitmap, scale: Float, offsetX: Float, offsetY: Float): Bitmap {
+    val outputSize = 640
+    val output = Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    val baseScale = maxOf(outputSize.toFloat() / source.width, outputSize.toFloat() / source.height)
+    val finalScale = baseScale * scale.coerceIn(1f, 3.5f)
+    val drawnWidth = source.width * finalScale
+    val drawnHeight = source.height * finalScale
+    val left = (outputSize - drawnWidth) / 2f + offsetX.coerceIn(-50f, 50f) / 100f * outputSize
+    val top = (outputSize - drawnHeight) / 2f + offsetY.coerceIn(-50f, 50f) / 100f * outputSize
+    val matrix = Matrix().apply {
+        setScale(finalScale, finalScale)
+        postTranslate(left, top)
+    }
+    canvas.drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    return output
+}
+
 @Composable
 fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
@@ -190,6 +214,11 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var showFollowers by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
+    var avatarPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var coverPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var avatarScale by remember { mutableFloatStateOf(1f) }
+    var avatarX by remember { mutableFloatStateOf(0f) }
+    var avatarY by remember { mutableFloatStateOf(0f) }
     var coverScale by remember { mutableFloatStateOf(1f) }
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
@@ -293,20 +322,13 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Avatar फोटो पढ़ नहीं सकी।")
                 require(bytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
-                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
-                val user = NativeSupabase.currentUser(session)
-                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                metadata.put("avatar_url", url)
-                NativeSupabase.updateUserMetadata(metadata, session)
-                NativeSupabase.patch("/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
-                    JSONObject().put("avatar_url", url), session)
-                avatarUrl = url
-                refresh++
-            } catch (e: Exception) { error = e.message ?: "Avatar upload असफल हुआ।" }
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: error("यह फोटो पढ़ी नहीं जा सकी।")
+                avatarPreviewBitmap = decoded
+                avatarScale = 1f
+                avatarX = 0f
+                avatarY = 0f
+            } catch (e: Exception) { error = e.message ?: "Avatar फोटो लोड नहीं हुई।" }
             finally { photoBusy = false }
         }
     }
@@ -319,25 +341,13 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Cover फोटो पढ़ नहीं सकी।")
                 require(bytes.size in 1..(8 * 1024 * 1024)) { "Cover फोटो 8 MB से छोटी होनी चाहिए।" }
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
-                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/cover_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
-                val user = NativeSupabase.currentUser(session)
-                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                metadata.put("cover_url", url)
-                metadata.put("cover_transform", JSONObject().put("scale", coverScale).put("x", coverX).put("y", coverY))
-                NativeSupabase.updateUserMetadata(metadata, session)
-                NativeSupabase.upsert(
-                    "/rest/v1/creator_profile_extras",
-                    JSONObject().put("user_id", session.userId)
-                        .put("cover_url", url)
-                        .put("cover_transform", metadata.optJSONObject("cover_transform") ?: JSONObject()),
-                    session
-                )
-                coverUrl = url
-            } catch (e: Exception) { error = e.message ?: "Cover upload असफल हुआ।" }
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: error("यह बैनर फोटो पढ़ी नहीं जा सकी।")
+                coverPreviewBitmap = decoded
+                coverScale = 1f
+                coverX = 0f
+                coverY = 0f
+            } catch (e: Exception) { error = e.message ?: "Cover फोटो लोड नहीं हुई।" }
             finally { photoBusy = false }
         }
     }
@@ -447,14 +457,23 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
         }
         if (loading) CircularProgressIndicator()
         else {
-            if (coverUrl.isNotBlank()) {
+            if (coverUrl.isNotBlank() && !editing) {
                 AsyncImage(model = coverUrl, contentDescription = "Creator banner",
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .graphicsLayer {
+                            scaleX = coverScale
+                            scaleY = coverScale
+                            translationX = coverX / 100f * size.width
+                            translationY = coverY / 100f * size.height
+                        }
                         .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (avatarUrl.isNotBlank()) {
+                if (avatarPreviewBitmap != null && editing) {
+                    Image(bitmap = avatarPreviewBitmap!!.asImageBitmap(), contentDescription = "Profile photo preview",
+                        modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                } else if (avatarUrl.isNotBlank()) {
                     AsyncImage(model = avatarUrl, contentDescription = "Profile photo",
                         modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                 }
@@ -484,13 +503,62 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 if (bio.isNotBlank()) Text(bio)
             }
             if (editing) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
-                        Text(if (photoBusy) "Uploading…" else "Change profile photo")
-                    }
-                    OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
-                        Text("Change banner")
-                    }
+                Text("Profile photo adjustment", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
+                    Text(if (photoBusy) "Loading…" else "Choose profile photo")
+                }
+                avatarPreviewBitmap?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Adjust profile photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(190.dp).align(Alignment.CenterHorizontally)
+                            .clip(CircleShape)
+                            .graphicsLayer {
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                                translationX = avatarX / 100f * size.width
+                                translationY = avatarY / 100f * size.height
+                            }
+                            .pointerInput(bitmap) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
+                                    avatarX = (avatarX + pan.x / size.width * 100f).coerceIn(-50f, 50f)
+                                    avatarY = (avatarY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
+                                }
+                            }
+                    )
+                    Text("दो उँगलियों से Zoom करें और एक/दो उँगलियों से फोटो खिसकाकर जगह सेट करें।",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Banner adjustment", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                    Text("Choose banner")
+                }
+                if (coverPreviewBitmap != null) {
+                    Image(
+                        bitmap = coverPreviewBitmap!!.asImageBitmap(),
+                        contentDescription = "Adjust profile banner",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .graphicsLayer {
+                                scaleX = coverScale
+                                scaleY = coverScale
+                                translationX = coverX / 100f * size.width
+                                translationY = coverY / 100f * size.height
+                            }
+                            .pointerInput(coverPreviewBitmap) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    coverScale = (coverScale * zoom).coerceIn(1f, 3.5f)
+                                    coverX = (coverX + pan.x / size.width * 100f).coerceIn(-50f, 50f)
+                                    coverY = (coverY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
+                                }
+                            }
+                    )
+                    Text("दो उँगलियों से Zoom करें और खिसकाकर बैनर की जगह सेट करें।",
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
@@ -583,6 +651,33 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                 val cleanBio = bio.trim()
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                avatarPreviewBitmap?.let { source ->
+                                    val cropped = makeAvatarCrop(source, avatarScale, avatarX, avatarY)
+                                    val output = ByteArrayOutputStream()
+                                    cropped.compress(Bitmap.CompressFormat.JPEG, 92, output)
+                                    val avatarPath = "${session.userId}/avatar_${System.currentTimeMillis()}.jpg"
+                                    val uploadedAvatar = NativeSupabase.uploadPublicObject(
+                                        "avatars", avatarPath, output.toByteArray(), "image/jpeg", session
+                                    )
+                                    avatarUrl = uploadedAvatar
+                                    metadata.put("avatar_url", uploadedAvatar)
+                                    NativeSupabase.patch(
+                                        "/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
+                                        JSONObject().put("avatar_url", uploadedAvatar), session
+                                    )
+                                    avatarPreviewBitmap = null
+                                }
+                                coverPreviewBitmap?.let { source ->
+                                    val output = ByteArrayOutputStream()
+                                    source.compress(Bitmap.CompressFormat.JPEG, 92, output)
+                                    val coverPath = "${session.userId}/cover_${System.currentTimeMillis()}.jpg"
+                                    val uploadedCover = NativeSupabase.uploadPublicObject(
+                                        "avatars", coverPath, output.toByteArray(), "image/jpeg", session
+                                    )
+                                    coverUrl = uploadedCover
+                                    metadata.put("cover_url", uploadedCover)
+                                    coverPreviewBitmap = null
+                                }
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
@@ -639,6 +734,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             .put("latitude", profile?.optDouble("creator_location_latitude") ?: Double.NaN)
                             .put("longitude", profile?.optDouble("creator_location_longitude") ?: Double.NaN)
                             else null
+                        avatarPreviewBitmap = null
+                        coverPreviewBitmap = null
+                        avatarScale = 1f; avatarX = 0f; avatarY = 0f
                         editing = false
                     }) { Text("Cancel") }
                 }
