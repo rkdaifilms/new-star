@@ -478,6 +478,7 @@ private fun NativeApp(
         if (updated != null) {
             managementDialogOpen = false
             Toast.makeText(context, "वीडियो की जानकारी सेव हो गई।", Toast.LENGTH_SHORT).show()
+            onVideoUpdated?.invoke()
             videoManager.clearFeedback()
         }
         if (videoManagerState.deletedVideoId == video.id) {
@@ -2725,7 +2726,8 @@ private fun NativeHome(
                                     isActive = active,
                                     immersive = false,
                                     onOpenCreator = onOpenCreator,
-                                    onVideoDeleted = { refresh++ }
+                                    onVideoDeleted = { refresh++ },
+                                    onVideoUpdated = { refresh++ }
                                 )
                             }
                         } else {
@@ -2737,7 +2739,8 @@ private fun NativeHome(
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator,
-                                onVideoDeleted = { refresh++ }
+                                onVideoDeleted = { refresh++ },
+                                onVideoUpdated = { refresh++ }
                             )
                         }
                     }
@@ -2782,7 +2785,8 @@ private fun NativeVideoCard(
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
-    onVideoDeleted: (() -> Unit)? = null
+    onVideoDeleted: (() -> Unit)? = null,
+    onVideoUpdated: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
@@ -3118,7 +3122,7 @@ private fun NativeVideoCard(
                                         val row = rows.optJSONObject(0)
                                             ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
                                         managementVideo = row
-                                        val parts = row.optString("caption").split("\\n\\n", limit = 2)
+                                        val parts = row.optString("caption").split("\n\n", limit = 2)
                                         editVideoTitle = parts.firstOrNull().orEmpty()
                                         editVideoDescription = parts.getOrNull(1).orEmpty()
                                         val tags = row.optJSONArray("tags") ?: JSONArray()
@@ -3735,7 +3739,7 @@ private fun NativeVideoCard(
                     onClick = {
                         val current = session ?: return@TextButton
                         val combinedCaption = listOf(editVideoTitle.trim(), editVideoDescription.trim())
-                            .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                            .filter { it.isNotBlank() }.joinToString("\n\n")
                         videoManager.update(current, video.id, combinedCaption, editVideoTags, editVideoVisibility)
                     }
                 ) { Text("Save") }
@@ -3781,6 +3785,7 @@ private fun NativeVideoCard(
                 onSaved = {
                     audioMixVideo = null
                     Toast.makeText(context, "Voice / music mix सेव हो गया।", Toast.LENGTH_LONG).show()
+                    onVideoUpdated?.invoke()
                 }
             )
         }
