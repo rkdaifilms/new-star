@@ -3603,8 +3603,8 @@ fun NativeGamingScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Native Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
-        Text("यह स्क्रीन Android MediaProjection और native GamingStreamService का उपयोग करती है। LIVE eligibility server पर जाँची जाएगी।")
+        Text("New Star Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
+        Text("अपने Android फोन की स्क्रीन शेयर करके New Star पर Gaming LIVE शुरू करें। LIVE eligibility server पर जाँची जाएगी।")
         OutlinedTextField(
             value = state.title,
             onValueChange = gamingViewModel::setTitle,
@@ -3619,7 +3619,7 @@ fun NativeGamingScreen(
                 gamingViewModel.beginPreparing()
                 onStart(state.title.trim())
             }
-        ) { Text(if (state.preparing) "Preparing…" else "Start Gaming LIVE") }
+        ) { Text(if (state.preparing) "Preparing…" else "Start New Star Gaming LIVE") }
 
         if (!state.streaming || roomId.isNullOrBlank()) {
             Card(Modifier.fillMaxWidth()) {
