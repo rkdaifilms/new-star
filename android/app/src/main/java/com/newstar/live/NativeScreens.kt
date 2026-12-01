@@ -3199,8 +3199,8 @@ private object NativeUploadDraftStore {
 internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
-        category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
-        tags: List<String>, location: JSONObject?, locationVisibility: String,
+        tags: List<String>, category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
+        location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
