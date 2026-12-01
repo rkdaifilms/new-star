@@ -874,6 +874,7 @@ private fun NativeApp(
             when (page) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
+                    onOpenProviderDiagnostics = { navigateTo("Provider Diagnostics") },
                     onOpenDeveloperReports = { navigateTo("Developer Reports") },
                     onOpenHelpCenter = { navigateTo("Help Center") },
                     onOpenMonetization = { navigateTo("Monetization") },
@@ -895,6 +896,7 @@ private fun NativeApp(
                         }
                     }
                 )
+                "Provider Diagnostics" -> NativeProviderDiagnosticsScreen(session!!)
                 "Developer Reports" -> NativeDeveloperReportsScreen(
                     session = session!!,
                     onBack = { navigateBack() }
