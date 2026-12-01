@@ -3419,7 +3419,7 @@ internal object NativeVideoUploader {
                         }
                         when (serverOffset) {
                             expectedOffset -> {
-                                // PATCH reached Cloudflare, but its response was lost.
+                                // PATCH reached Supabase Storage, but its response was lost.
                                 offset = expectedOffset
                                 accepted = true
                             }
@@ -3503,14 +3503,14 @@ internal object NativeVideoUploader {
             val existingId = if (insertedId.isNotBlank()) insertedId else {
                 val existingRows = NativeSupabase.get(
                     "/rest/v1/videos?select=id&video_provider=eq.supabase_storage" +
-                        "&provider_video_id=eq.${Uri.encode(streamId)}" +
+                        "&provider_video_id=eq.${Uri.encode(storagePath)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     session
                 )
                 existingRows.optJSONObject(0)?.optString("id").orEmpty()
             }
             require(existingId.isNotBlank()) {
-                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Storage path: $storagePath"
+                "Supabase Storage upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Storage path: $storagePath"
             }
             draft.put("video_id", existingId)
             NativeUploadDraftStore.save(context, session.userId, draft)
@@ -3532,7 +3532,7 @@ internal object NativeVideoUploader {
         }
         // Keep a completion marker until WorkManager commits SUCCEEDED.
         // If Android kills the process in this tiny interval, the retry sees
-        // video_id + upload_complete and cannot create another Cloudflare upload.
+        // video_id + upload_complete and cannot create another Supabase Storage upload.
         draft.put("upload_complete", true)
         NativeUploadDraftStore.save(context, session.userId, draft)
         withContext(Dispatchers.Main) { onStatus(finalStatus) }
