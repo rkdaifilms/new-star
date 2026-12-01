@@ -61,3 +61,13 @@ The Android Creator Monetization Hub now includes a persistent **Creator Monetiz
 The policy version is `newstar-creator-monetization-2026-12-v1`; a private acceptance table is prepared with RLS. However, New Star currently has no trusted 18+ age/identity verification provider wired into the app or database. For that reason, the UI is deliberately **read-only**: creators can always open and read the rules, but acceptance writes are disabled and the database grants no client insert/update permission. Do not treat a profile age, checkbox, or self-declaration as age verification. Do not enable acceptance or monetization application until a trusted verification flow and server-side acceptance RPC have been implemented and reviewed.
 
 **Deployment gate:** the two new Supabase migrations are applied to the connected New Star project. This policy screen does not replace server-side monetization eligibility, moderation, enforcement, Google AdMob account configuration, or legal review. Existing server feature-access RPCs remain authoritative for unlocking monetization features.
+
+## Trusted 18+ creator verification
+
+The Creator Monetization Hub now has a third-party hosted age-verification entry point. New Star stores provider/session references and the final pass/fail state only; it does not store the identity document, selfie, date of birth, or extracted identity data. The provider webhook signature is checked before the account is marked approved.
+
+Monetization policy acceptance and application submission are now server-gated on a trusted provider approval, verified email or phone, and the current policy version. A user-entered date of birth or client-side checkbox cannot unlock monetization.
+
+Implementation and setup details: `docs/CREATOR_AGE_VERIFICATION.md`.
+
+**External setup still required:** the connected Supabase project currently has none of the `YOTI_AGE_API_KEY` / `YOTI_AGE_SDK_ID` secrets configured. Until the adult platform owner/guardian completes provider onboarding and adds them as Edge Function secrets, starting a provider session remains safely disabled. Do not ask creators to send identity documents or provider credentials to New Star support/chat.
