@@ -34,13 +34,14 @@ data class NativeDeveloperReportsState(
     val isOwner: Boolean = false,
     val loading: Boolean = false,
     val reports: List<JSONObject> = emptyList(),
+    val riskReviews: List<JSONObject> = emptyList(),
     val busyReportId: String? = null,
     val error: String? = null,
     val message: String? = null
 )
 
 class NativeDeveloperReportsRepository {
-    suspend fun load(session: NativeSession): List<JSONObject> {
+    suspend fun load(session: NativeSession): Pair<List<JSONObject>, List<JSONObject>> {
         val access = NativeSupabase.invokeFunction(
             "admin-overview",
             JSONObject().put("action", "check_owner_access"),
@@ -58,9 +59,23 @@ class NativeDeveloperReportsRepository {
             throw IllegalStateException(response.optString("error").ifBlank { "Reports लोड नहीं हुईं।" })
         }
         val rows = response.optJSONArray("reports") ?: JSONArray()
-        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        val riskRows = response.optJSONArray("risk_reviews") ?: JSONArray()
+        return Pair(
+            (0 until rows.length()).mapNotNull { rows.optJSONObject(it) },
+            (0 until riskRows.length()).mapNotNull { riskRows.optJSONObject(it) }
+        )
     }
 
+    suspend fun reviewRisk(session: NativeSession, reviewId: String, status: String): JSONObject {
+        require(status in setOf("in_review", "confirmed", "dismissed"))
+        val response = NativeSupabase.invokeFunction(
+            "admin-overview",
+            JSONObject().put("action", "review_video_abuse").put("review_id", reviewId).put("status", status),
+            session
+        )
+        if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error").ifBlank { "Automated review save नहीं हुई।" })
+        return response.optJSONObject("review") ?: throw IllegalStateException("Server ने updated review वापस नहीं भेजी।")
+    }
     suspend fun review(session: NativeSession, reportId: String, status: String): JSONObject {
         require(status in setOf("reviewing", "actioned", "dismissed"))
         val response = NativeSupabase.invokeFunction(
@@ -90,12 +105,13 @@ class NativeDeveloperReportsViewModel(
         state = state.copy(checkingAccess = true, loading = true, error = null, message = null)
         viewModelScope.launch {
             try {
-                val reports = repository.load(session)
+                val (reports, riskReviews) = repository.load(session)
                 state = NativeDeveloperReportsState(
                     checkingAccess = false,
                     isOwner = true,
                     reports = reports,
-                    message = if (reports.isEmpty()) "अभी कोई content report नहीं है।" else null
+                    riskReviews = riskReviews,
+                    message = if (reports.isEmpty() && riskReviews.isEmpty()) "अभी कोई content report या automated risk review नहीं है।" else null
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -109,6 +125,23 @@ class NativeDeveloperReportsViewModel(
         }
     }
 
+    fun reviewRisk(session: NativeSession, reviewId: String, status: String) {
+        if (state.busyReportId != null) return
+        state = state.copy(busyReportId = "risk:" + reviewId, error = null, message = null)
+        viewModelScope.launch {
+            try {
+                val updated = repository.reviewRisk(session, reviewId, status)
+                val rows = state.riskReviews.map { row ->
+                    if (row.optString("id") == reviewId) JSONObject(row.toString()).put("status", updated.optString("status")).put("reviewed_by", updated.optString("reviewed_by")) else row
+                }
+                state = state.copy(riskReviews = rows, busyReportId = null, message = if (updated.optBoolean("audit_logged")) "Automated risk review सेव हुई और audit log दर्ज है।" else "Review सेव हुई, लेकिन audit log की जाँच जरूरी है।")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                state = state.copy(busyReportId = null, error = error.message ?: "Automated review save नहीं हुई।")
+            }
+        }
+    }
     fun review(session: NativeSession, reportId: String, status: String) {
         if (state.busyReportId != null) return
         state = state.copy(busyReportId = reportId, error = null, message = null)
@@ -183,6 +216,30 @@ fun NativeDeveloperReportsScreen(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                item {
+                    Text("Automated Fake Views / Likes Reviews", style = MaterialTheme.typography.titleMedium)
+                    Text("Risk score केवल जाँच का संकेत है, अपने-आप दोष सिद्ध नहीं करता।", style = MaterialTheme.typography.bodySmall)
+                }
+                items(state.riskReviews, key = { "risk-" + it.optString("id") }) { review ->
+                    val id = review.optString("id")
+                    val busy = state.busyReportId == "risk:" + id
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Automated engagement risk · Score " + review.optInt("risk_score") + "/100", style = MaterialTheme.typography.titleMedium)
+                            Text("Viewer: " + review.optString("viewer_id"), style = MaterialTheme.typography.bodySmall)
+                            Text("Creator: " + review.optString("creator_id"), style = MaterialTheme.typography.bodySmall)
+                            Text("Video: " + review.optString("video_id"), style = MaterialTheme.typography.bodySmall)
+                            Text("Signals: " + review.optInt("signal_count") + " · Status: " + review.optString("status"))
+                            Text("Evidence: " + (review.optJSONArray("evidence")?.toString() ?: "Not available"), style = MaterialTheme.typography.bodySmall)
+                            if (busy) CircularProgressIndicator() else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = { viewModel.reviewRisk(session, id, "in_review") }) { Text("Review") }
+                                Button(onClick = { viewModel.reviewRisk(session, id, "confirmed") }) { Text("Confirm") }
+                                OutlinedButton(onClick = { viewModel.reviewRisk(session, id, "dismissed") }) { Text("Dismiss") }
+                            }
+                        }
+                    }
+                }
+                item { Text("Creator-submitted content reports", style = MaterialTheme.typography.titleMedium) }
                 items(state.reports, key = { it.optString("id") }) { report ->
                     val id = report.optString("id")
                     val busy = state.busyReportId == id
