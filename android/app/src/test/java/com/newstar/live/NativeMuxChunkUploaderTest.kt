@@ -1,7 +1,6 @@
 package com.newstar.live
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,21 +41,14 @@ class NativeMuxChunkUploaderTest {
     }
 
     @Test
-    fun mux308WithCompleteRangeAcknowledgesChunk() {
-        assertTrue(NativeMuxChunkUploader.isSuccessfulChunkResponse(308, "bytes=0-8388607", 8388607L))
-        assertFalse(NativeMuxChunkUploader.isIncompleteChunkResponse(308, "bytes=0-8388607", 8388607L))
-    }
-
-    @Test
-    fun mux308WithPartialRangeRetriesCurrentChunk() {
-        assertFalse(NativeMuxChunkUploader.isSuccessfulChunkResponse(308, "bytes=0-4194303", 8388607L))
-        assertTrue(NativeMuxChunkUploader.isIncompleteChunkResponse(308, "bytes=0-4194303", 8388607L))
+    fun mux308AcknowledgesNonFinalChunkEvenWithoutRangeHeader() {
+        assertTrue(NativeMuxChunkUploader.isSuccessfulChunkResponse(308))
     }
 
     @Test
     fun finalMuxResponsesAreAccepted() {
         listOf(200, 201, 202, 204).forEach { status ->
-            assertTrue(NativeMuxChunkUploader.isSuccessfulChunkResponse(status, null, 99L))
+            assertTrue(NativeMuxChunkUploader.isSuccessfulChunkResponse(status))
         }
     }
 }
