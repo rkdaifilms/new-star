@@ -2303,8 +2303,8 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Native Video Upload", style = MaterialTheme.typography.headlineSmall)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2743,7 +2743,14 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("2. Title *") }, enabled = !uploading)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it.take(NativeVideoUploadPolicy.MAX_TITLE_LENGTH) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("2. Video Title *") },
+            singleLine = true,
+            enabled = !uploading
+        )
         OutlinedTextField(
             value = hashtags,
             onValueChange = { hashtags = it.take(NativeVideoUploadPolicy.MAX_HASHTAGS_LENGTH) },
@@ -2800,18 +2807,6 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("8. Category") }, enabled = !uploading)
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("9. Affiliate / Social Media HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
-        Text("Additional Settings (optional)", style = MaterialTheme.typography.titleSmall)
-        Text("Audience", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("General") })
-            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
-        }
-        Text("Media Type", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
-                FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
-            }
-        }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
         Button(enabled = selected != null && title.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
