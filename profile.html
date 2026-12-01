@@ -287,7 +287,6 @@ main.wrap{overflow:visible}
 
   <div class="cover" id="coverArea">
    <img id="coverImage" alt="Profile cover photo" class="hidden">
-   <button id="editCoverButton" class="coverEditButton" type="button" aria-label="Edit cover photo">✎</button>
   </div>
 
   <img id="avatar" class="avatar" alt="Profile photo">
@@ -297,7 +296,7 @@ main.wrap{overflow:visible}
   <div id="creatorLocationDisplay" class="muted" style="margin:8px auto 12px;text-align:center;max-width:620px" hidden></div>
 
   <div class="heroActions">
-   <button id="editProfileButton" type="button" data-i18n="action.editProfile">Edit Profile</button>
+   <button id="editProfileButton" type="button" aria-label="Edit profile" title="Edit Profile">✎ Edit Profile</button>
   </div>
 
   <div class="stats">
@@ -387,6 +386,17 @@ main.wrap{overflow:visible}
   <p id="photoStatus" class="status" role="status"></p>
 
   <hr>
+  <h3 data-i18n="profile.editCover">🖼️ Cover Photo</h3>
+  <p class="muted" data-i18n="profile.coverHint">कवर फोटो चुनें। एक उँगली से खिसकाएँ और दो उँगलियों से Zoom करें।</p>
+  <button id="chooseCoverButton" class="secondary" type="button" data-i18n="profile.chooseCover">＋ Choose Cover Photo</button>
+  <input id="coverPhoto" class="hidden" type="file" accept="image/*">
+  <div class="coverPreview" id="coverPreviewArea">
+   <img id="coverPreview" alt="Cover preview" class="hidden">
+  </div>
+  <p id="coverStatus" class="status" role="status"></p>
+  <button id="saveCoverButton" type="button" class="secondary" style="width:100%" data-i18n="profile.saveCover">💾 Save Cover Photo</button>
+
+  <hr>
   <div class="formGrid">
    <div><label for="editName" data-i18n="profile.fullName">पूरा नाम</label><input id="editName" maxlength="80" data-i18n-placeholder="profile.namePlaceholder" placeholder="आपका नाम"></div>
    <div><label for="editUsername" data-i18n="profile.username">Username</label><input id="editUsername" maxlength="30" data-i18n-placeholder="profile.usernamePlaceholder" placeholder="username"></div>
@@ -416,24 +426,6 @@ main.wrap{overflow:visible}
 
   <button id="saveProfileButton" style="width:100%;margin-top:10px" type="button" data-i18n="action.saveProfile">Save Profile</button>
   <p id="editStatus" class="status" role="status"></p>
- </div>
-</div>
-
-<!-- COVER EDITOR: अब यह Edit Profile से अलग है -->
-<div class="modal" id="coverEditModal" aria-hidden="true">
- <div class="modalBox">
-  <div class="modalHead">
-   <h2 data-i18n="profile.editCover">🖼️ Edit Cover Photo</h2>
-   <button class="secondary" id="closeCoverEditor" type="button">✕</button>
-  </div>
-  <p class="muted" data-i18n="profile.coverHint">अपनी कवर फोटो चुनें। एक उँगली से फोटो खिसकाएँ और दो उँगलियों से Zoom करें।</p>
-  <button id="chooseCoverButton" type="button" data-i18n="profile.chooseCover">＋ Choose Cover Photo</button>
-  <input id="coverPhoto" class="hidden" type="file" accept="image/*">
-  <div class="coverPreview" id="coverPreviewArea">
-   <img id="coverPreview" alt="Cover preview" class="hidden">
-  </div>
-  <p id="coverStatus" class="status" role="status"></p>
-  <button id="saveCoverButton" type="button" style="width:100%" data-i18n="profile.saveCover">💾 Save Cover Photo</button>
  </div>
 </div>
 
@@ -748,6 +740,13 @@ function openEdit(){
  });
 
  $("settingsAvatar").src=r.avatar_url||m.avatar_url||$("avatar").src;
+ pendingCoverFile=null;
+ if(pendingCoverPreviewUrl){URL.revokeObjectURL(pendingCoverPreviewUrl);pendingCoverPreviewUrl=null;}
+ $("coverPhoto").value="";
+ $("coverStatus").textContent="";
+ if(m.cover_url){$("coverPreview").src=m.cover_url;$("coverPreview").classList.remove("hidden");}
+ else{$("coverPreview").removeAttribute("src");$("coverPreview").classList.add("hidden");}
+ coverTransform=cleanCoverTransform(m.cover_transform);applyCoverTransform();
 
  $("profileEditModal").classList.add("show");
  $("profileEditModal").setAttribute("aria-hidden","false");
@@ -762,6 +761,8 @@ function closeEdit(){
 /* COVER EDITOR */
 function openCoverEditor(){
  if(!user)return;
+ openEdit();
+ return;
 
  const m=meta();
 
@@ -793,8 +794,7 @@ function openCoverEditor(){
 }
 
 function closeCoverEditor(){
- $("coverEditModal").classList.remove("show");
- $("coverEditModal").setAttribute("aria-hidden","true");
+ closeEdit();
 }
 
 function uploadCover(file){
@@ -1537,8 +1537,6 @@ $("galleryPickButton").addEventListener("click",()=>$("galleryPhoto").click());
 $("cameraPhoto").addEventListener("change",e=>uploadAvatar(e.target.files?.[0]));
 $("galleryPhoto").addEventListener("change",e=>uploadAvatar(e.target.files?.[0]));
 
-$("editCoverButton").addEventListener("click",openCoverEditor);
-$("closeCoverEditor").addEventListener("click",closeCoverEditor);
 $("chooseCoverButton").addEventListener("click",()=>$("coverPhoto").click());
 $("saveCoverButton").addEventListener("click",saveCover);
 $("coverPhoto").addEventListener("change",e=>uploadCover(e.target.files?.[0]));
@@ -1566,9 +1564,6 @@ $("profileEditModal").addEventListener("click",e=>{
  if(e.target===$("profileEditModal"))closeEdit();
 });
 
-$("coverEditModal").addEventListener("click",e=>{
- if(e.target===$("coverEditModal"))closeCoverEditor();
-});
 
 document.addEventListener("pointerdown",e=>{
  if(!e.target.closest(".menuWrap"))closeMenu();
