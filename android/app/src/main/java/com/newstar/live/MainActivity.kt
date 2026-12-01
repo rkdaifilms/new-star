@@ -1819,6 +1819,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 following || creatorId == session.userId
             if (!canViewVideos) {
                 videos = emptyList()
+                creatorVideoCount = 0
             } else {
                 val rows = NativeSupabase.get(
                     "/rest/v1/videos?select=id,caption,category,video_type,duration_seconds,width,height,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
@@ -2045,6 +2046,17 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
+                if (countsLoading && visibleVideos.isEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Creator videos लोड हो रहे हैं…")
+                    }
+                }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(visibleVideos) { row ->
                         val id = row.optString("id")
@@ -2064,7 +2076,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                         NativeVideoCard(nativeVideo, session)
                     }
-                    if (visibleVideos.isEmpty()) item {
+                    if (visibleVideos.isEmpty() && !countsLoading) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
                     }
                 }
