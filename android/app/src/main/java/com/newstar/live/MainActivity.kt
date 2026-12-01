@@ -473,23 +473,6 @@ private fun NativeApp(
         }
     }
 
-    LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId) {
-        val updated = videoManagerState.updatedVideo
-        if (updated != null) {
-            managementDialogOpen = false
-            Toast.makeText(context, "वीडियो की जानकारी सेव हो गई।", Toast.LENGTH_SHORT).show()
-            onVideoUpdated?.invoke()
-            videoManager.clearFeedback()
-        }
-        if (videoManagerState.deletedVideoId == video.id) {
-            deleteVideoDialogOpen = false
-            managementDialogOpen = false
-            managementVideo = null
-            Toast.makeText(context, "वीडियो हट गया।", Toast.LENGTH_SHORT).show()
-            onVideoDeleted?.invoke()
-            videoManager.clearFeedback()
-        }
-    }
     LaunchedEffect(session?.userId) {
         val current = session ?: return@LaunchedEffect
         notificationBaselineReady = false
@@ -2093,63 +2076,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     }
-    if (likedUsersOpen) {
-        AlertDialog(
-            onDismissRequest = { if (!likedUsersLoading) likedUsersOpen = false },
-            title = { Text("Liked by") },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    if (likedUsersLoading) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text("Loading people…")
-                        }
-                    }
-                    if (likedUsersError != null) {
-                        Text(likedUsersError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                    }
-                    if (!likedUsersLoading && likedUsersError == null && likedUsers.isEmpty()) {
-                        Text("अभी कोई सार्वजनिक प्रोफ़ाइल उपलब्ध नहीं है।")
-                    }
-                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                        items(likedUsers) { profile ->
-                            val userId = profile.optString("user_id")
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable(enabled = userId.isNotBlank() && onOpenCreator != null) {
-                                        likedUsersOpen = false
-                                        onOpenCreator?.invoke(userId)
-                                    }
-                                    .padding(vertical = 7.dp),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                            ) {
-                                val avatar = profile.optString("avatar_url").takeIf { it.startsWith("https://") }
-                                if (avatar != null) {
-                                    AsyncImage(
-                                        model = avatar,
-                                        contentDescription = "Liked user's profile",
-                                        modifier = Modifier.size(38.dp).clip(CircleShape)
-                                    )
-                                } else {
-                                    Box(
-                                        Modifier.size(38.dp).clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                                        contentAlignment = androidx.compose.ui.Alignment.Center
-                                    ) { Text("👤") }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Text("@${profile.optString("username").ifBlank { "creator" }}")
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { likedUsersOpen = false }) { Text("Close") }
-            }
-        )
-    }
     if (giftDialogOpen) {
         val giftOptions = listOf(
             "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
@@ -2824,6 +2750,23 @@ private fun NativeVideoCard(
     var commentLikes by remember(video.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
     var replyTarget by remember(video.id) { mutableStateOf<JSONObject?>(null) }
     var replyDraft by remember(video.id) { mutableStateOf("") }
+    LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId) {
+        val updated = videoManagerState.updatedVideo
+        if (updated != null) {
+            managementDialogOpen = false
+            Toast.makeText(context, "वीडियो की जानकारी सेव हो गई।", Toast.LENGTH_SHORT).show()
+            onVideoUpdated?.invoke()
+            videoManager.clearFeedback()
+        }
+        if (videoManagerState.deletedVideoId == video.id) {
+            deleteVideoDialogOpen = false
+            managementDialogOpen = false
+            managementVideo = null
+            Toast.makeText(context, "वीडियो हट गया।", Toast.LENGTH_SHORT).show()
+            onVideoDeleted?.invoke()
+            videoManager.clearFeedback()
+        }
+    }
     suspend fun loadVideoComments(viewer: NativeSession?) {
         val rows = NativeSupabase.get(
             "/rest/v1/video_comments?select=id,user_id,username,comment,created_at,parent_comment_id&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
@@ -3715,6 +3658,63 @@ private fun NativeVideoCard(
             }
         }
     }
+    }
+    if (likedUsersOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!likedUsersLoading) likedUsersOpen = false },
+            title = { Text("Liked by") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (likedUsersLoading) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Loading people…")
+                        }
+                    }
+                    if (likedUsersError != null) {
+                        Text(likedUsersError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (!likedUsersLoading && likedUsersError == null && likedUsers.isEmpty()) {
+                        Text("अभी कोई सार्वजनिक प्रोफ़ाइल उपलब्ध नहीं है।")
+                    }
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(likedUsers) { profile ->
+                            val userId = profile.optString("user_id")
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(enabled = userId.isNotBlank() && onOpenCreator != null) {
+                                        likedUsersOpen = false
+                                        onOpenCreator?.invoke(userId)
+                                    }
+                                    .padding(vertical = 7.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                val avatar = profile.optString("avatar_url").takeIf { it.startsWith("https://") }
+                                if (avatar != null) {
+                                    AsyncImage(
+                                        model = avatar,
+                                        contentDescription = "Liked user's profile",
+                                        modifier = Modifier.size(38.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(38.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) { Text("👤") }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text("@${profile.optString("username").ifBlank { "creator" }}")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { likedUsersOpen = false }) { Text("Close") }
+            }
+        )
     }
     if (managementDialogOpen && managementVideo != null) {
         AlertDialog(
