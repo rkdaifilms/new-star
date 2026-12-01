@@ -233,10 +233,10 @@ internal object NativeLiveRepository {
                 result += builder.createIceServer()
             }
         }
-        if (result.none { it.url.startsWith("stun:", true) }) {
+        if (result.none { iceServer -> iceServer.urls.any { it.startsWith("stun:", true) } }) {
             result.add(org.webrtc.PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer())
         }
-        return result.distinctBy { it.url + "|" + it.username }
+        return result.distinctBy { iceServer -> iceServer.urls.joinToString(",") + "|" + iceServer.username }
     }
 
     suspend fun getSfuHealth(session: NativeSession): JSONObject {
