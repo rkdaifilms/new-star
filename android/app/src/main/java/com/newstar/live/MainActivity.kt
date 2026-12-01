@@ -1750,7 +1750,13 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     if (liveGiftNotice.isNotBlank()) {
-                        Text(liveGiftNotice, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            liveGiftNotice,
+                            color = if (liveGiftNotice.startsWith("Gift sent") || liveGiftNotice.startsWith("यह Gift request")) {
+                                MaterialTheme.colorScheme.primary
+                            } else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     liveGiftOptions.forEach { (giftName, coins) ->
                         OutlinedButton(
