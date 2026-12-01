@@ -7,7 +7,7 @@ import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.Worker
+
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
@@ -37,7 +37,7 @@ class NativeVideoUploadWorkTest {
                 workerParameters: WorkerParameters
             ): ListenableWorker? {
                 return if (workerClassName == NativeVideoUploadWorker::class.java.name) {
-                    RetryOnlyTestWorker(appContext, workerParameters)
+                    NativeVideoUploadWorker(appContext, workerParameters)
                 } else {
                     null
                 }
@@ -109,10 +109,4 @@ class NativeVideoUploadWorkTest {
         assertTrue(infos.all { it.state == WorkInfo.State.CANCELLED })
     }
 
-    private class RetryOnlyTestWorker(
-        context: Context,
-        parameters: WorkerParameters
-    ) : Worker(context, parameters) {
-        override fun doWork(): Result = Result.retry()
-    }
 }
