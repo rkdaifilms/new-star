@@ -234,35 +234,20 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                         .put("room_type", "live").put("seat_capacity", seats), session)
                     if (!prepared.optBoolean("ok")) throw IllegalStateException(prepared.optString("error", "LIVE room तैयार नहीं हुआ।"))
                     preparedRoom = prepared.getString("room_id")
-                    val sfuHealth = NativeLiveRepository.getSfuHealth(session)
-                    val useSfu = sfuHealth.optBoolean("configured")
-                    if (useSfu) {
-                        val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
-                            org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
-                                .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
-                        if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
-                        createdPublisher = sfuPublisher
-                        roomId = preparedRoom
-                        publisher = sfuPublisher
-                        micEnabled = microphoneGranted
-                        cameraEnabled = true
-                        notice = if (microphoneGranted) "आप Cloudflare Realtime SFU पर LIVE हैं। Camera और microphone publish हो रहे हैं।"
-                            else "आप Cloudflare Realtime SFU पर LIVE हैं। केवल camera publish हो रहा है।"
-                    } else {
-                        val whipPublisher = NativeWhipPublisher.start(context, prepared.getString("whip_url"), microphoneGranted)
-                        createdPublisher = whipPublisher
-                        val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
-                            org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
-                                .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
-                        if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        roomId = preparedRoom
-                        publisher = whipPublisher
-                        micEnabled = microphoneGranted
-                        cameraEnabled = true
-                        notice = if (microphoneGranted) "आप Cloudflare Stream WHIP पर LIVE हैं। Camera और microphone broadcast हो रहे हैं।"
-                            else "आप LIVE हैं। Microphone permission नहीं मिली, इसलिए केवल camera broadcast हो रहा है।"
-                    }
+                    // Stream WHIP is the configured host-broadcast path. Do not gate
+                    // ordinary LIVE on optional Realtime SFU credentials.
+                    val whipPublisher = NativeWhipPublisher.start(context, prepared.getString("whip_url"), microphoneGranted)
+                    createdPublisher = whipPublisher
+                    val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
+                        org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
+                            .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
+                    if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
+                    roomId = preparedRoom
+                    publisher = whipPublisher
+                    micEnabled = microphoneGranted
+                    cameraEnabled = true
+                    notice = if (microphoneGranted) "New Star LIVE चालू है। Camera और microphone broadcast हो रहे हैं।"
+                        else "New Star LIVE चालू है। Microphone permission नहीं मिली, इसलिए केवल camera broadcast हो रहा है।"
                 } catch (e: Exception) {
                     runCatching { createdPublisher?.stop() }
                     preparedRoom?.let { id ->
@@ -333,8 +318,8 @@ internal fun NativeLiveHostControls(session: NativeSession) {
             androidx.compose.ui.Modifier.padding(12.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
-            androidx.compose.material3.Text("Start Native Video LIVE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.Text("100% native Camera2 + WebRTC WHIP publishing to Cloudflare Stream. LIVE eligibility is verified by the server.")
+            androidx.compose.material3.Text("New Star LIVE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.Text("Camera2 + WebRTC WHIP से Cloudflare Stream पर LIVE broadcast।")
             if (roomId == null) {
                 androidx.compose.material3.OutlinedTextField(
                     value = title, onValueChange = { title = it.take(120) },
@@ -342,9 +327,9 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                     modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                androidx.compose.material3.Text("Guest seat capacity")
+                androidx.compose.material3.Text("Guest video seats")
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 4, 10).forEach { count ->
+                    listOf(1).forEach { count ->
                         androidx.compose.material3.FilterChip(
                             selected = seats == count, onClick = { seats = count },
                             label = { androidx.compose.material3.Text("$count seats") }
