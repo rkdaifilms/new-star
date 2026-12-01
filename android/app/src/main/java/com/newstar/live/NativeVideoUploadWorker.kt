@@ -244,32 +244,46 @@ class NativeVideoUploadWorker(
                     }
                 )
             }
-            suspend fun requirePublishableScanSession(): String {
+            suspend fun resolveCopyrightScanSession(): String? {
                 val scanOutcome = try {
                     scanDeferred.await()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (scanError: Exception) {
-                    throw IllegalStateException(
-                        "Copyright जाँच पूरी नहीं हुई। वीडियो Public नहीं होगा; Upload रोक दिया गया।",
-                        scanError
-                    )
-                }
-                if (!scanOutcome.publishAllowed || scanOutcome.holdUpload ||
-                    scanOutcome.scanStatus !in setOf("no_match", "match_found")) {
-                    val reason = if (scanOutcome.scanStatus == "match_found") {
-                        "Copyright match मिला। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा। Review जरूरी है।"
-                    } else {
-                        "Copyright जाँच पूरी नहीं हुई। आगे का upload रोक दिया गया; वीडियो Public नहीं होगा।"
-                    }
-                    throw IllegalStateException(reason)
+                    android.util.Log.w("NewStarUpload", "Copyright scan failed; upload will remain private", scanError)
+                    copyrightStatus.set("Copyright जाँच उपलब्ध नहीं; वीडियो Private रहेगा")
+                    latestMessage = "वीडियो upload पूरा किया जा रहा है… Copyright review बाकी है।"
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to latestMessage,
+                        "copyright_status" to copyrightStatus.get()
+                    ))
+                    setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
+                    return null
                 }
                 val scanSessionId = scanOutcome.scanSessionId
-                    ?: throw IllegalStateException("Copyright scan session नहीं मिली। वीडियो Public नहीं किया गया।")
+                    ?.takeIf { it.matches(Regex("^[0-9a-fA-F-]{36}$")) }
+                val allowed = scanOutcome.publishAllowed && !scanOutcome.holdUpload &&
+                    scanOutcome.scanStatus in setOf("no_match", "match_found") && scanSessionId != null
+                if (!allowed) {
+                    val reason = when {
+                        scanOutcome.scanStatus == "match_found" -> "Copyright match मिला; वीडियो Private review में रहेगा"
+                        else -> "Copyright जाँच अधूरी; वीडियो Private review में रहेगा"
+                    }
+                    copyrightStatus.set(reason)
+                    latestMessage = "वीडियो upload पूरा किया जा रहा है… $reason"
+                    setProgress(workDataOf(
+                        "progress" to latestProgress,
+                        "message" to latestMessage,
+                        "copyright_status" to copyrightStatus.get()
+                    ))
+                    setForeground(NativeVideoUploadWork.foregroundInfo(applicationContext, latestProgress, latestMessage))
+                    return null
+                }
                 copyrightStatus.set(
                     if (scanOutcome.scanStatus == "match_found")
-                        "Copyright match: वीडियो चलेगा · लाल Copyright badge · Monetization बंद"
-                    else "Copyright Scan: शुरुआती जाँच पूरी · Upload पूरा हो रहा है"
+                        "Copyright match: server policy ने publish की अनुमति दी"
+                    else "Copyright Scan: शुरुआती जाँच पूरी"
                 )
                 return scanSessionId
             }
@@ -288,8 +302,7 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 licensedMusicTrackId,
                 uploadFormat = inputData.getString(NativeVideoUploadWork.KEY_UPLOAD_FORMAT) ?: "long",
-                checkScan = { if (scanDeferred.isCompleted) requirePublishableScanSession() },
-                beforeFinalize = { requirePublishableScanSession() },
+                beforeFinalize = { resolveCopyrightScanSession() },
                 onProgress = { value ->
                     latestProgress = maxOf(latestProgress, value.coerceIn(0, 100))
                     NativeUploadProgressStore.save(applicationContext, id, latestProgress)
