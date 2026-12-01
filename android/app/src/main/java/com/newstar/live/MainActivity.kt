@@ -1859,12 +1859,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
                     }
-                    creatorVideoCount = runCatching {
-                        NativeSupabase.countRows(
-                            "/rest/v1/videos?select=id&user_id=eq.$safeId",
-                            session
-                        ).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    }.getOrDefault(videos.size)
+                    creatorVideoCount = exactCountWithFallback(
+                        "/rest/v1/videos?select=id&user_id=eq.$safeId&order=id",
+                    )
                 } else {
                     videos = emptyList()
                     creatorVideoCount = 0
