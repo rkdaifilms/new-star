@@ -26,10 +26,14 @@ internal object NativeMuxChunkUploader {
     private val retryableStatuses = setOf(408, 429, 500, 502, 503, 504)
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(75, TimeUnit.SECONDS)
+        // Large mobile uploads can run over slow or unstable cellular links.
+        // A short whole-call timeout was aborting valid 20 MiB chunks before
+        // the network had time to finish; keep the chunk intact and retry only
+        // after a genuine network/server failure.
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.MINUTES)
+        .writeTimeout(8, TimeUnit.MINUTES)
+        .callTimeout(10, TimeUnit.MINUTES)
         .retryOnConnectionFailure(false)
         .followRedirects(false)
         .followSslRedirects(false)
