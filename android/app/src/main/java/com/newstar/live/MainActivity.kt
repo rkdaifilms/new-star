@@ -3608,10 +3608,11 @@ private object NativeFeed {
         val safeTerm = term.trim().take(100)
         require(safeTerm.length >= 2) { "कम से कम 2 अक्षर लिखें।" }
         val pattern = Uri.encode("(caption.ilike.*$safeTerm*,username.ilike.*$safeTerm*,category.ilike.*$safeTerm*)")
-        val publicFeedFilters =
-            "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
-                "&or=" + Uri.encode("(visibility.eq.public,visibility.is.null)") +
-                "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
+        val publicFeedFilters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
             "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height" +
                 publicFeedFilters + "&or=$pattern&order=created_at.desc&limit=30",
@@ -3742,10 +3743,11 @@ private object NativeFeed {
         val visibleCreatorIds = creatorIds.filterNot { it in blockedIds }
         if (visibleCreatorIds.isEmpty()) return@withContext emptyList()
         val idsFilter = Uri.encode("(" + visibleCreatorIds.joinToString(",") + ")")
-        val publicFeedFilters =
-            "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
-                "&or=" + Uri.encode("(visibility.eq.public,visibility.is.null)") +
-                "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
+        val publicFeedFilters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
             "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&user_id=in." +
                 idsFilter + publicFeedFilters + "&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
