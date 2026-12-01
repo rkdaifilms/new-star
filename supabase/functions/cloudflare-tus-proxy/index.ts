@@ -116,6 +116,30 @@ Deno.serve(async (req: Request) => {
   if (!upstream.ok) {
     const detail = await upstream.text();
     console.error("Cloudflare TUS initialization failed:", upstream.status, detail.slice(0, 1000));
+    let providerMessages = "";
+    try {
+      const payload = JSON.parse(detail);
+      providerMessages = [
+        ...(Array.isArray(payload?.errors) ? payload.errors.map((item: any) => String(item?.message || "")) : []),
+        ...(Array.isArray(payload?.messages) ? payload.messages.map((item: any) => String(item?.message || "")) : []),
+      ].join(" ").toLowerCase();
+    } catch {
+      providerMessages = detail.toLowerCase();
+    }
+    if (upstream.status === 403 || providerMessages.includes("stream not enabled")) {
+      return json({
+        error: "Cloudflare Stream is not enabled for this account, or CLOUDFLARE_STREAM_TOKEN lacks Account > Stream > Edit permission. Enable Stream and use an account-scoped token with Stream Edit.",
+        providerStatus: upstream.status,
+        code: "CLOUDFLARE_STREAM_NOT_ENABLED_OR_PERMISSION_MISSING",
+      }, 503, cors);
+    }
+    if (upstream.status === 401) {
+      return json({
+        error: "Cloudflare rejected CLOUDFLARE_STREAM_TOKEN. Check that it is valid, not expired, and scoped to the same account as CLOUDFLARE_ACCOUNT_ID with Stream Edit permission.",
+        providerStatus: upstream.status,
+        code: "CLOUDFLARE_STREAM_TOKEN_INVALID",
+      }, 503, cors);
+    }
     return json({ error: "Cloudflare could not create the upload session.", providerStatus: upstream.status }, 502, cors);
   }
 
