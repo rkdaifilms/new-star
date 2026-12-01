@@ -3199,12 +3199,32 @@ private fun NativeVideoCard(
                         .fillMaxWidth(0.78f).padding(start = 14.dp, end = 8.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(
-                        "@${video.username.ifBlank { "creator" }}",
-                        modifier = Modifier.then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
-                        color = androidx.compose.ui.graphics.Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.clickable(enabled = onOpenCreator != null && video.userId.isNotBlank()) {
+                            onOpenCreator?.invoke(video.userId)
+                        },
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        if (creatorAvatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = creatorAvatarUrl,
+                                contentDescription = "Creator profile",
+                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color.DarkGray),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) { Text("👤", color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "@${video.username.ifBlank { "creator" }}",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     if (video.caption.isNotBlank()) {
                         Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
                     }
