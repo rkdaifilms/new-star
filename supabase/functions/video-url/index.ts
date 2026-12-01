@@ -57,6 +57,21 @@ function muxAssetBelongsToUser(passthrough: unknown, userId: string): boolean {
   try { return JSON.parse(passthrough)?.user_id === userId; } catch { return false; }
 }
 
+async function cloudflareStreamRequest(url: string, init: RequestInit = {}): Promise<Response> {
+ const tokens=[Deno.env.get("CLOUDFLARE_STREAM_TOKEN"),Deno.env.get("CLOUDFLARE_API_TOKEN")]
+  .map(value=>(value||"").trim().replace(/^Bearer\\s+/i,"").trim())
+  .filter((value,index,all)=>Boolean(value)&&all.indexOf(value)===index);
+ let last:Response|null=null;
+ for(const token of tokens){
+  const headers=new Headers(init.headers||{});
+  headers.set("Authorization",`Bearer ${token}`);
+  const response=await fetch(url,{...init,headers});
+  if(response.ok||![401,403].includes(response.status))return response;
+  last=response;
+ }
+ if(last)return last;
+ throw new Error("Cloudflare Stream account token is not configured.");
+}
 function objectPath(value: unknown): string|null {
   if(typeof value!=="string"||value.length>4096)return null;
   if(value.startsWith("storage://videos/")){const p=value.slice(17);return p&&!p.startsWith("/")&&!p.split("/").includes("..")?p:null;}
@@ -140,15 +155,9 @@ Deno.serve(async(req:Request)=>{
   }
   if(row.video_provider==="cloudflare"&&typeof row.provider_video_id==="string"&&row.provider_video_id){
    const accountId=Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
-   const streamToken=Deno.env.get("CLOUDFLARE_STREAM_TOKEN")
-    ?.trim()
-    .replace(/^Bearer\s+/i,"")
-    .trim();
-   if(!accountId||!streamToken)continue;
+   if(!accountId)continue;
    try{
-    const streamResponse=await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}`,{
-     headers:{"Authorization":`Bearer ${streamToken}`}
-    });
+    const streamResponse=await cloudflareStreamRequest(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}`);
     if(!streamResponse.ok){console.error("Cloudflare stream status failed:",streamResponse.status);continue;}
     const streamPayload=await streamResponse.json();
     const streamStatus=streamPayload?.result?.status||{};
@@ -169,10 +178,7 @@ Deno.serve(async(req:Request)=>{
       }).eq("id",row.id);
       if(updateError){console.error("Could not publish cleared Cloudflare video:",updateError.message);continue;}
      }
-     const tokenResponse=await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}/token`,{
-      method:"POST",headers:{"Authorization":`Bearer ${streamToken}`,"Content-Type":"application/json"},
-      body:JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})
-     });
+      const tokenResponse=await cloudflareStreamRequest(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${encodeURIComponent(row.provider_video_id)}/token`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})});
      if(!tokenResponse.ok){console.error("Cloudflare playback token failed:",tokenResponse.status);continue;}
      const tokenPayload=await tokenResponse.json();
      const playbackToken=tokenPayload?.result?.token;
