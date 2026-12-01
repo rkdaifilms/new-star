@@ -104,3 +104,7 @@ create trigger video_comments_validate_parent_and_blocks
   before insert or update of user_id, video_id, parent_comment_id
   on public.video_comments
   for each row execute function public.validate_video_comment_parent_and_blocks();
+
+revoke all on function public.validate_video_comment_parent_and_blocks() from public;
+revoke all on function public.validate_video_comment_parent_and_blocks() from anon;
+revoke all on function public.validate_video_comment_parent_and_blocks() from authenticated;
