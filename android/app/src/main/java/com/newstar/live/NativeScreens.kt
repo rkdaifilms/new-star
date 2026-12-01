@@ -2982,7 +2982,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("▦  Category  ·  ${category.ifBlank { "Select" }}")
+                Text("▦  Category")
             }
             DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
                 if (categoryOptions.isEmpty()) {
@@ -2996,12 +2996,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { showAudienceMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("♙  Audience  ·  ${when (audienceType) {
-                    "kids" -> "बच्चों के लिए"
-                    "adult" -> "18+ के लिए"
-                    "under18" -> "18 से कम के लिए"
-                    else -> "दोनों के लिए"
-                }}")
+                Text("♙  Audience")
             }
             DropdownMenu(expanded = showAudienceMenu, onDismissRequest = { showAudienceMenu = false }) {
                 listOf("kids" to "बच्चों के लिए है", "adult" to "18+ के लिए है", "under18" to "18 से कम के लिए है", "all" to "दोनों के लिए है").forEach { (value, label) ->
@@ -3011,7 +3006,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { showVisibilityMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text("◉  Visibility  ·  ${visibility.replaceFirstChar { it.uppercase() }}")
+                Text("◉  Visibility")
             }
             DropdownMenu(expanded = showVisibilityMenu, onDismissRequest = { showVisibilityMenu = false }) {
                 listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
@@ -3049,23 +3044,24 @@ fun NativeUploadScreen(session: NativeSession) {
         } else {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
-        Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" },
-                enabled = !uploading, label = { Text("Public location") })
-            FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" },
-                enabled = !uploading, label = { Text("Hide exact location") })
-        }
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
             label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
         if (advancedUploadSettingsOpen) {
             Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
+            Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" },
+                    enabled = !uploading, label = { Text("Public location") })
+                FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" },
+                    enabled = !uploading, label = { Text("Hide exact location") })
+            }
             Text("Media Type", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
                     FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
                 }
             }
+        }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
         Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
