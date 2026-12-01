@@ -223,6 +223,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var coverScale by remember { mutableFloatStateOf(1f) }
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
+    var savedCoverScale by remember { mutableFloatStateOf(1f) }
+    var savedCoverX by remember { mutableFloatStateOf(0f) }
+    var savedCoverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -416,6 +419,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             coverScale = coverTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
             coverX = coverTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
             coverY = coverTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
+            savedCoverScale = coverScale
+            savedCoverX = coverX
+            savedCoverY = coverY
             socialLinks = socialLinks.mapValues { (key, _) ->
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
@@ -786,6 +792,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                         avatarImageChanged = false
                         coverImageChanged = false
                         avatarScale = 1f; avatarX = 0f; avatarY = 0f
+                        coverScale = savedCoverScale; coverX = savedCoverX; coverY = savedCoverY
                         editing = false
                     }) { Text("Cancel") }
                 }
