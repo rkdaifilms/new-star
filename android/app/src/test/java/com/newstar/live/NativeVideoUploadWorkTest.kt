@@ -63,11 +63,11 @@ class NativeVideoUploadWorkTest {
         val uri = android.net.Uri.parse("content://com.newstar.test/video/1")
 
         NativeVideoUploadWork.enqueue(
-            context, uri, userId, "First", "Description", "General",
+            context, uri, userId, "First", "Description", emptyList(), "General",
             "public", "all", "video", "", null, "public"
         )
         NativeVideoUploadWork.enqueue(
-            context, uri, userId, "Second", "Description", "General",
+            context, uri, userId, "Second", "Description", emptyList(), "General",
             "public", "all", "video", "", null, "public"
         )
 
@@ -91,6 +91,7 @@ class NativeVideoUploadWorkTest {
             userId,
             "Cancel test",
             "",
+            emptyList(),
             "General",
             "public",
             "all",
