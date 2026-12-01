@@ -1953,6 +1953,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var selected by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
@@ -1989,6 +1990,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 selected = Uri.parse(savedDraft.optString("uri"))
                 title = savedDraft.optString("title")
                 description = savedDraft.optString("description")
+                hashtags = savedDraft.optString("hashtags")
                 category = savedDraft.optString("category", "General")
             }
             when (info.state) {
@@ -2777,7 +2779,16 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
+        OutlinedTextField(
+            value = hashtags,
+            onValueChange = { hashtags = it.take(1000) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Hashtags") },
+            placeholder = { Text("#NewStar, #Creator, #Video") },
+            supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
+            enabled = !uploading
+        )
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") })
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2851,6 +2862,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     session.userId,
                     title,
                     description,
+                    hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }.filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
                     category,
                     visibility,
                     audienceType,
