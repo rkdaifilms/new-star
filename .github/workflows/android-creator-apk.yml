@@ -93,7 +93,11 @@ jobs:
             timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
           fi
           command -v adb
-          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          # Keep AVD creation and emulator lookup on the same explicit directory.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
+          "$AVDMANAGER" list avd | tee android-test-results/avd-list.txt
           "$ANDROID_HOME/emulator/emulator" -avd newstar-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > android-test-results/emulator.log 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
@@ -140,7 +144,6 @@ jobs:
       - name: Run JVM unit tests
         timeout-minutes: 12
         if: always()
-        continue-on-error: true
         run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
       - name: Upload Android emulator diagnostics
         if: always()
