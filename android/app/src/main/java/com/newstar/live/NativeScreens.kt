@@ -215,6 +215,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var coverUrl by remember { mutableStateOf("") }
     var avatarPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var coverPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var avatarImageChanged by remember { mutableStateOf(false) }
+    var coverImageChanged by remember { mutableStateOf(false) }
     var avatarScale by remember { mutableFloatStateOf(1f) }
     var avatarX by remember { mutableFloatStateOf(0f) }
     var avatarY by remember { mutableFloatStateOf(0f) }
@@ -324,6 +326,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     ?: error("यह फोटो पढ़ी नहीं जा सकी।")
                 avatarPreviewBitmap = decoded
+                avatarImageChanged = true
                 avatarScale = 1f
                 avatarX = 0f
                 avatarY = 0f
@@ -343,6 +346,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     ?: error("यह बैनर फोटो पढ़ी नहीं जा सकी।")
                 coverPreviewBitmap = decoded
+                coverImageChanged = true
                 coverScale = 1f
                 coverX = 0f
                 coverY = 0f
@@ -539,6 +543,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             }
                             .pointerInput(bitmap) {
                                 detectTransformGestures { _, pan, zoom, _ ->
+                                    avatarImageChanged = true
                                     avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
                                     avatarX = (avatarX + pan.x / size.width * 100f).coerceIn(-50f, 50f)
                                     avatarY = (avatarY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
@@ -568,6 +573,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             }
                             .pointerInput(coverPreviewBitmap) {
                                 detectTransformGestures { _, pan, zoom, _ ->
+                                    coverImageChanged = true
                                     coverScale = (coverScale * zoom).coerceIn(1f, 3.5f)
                                     coverX = (coverX + pan.x / size.width * 100f).coerceIn(-50f, 50f)
                                     coverY = (coverY + pan.y / size.height * 100f).coerceIn(-50f, 50f)
@@ -669,7 +675,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                 val cleanBio = bio.trim()
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                avatarPreviewBitmap?.let { source ->
+                                if (avatarImageChanged) avatarPreviewBitmap?.let { source ->
                                     val cropped = makeAvatarCrop(source, avatarScale, avatarX, avatarY)
                                     val output = ByteArrayOutputStream()
                                     cropped.compress(Bitmap.CompressFormat.JPEG, 92, output)
@@ -684,8 +690,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                         JSONObject().put("avatar_url", uploadedAvatar), session
                                     )
                                     avatarPreviewBitmap = null
+                                    avatarImageChanged = false
                                 }
-                                coverPreviewBitmap?.let { source ->
+                                if (coverImageChanged) coverPreviewBitmap?.let { source ->
                                     val output = ByteArrayOutputStream()
                                     source.compress(Bitmap.CompressFormat.JPEG, 92, output)
                                     val coverPath = "${session.userId}/cover_${System.currentTimeMillis()}.jpg"
@@ -695,6 +702,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     coverUrl = uploadedCover
                                     metadata.put("cover_url", uploadedCover)
                                     coverPreviewBitmap = null
+                                    coverImageChanged = false
                                 }
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
@@ -754,6 +762,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             else null
                         avatarPreviewBitmap = null
                         coverPreviewBitmap = null
+                        avatarImageChanged = false
+                        coverImageChanged = false
                         avatarScale = 1f; avatarX = 0f; avatarY = 0f
                         editing = false
                     }) { Text("Cancel") }
