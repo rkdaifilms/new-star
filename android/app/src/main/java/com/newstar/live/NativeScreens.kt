@@ -3517,19 +3517,20 @@ internal object NativeVideoUploader {
             existingId
         }
         withContext(Dispatchers.Main) { onStatus("वीडियो Supabase Storage में सेव हो गया। Playback URL जाँचा जा रहा है…") }
-        var finalStatus = "वीडियो Storage में सेव हो गया।"
-        try {
-            NativeSupabase.invokeFunction(
-                "video-url",
-                JSONObject().put("video_ids", JSONArray().put(videoId)),
-                session
-            )
-            finalStatus = "वीडियो सफलतापूर्वक Supabase Storage में सेव और प्रकाशित हो गया है।"
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            finalStatus = "वीडियो Storage और database में सेव है, लेकिन Playback URL जाँच नहीं हो सकी: ${error.message?.take(160) ?: "अस्थायी त्रुटि"}"
+        withContext(Dispatchers.Main) {
+            onStatus("वीडियो Storage और database में सेव हो गया। अब playback URL verify हो रहा है…")
         }
+        val playbackResponse = NativeSupabase.invokeFunction(
+            "video-url",
+            JSONObject().put("video_ids", JSONArray().put(videoId)),
+            session
+        )
+        val playbackUrl = playbackResponse.optJSONObject("urls")
+            ?.optString(videoId).orEmpty()
+        require(playbackUrl.startsWith("https://")) {
+            "वीडियो Storage और database में सेव है, लेकिन Supabase ने playback URL नहीं दिया। वीडियो अभी सफलतापूर्वक Publish verify नहीं हुआ।"
+        }
+        val finalStatus = "वीडियो सफलतापूर्वक Supabase Storage में सेव, playback verify और प्रकाशित हो गया है।"
         // Keep a completion marker until WorkManager commits SUCCEEDED.
         // If Android kills the process in this tiny interval, the retry sees
         // video_id + upload_complete and cannot create another Supabase Storage upload.
