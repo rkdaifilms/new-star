@@ -6,7 +6,7 @@
 - `cloudflare-tus-proxy` is deployed as Supabase Edge Function version 4 with JWT verification enabled. It returns HTTP 503 until both Cloudflare secrets are configured.
 - `video-url` is deployed as Supabase Edge Function version 11. It checks Cloudflare processing status, marks ready videos as published, and returns short-lived signed HLS playback URLs.
 - `cloudflare-live` is deployed as Supabase Edge Function version 2 with JWT verification enabled. It creates/reuses an authenticated creator's Cloudflare Live Input, stores room metadata, and returns the private WHIP broadcast URL only to that creator.
-- `camera.html` now sends uploads through the TUS proxy and saves Cloudflare provider metadata. The client-side target cap is 5 GiB and duration cap is 3 hours; real uploads are not verified until secrets/account capacity are configured.
+- `camera.html` now sends uploads through the TUS proxy and saves Cloudflare provider metadata. The client-side target cap is 29 GB (Cloudflare Stream files must be smaller than 30 GB) and duration cap is 3 hours; real uploads are not verified until secrets/account capacity are configured.
 - `index.html` and `profile.html` load HLS.js for adaptive playback and retain the old Supabase Storage path.
 - `live.html` connects the creator camera/microphone to Cloudflare Stream using browser-native WebRTC/WHIP, and marks the `live_rooms` row active only after the WHIP handshake succeeds. It closes the WHIP session and stops local media when the creator ends the broadcast.
 - `index.html` now queries public active `live_rooms` rows and connects viewers to `stream_playback_url` using browser-native WHEP. It shows a LIVE list, room title, creator name when profile access permits, and a Watch/Stop viewing flow. The viewer sends receive-only audio/video transceivers and deletes the WHEP session when stopped or leaving the Live tab.
@@ -38,7 +38,7 @@ The initial TUS request must include:
 - `Upload-Length` with the selected file's byte size
 - `Upload-Metadata` including `maxDurationSeconds` encoded as base64
 
-Use a TUS chunk size of at least 5 MiB. Cloudflare requires TUS for files over 200 MB. The proxy caps files at 5 GiB and duration at 3 hours. These are application-side limits, not a claim that the account's available storage/billing capacity has been confirmed.
+Use a TUS chunk size of at least 5 MiB. Cloudflare requires TUS for files over 200 MB. The proxy caps files at 29 GB and duration at 3 hours. These are application-side limits, not a claim that the account's available storage/billing capacity has been confirmed.
 
 ## Safe rollout sequence
 
