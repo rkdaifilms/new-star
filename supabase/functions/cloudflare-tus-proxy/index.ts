@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
-  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")?.trim().replace(/^Bearer\\s+/i, "").trim();
+  const streamToken = Deno.env.get("CLOUDFLARE_STREAM_TOKEN")?.trim().replace(/^Bearer\s+/i, "").trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !accountId || !streamToken) {
     return json({ error: "Video upload service is not configured yet." }, 503, cors);
