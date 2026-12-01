@@ -59,7 +59,7 @@ jobs:
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
         if: success()
-        timeout-minutes: 35
+        timeout-minutes: 22
         env:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
@@ -82,15 +82,15 @@ jobs:
           fi
           if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 8m "$SDKMANAGER" "platforms;android-35"
+            timeout 4m "$SDKMANAGER" "platforms;android-35"
           fi
           if [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 8m "$SDKMANAGER" "emulator"
+            timeout 4m "$SDKMANAGER" "emulator"
           fi
           if [ ! -d "$ANDROID_HOME/system-images/android-35/google_apis/x86_64" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
+            timeout 12m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
           fi
           command -v adb
           # Keep AVD creation and emulator lookup on the same explicit directory.
