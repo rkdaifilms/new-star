@@ -56,6 +56,10 @@ fun NativeMonetizationScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var policyAccepted by remember { mutableStateOf(false) }
     var policyLoading by remember { mutableStateOf(true) }
+    var ageVerificationBusy by remember { mutableStateOf(false) }
+    var ageVerificationMessage by remember { mutableStateOf("") }
+    var ageVerificationStatus by remember { mutableStateOf("not_started") }
+    val scope = rememberCoroutineScope()
     var policyBusy by remember { mutableStateOf(false) }
     var policyError by remember { mutableStateOf("") }
     var showPolicyDialog by remember { mutableStateOf(false) }
@@ -69,6 +73,16 @@ fun NativeMonetizationScreen(
             val fRaw = NativeSupabase.post("/rest/v1/rpc/get_creator_feature_access", JSONObject(), session)
             val p = JSONObject(pRaw)
             featureAccess = JSONObject(fRaw)
+            try {
+                val ageState = NativeSupabase.invokeFunction(
+                    "creator-age-verification",
+                    JSONObject().put("action", "status"),
+                    session
+                )
+                ageVerificationStatus = ageState.optString("status", if (ageState.optBoolean("verified")) "approved" else "not_started")
+            } catch (ageError: Exception) {
+                ageVerificationMessage = ageError.message ?: "Age verification status अभी उपलब्ध नहीं है।"
+            }
             progress = MonetizationProgress(
                 followers = p.optLong("follower_count"),
                 watchHours = p.optDouble("watch_hours_60d"),
@@ -191,6 +205,60 @@ fun NativeMonetizationScreen(
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Trusted 18+ Age Verification", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        when {
+                            p?.ageVerified == true -> "Verified by the independent age-check provider. New Star stores only the pass/fail result and provider reference—not your ID image or date of birth."
+                            ageVerificationStatus == "pending" -> "Verification pending. Finish only if you are an eligible adult creator, then return here and refresh."
+                            ageVerificationStatus == "rejected" -> "The provider did not verify 18+. Monetization remains locked. If you are an adult and believe this is an error, contact provider support."
+                            else -> "An independent provider checks whether the account holder is 18+. Under-18 creators are not eligible and must not try to access adult monetization."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (ageVerificationMessage.isNotBlank()) {
+                        Text(ageVerificationMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !ageVerificationBusy && p?.ageVerified != true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                ageVerificationBusy = true
+                                ageVerificationMessage = ""
+                                scope.launch {
+                                    try {
+                                        val result = NativeSupabase.invokeFunction(
+                                            "creator-age-verification",
+                                            JSONObject().put("action", "start"),
+                                            session
+                                        )
+                                        val verificationUrl = result.optString("verification_url")
+                                        if (verificationUrl.isBlank()) {
+                                            ageVerificationStatus = result.optString("status", "pending")
+                                            ageVerificationMessage = "Verification session link नहीं मिला। Refresh करके दोबारा कोशिश करें।"
+                                        } else {
+                                            ageVerificationStatus = "pending"
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(verificationUrl)))
+                                        }
+                                    } catch (e: Exception) {
+                                        ageVerificationMessage = e.message ?: "Trusted age verification शुरू नहीं हो सका।"
+                                    } finally {
+                                        ageVerificationBusy = false
+                                    }
+                                }
+                            }
+                        ) { Text(if (ageVerificationBusy) "Opening…" else if (ageVerificationStatus == "pending") "Continue verification" else "Start verification") }
+                        OutlinedButton(
+                            enabled = !ageVerificationBusy,
+                            onClick = { refresh++ }
+                        ) { Text("Refresh") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Creator Monetization Rules", style = MaterialTheme.typography.titleLarge)
                     Text(
                         if (policyAccepted) "Policy version v1 accepted and saved for this account."
@@ -272,8 +340,35 @@ fun NativeMonetizationScreen(
                 }
             },
             confirmButton = {
-                TextButton(enabled = false, onClick = {}) {
-                    Text("18+ age verification required")
+                TextButton(
+                    enabled = !policyBusy && !policyLoading && p?.ageVerified == true && !policyAccepted,
+                    onClick = {
+                        policyBusy = true
+                        policyError = ""
+                        scope.launch {
+                            try {
+                                NativeSupabase.post(
+                                    "/rest/v1/rpc/accept_creator_monetization_policy",
+                                    JSONObject(),
+                                    session
+                                )
+                                policyAccepted = true
+                                showPolicyDialog = false
+                                refresh++
+                            } catch (e: Exception) {
+                                policyError = e.message ?: "Policy acceptance save नहीं हुआ।"
+                            } finally {
+                                policyBusy = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(when {
+                        policyAccepted -> "Already accepted"
+                        p?.ageVerified != true -> "18+ age verification required"
+                        policyBusy -> "Saving…"
+                        else -> "I have read and accept"
+                    })
                 }
             },
             dismissButton = {
