@@ -882,7 +882,7 @@ async function publishVideo() {
    source_quality:(mediaInfo.width+"x"+mediaInfo.height),
    user_id:user.id,video_url:videoUrl,video_provider:"cloudflare",provider_video_id:cloudflareVideoId,
    provider_status:"processing",caption,category,username:String(username),
-   likes_count:0,views_count:0,affiliate_link:affiliate||null,video_link:videoLink||null,social_media_link:socialMediaLink||null,audience_type:audience,tags:hashtags,
+   likes_count:0,views_count:0,affiliate_link:affiliate||null,audience_type:audience,tags:hashtags,
    duration_seconds:Math.ceil(mediaInfo.duration),width:mediaInfo.width,height:mediaInfo.height,
    video_type:videoType,processing_status:"processing",visibility,
    location_name:selectedMapboxLocation?.name || null,
