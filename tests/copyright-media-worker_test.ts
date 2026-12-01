@@ -18,17 +18,18 @@ Deno.test("Cloudflare media worker requires signed requests and atomically claim
   }
 });
 
-Deno.test("video playback is allowed after a pass or fingerprint match, but not after inconclusive scans", async () => {
+Deno.test("deferred copyright review never blocks video playback", async () => {
   const source = await Deno.readTextFile(new URL("../supabase/functions/video-url/index.ts", import.meta.url));
   for (const required of [
     'admin.schema("private")',
     '.from("copyright_media_scan_jobs")',
-    '["passed","match_found"].includes(scanJob.status)',
-    '!published||!accountAllows||!scanPassed',
-    'visibility:"private",processing_status:"processing",provider_status:"ready"',
+    'const scanPassed=true;',
     'visibility:scanJob.original_visibility'
   ]) {
-    if (!source.includes(required)) throw new Error("Video playback copyright gate missing: " + required);
+    if (!source.includes(required)) throw new Error("Deferred video playback rule missing: " + required);
+  }
+  if (source.includes('if(scanJob&&!["passed","match_found"].includes(scanJob.status))')) {
+    throw new Error("Pending copyright scans must not hide a published video");
   }
 });
 
@@ -89,5 +90,29 @@ Deno.test("ACRCloud matching never treats a fingerprint as a legal claim", async
   const worker = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
   if (!worker.includes("A reference recording was identified. The video is published with a copyright review badge; monetization is excluded pending rights review. A fingerprint match alone is not a legal claim.")) {
     throw new Error("Copyright match must remain a review signal, not an automatic legal conclusion");
+  }
+});
+
+Deno.test("Mux copyright scanning is queued after 200 distinct feed viewers and excludes only the video from monetization", async () => {
+  const migration = await Deno.readTextFile(new URL("../supabase/migrations/20261201120000_mux_copyright_scan_after_200_feed_viewers.sql", import.meta.url));
+  for (const required of [
+    "media_provider text not null default 'cloudflare'",
+    "private.enqueue_video_copyright_scan_after_initial_cohort",
+    "count(distinct viewer_id)",
+    "v_viewers < 200",
+    "creator_monetization_excluded=true",
+    "video_provider=v_job.media_provider",
+    "p_status<>'passed'"
+  ]) {
+    if (!migration.includes(required)) throw new Error("Deferred Mux copyright queue guard missing: " + required);
+  }
+  const bridge = await Deno.readTextFile(new URL("../supabase/functions/copyright-media-worker/index.ts", import.meta.url));
+  for (const required of [
+    'body.action === "prepare-mux-audio"',
+    'resolution: "audio-only"',
+    'createMuxAudioToken(playback.id)',
+    'https://stream.mux.com/'
+  ]) {
+    if (!bridge.includes(required)) throw new Error("Mux audio copyright bridge missing: " + required);
   }
 });
