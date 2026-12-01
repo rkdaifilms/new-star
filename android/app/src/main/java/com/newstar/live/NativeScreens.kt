@@ -3191,7 +3191,7 @@ internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
-        location: JSONObject?, locationVisibility: String,
+        tags: List<String>, location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
@@ -3287,6 +3287,7 @@ internal object NativeVideoUploader {
             put("offset", 0L)
             put("title", title)
             put("description", description)
+            put("hashtags", tags.joinToString(","))
             put("category", category)
             put("visibility", visibility)
             put("audience_type", audienceType)
@@ -3301,6 +3302,7 @@ internal object NativeVideoUploader {
         }
         draft.put("title", title)
         draft.put("description", description)
+        draft.put("hashtags", tags.joinToString(","))
         draft.put("category", category)
         draft.put("visibility", visibility)
         draft.put("audience_type", audienceType)
@@ -3434,7 +3436,8 @@ internal object NativeVideoUploader {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
             put("video_provider", "cloudflare"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
-            put("caption", caption); put("category", category.trim().ifBlank { "General" })
+            put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
+            put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
             put("video_type", videoType)
