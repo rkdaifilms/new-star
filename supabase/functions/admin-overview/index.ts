@@ -262,7 +262,33 @@ Deno.serve(async (req: Request) => {
       .select("id,reporter_id,target_type,target_id,reason,details,status,created_at,reviewed_by,reviewed_at")
       .order("created_at", { ascending: false }).limit(100);
     if (reportError) return fail("Could not load content reports", 500);
-    return new Response(JSON.stringify({ ok: true, reports: reports ?? [] }), { headers: cors });
+    const { data: riskReviews, error: riskReviewError } = await admin.schema("private")
+      .from("video_abuse_review_queue")
+      .select("id,viewer_id,creator_id,video_id,risk_score,signal_count,evidence,status,created_at,updated_at,reviewed_by,reviewed_at")
+      .order("created_at", { ascending: false }).limit(100);
+    if (riskReviewError) return fail("Could not load automated abuse reviews", 500);
+    return new Response(JSON.stringify({
+      ok: true, reports: reports ?? [], risk_reviews: riskReviews ?? []
+    }), { headers: cors });
+  }
+
+  if (body.action === "review_video_abuse") {
+    const { data: adminRole, error: roleError } = await admin.schema("private").from("admin_users")
+      .select("role").eq("user_id", user.id).maybeSingle();
+    if (roleError || !adminRole || adminRole.role !== "owner") return fail("Developer owner access only", 403);
+    const reviewId = String(body.review_id || "");
+    const nextStatus = String(body.status || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId) ||
+        !["in_review", "confirmed", "dismissed"].includes(nextStatus)) return fail("Invalid automated abuse review request");
+    const { data: review, error } = await admin.schema("private").from("video_abuse_review_queue").update({
+      status: nextStatus, reviewed_by: user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }).eq("id", reviewId).select("id,status,viewer_id,creator_id,video_id,risk_score").single();
+    if (error) return fail("Could not update automated abuse review", 500);
+    const { error: auditError } = await admin.schema("private").from("admin_audit_logs").insert({
+      actor_id: user.id, action: "video_abuse_reviewed", target_type: "video_abuse_review",
+      target_id: review.id, details: { status: nextStatus, viewer_id: review.viewer_id, creator_id: review.creator_id, video_id: review.video_id, risk_score: review.risk_score }
+    });
+    return new Response(JSON.stringify({ ok: true, review, audit_logged: !auditError }), { headers: cors });
   }
 
   if (body.action === "review_content_report") {

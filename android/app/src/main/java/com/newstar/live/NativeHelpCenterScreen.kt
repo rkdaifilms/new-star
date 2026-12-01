@@ -228,17 +228,43 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { if (it.length <= 8000) draft = it },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Account या app support के बारे में पूछें") },
-            minLines = 2,
-            maxLines = 4,
-            enabled = !state.isLoading,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { sendDraft() })
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 8000) draft = it },
+                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = androidx.compose.ui.graphics.Color(0xFF172554)
+                ),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                    unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                    disabledTextColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                    cursorColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                    focusedLabelColor = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
+                    unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                    focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B),
+                    focusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF),
+                    unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF)
+                ),
+                label = { Text("अपना सवाल लिखें") },
+                minLines = 2,
+                maxLines = 4,
+                enabled = !state.isLoading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { sendDraft() })
+            )
+            NativeInboxVoiceInputButton(
+                enabled = !state.isLoading,
+                onRecognized = { recognized ->
+                    draft = (draft + if (draft.isBlank()) "" else " " + recognized).take(8000)
+                }
+            )
+        }
         Button(
             onClick = { sendDraft() },
             modifier = Modifier.fillMaxWidth(),

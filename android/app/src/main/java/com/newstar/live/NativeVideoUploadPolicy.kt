@@ -26,6 +26,27 @@ object NativeVideoUploadPolicy {
         return if (durationSeconds <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
     }
 
+    /**
+     * Mirrors the web feed's legacy-video classification:
+     * explicit type wins, then duration, then orientation. Rows with no usable
+     * metadata are treated as long-form, matching the web feed's fallback.
+     */
+    fun resolveVideoType(
+        explicitType: String?,
+        durationSeconds: Double?,
+        width: Int,
+        height: Int
+    ): String {
+        when (explicitType?.trim()?.lowercase()) {
+            "short" -> return "short"
+            "long" -> return "long"
+        }
+        val duration = durationSeconds?.takeIf { it.isFinite() && it > 0.0 }
+        if (duration != null) return if (duration <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
+        if (width > 0 && height > 0) return if (height > width) "short" else "long"
+        return "long"
+    }
+
     fun uniqueWorkName(userId: String): String {
         val normalized = userId.trim()
         require(normalized.isNotEmpty()) { "A user ID is required for a unique upload." }

@@ -38,6 +38,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -179,10 +180,13 @@ fun NativeAuthScreen(
 }
 
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onSettings: () -> Unit = {}) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followerCount by remember { mutableLongStateOf(0L) }
+    var followingCount by remember { mutableLongStateOf(0L) }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
     var coverScale by remember { mutableFloatStateOf(1f) }
@@ -383,14 +387,47 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            followerCount = runCatching {
+                NativeSupabase.countRows("/rest/v1/followers?select=id&following_id=eq.$id", session)
+            }.getOrDefault(followerCount)
+            followingCount = runCatching {
+                NativeSupabase.countRows("/rest/v1/followers?select=id&follower_id=eq.$id", session)
+            }.getOrDefault(followingCount)
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("New Star", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("My Profile", style = MaterialTheme.typography.headlineSmall)
+            }
+            Box {
+                TextButton(onClick = { profileMenuExpanded = true }) { Text("⋮") }
+                DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Edit profile") },
+                        onClick = { editing = true; profileMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Refresh profile") },
+                        onClick = { refresh++; profileMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        onClick = { profileMenuExpanded = false; onSettings() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Logout") },
+                        onClick = { profileMenuExpanded = false; onLogout() }
+                    )
+                }
+            }
         }
         if (loading) CircularProgressIndicator()
         else {
@@ -460,16 +497,70 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(model = avatarUrl, contentDescription = "Profile photo",
-                        modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Card(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("🖼️", style = MaterialTheme.typography.headlineLarge)
+                        Text("Your 16:9 Creator Cover", style = MaterialTheme.typography.titleMedium)
+                        Text("अपनी profile cover photo जोड़ें", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                            Text("＋ Add Cover Photo")
+                        }
+                    }
                 }
-                Column(Modifier.weight(1f)) {
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            (fullName.ifBlank { username.ifBlank { session.email } }).take(1).uppercase(),
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
-                    Text("@$username")
+                    Text("@$username", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (isPrivate) Text("🔒 Private account", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(videos.size.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Videos", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followerCount.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Followers", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followingCount.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -669,7 +760,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 }
                 TextButton(onClick = { editing = true }) { Text("Edit profile") }
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            Text("Creator Videos", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
@@ -1994,6 +2085,8 @@ fun NativeUploadScreen(session: NativeSession) {
     }
     var cameraStudioOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var editorOptionsExpanded by remember { mutableStateOf(false) }
+    var publishOptionsExpanded by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
     var sourceDurationSeconds by remember { mutableIntStateOf(0) }
@@ -2055,7 +2148,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 10,800 sec (3 hours)"
+                "Gallery upload maximum: 600 sec (10 minutes)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
@@ -2131,6 +2224,8 @@ fun NativeUploadScreen(session: NativeSession) {
             videoInfoExpanded = false
             videoInfoDetails = ""
             editing = true
+            editorOptionsExpanded = false
+            publishOptionsExpanded = false
             status = if (source == "camera") "Camera recording मिल गई। Native editor में बदलाव करके Publish करें।" else "वीडियो चुना गया। Trim, rotate या mute सेट करके Apply edits दबाएँ।"
         } catch (e: Exception) {
             selected = null
@@ -2298,21 +2393,64 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Native Video Upload", style = MaterialTheme.typography.headlineSmall)
+    val previewAspectRatio = if (sourceWidth > 0 && sourceHeight > 0) {
+        (sourceWidth.toFloat() / sourceHeight.toFloat()).coerceIn(0.45f, 2.2f)
+    } else {
+        9f / 16f
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("New Star Video Studio", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Camera से रिकॉर्ड करें या Gallery से वीडियो चुनें। 60 सेकंड तक Shorts और 10 मिनट तक Long Videos।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
                 onClose = { cameraStudioOpen = false }
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Native Camera Studio") }
-        }
-        Text(selected?.lastPathSegment ?: "कोई वीडियो नहीं चुना गया")
-        if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
-            Text("Video Info · ${sourceWidth} × ${sourceHeight} · ${sourceDurationSeconds}s")
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { picker.launch(arrayOf("video/*")) },
+                        enabled = !uploading && !voiceRecording,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("📁 Gallery Video") }
+                    OutlinedButton(
+                        onClick = { cameraStudioOpen = true },
+                        enabled = !uploading && !voiceRecording,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("🎥 Camera Studio") }
+                }
+                if (selected == null) {
+                    Text("अपना वीडियो चुनें", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Shorts और Long Video दोनों के लिए एक ही upload flow। कोई तय GB सीमा नहीं दिखाई जाती; वीडियो अवधि और सर्वर की upload नीति लागू होगी।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        selected?.lastPathSegment?.substringAfterLast('/') ?: "Selected video",
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2
+                    )
+                    Text(
+                        "${sourceWidth} × ${sourceHeight} · ${sourceDurationSeconds / 60}m ${sourceDurationSeconds % 60}s · " +
+                            if (sourceDurationSeconds <= 60) "Shorts" else "Long Video",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         if (selected != null) {
             OutlinedButton(onClick = { if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
@@ -2325,7 +2463,16 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         if (previewPlayer != null) {
-            Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .aspectRatio(previewAspectRatio)
+                        .heightIn(max = 520.dp)
+                        .onSizeChanged { previewTextSize = it }
+                ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { viewContext ->
@@ -2366,9 +2513,40 @@ fun NativeUploadScreen(session: NativeSession) {
                         )
                     }
                 }
+                }
             }
         }
         if (editing && selected != null) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Video Editor", style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { editorOptionsExpanded = !editorOptionsExpanded }, enabled = !uploading) {
+                            Text(if (editorOptionsExpanded) "Close ⋮" else "⋮ Edit tools")
+                        }
+                    }
+                    if (!editorOptionsExpanded) {
+                        Text("Trim, Split, Crop, Rotate, Filters, Speed और Audio tools ⋮ मेनू में हैं।", style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = {
+                                editorOptionsExpanded = false
+                                status = "वीडियो preview तैयार है। Title लिखकर Publish करें; ⋮ Edit tools से दोबारा बदलाव कर सकते हैं।"
+                            },
+                            enabled = !uploading && !voiceRecording,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Continue to Upload") }
+                    }
+                }
+            }
+        }
+        if (selected != null && !editing) {
+            OutlinedButton(
+                onClick = { editing = true; editorOptionsExpanded = true },
+                enabled = !uploading,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("⋮ Edit Video") }
+        }
+        if (editing && selected != null && editorOptionsExpanded) {
             Text("Native editor · कुल अवधि $sourceDurationSeconds सेकंड", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
@@ -2738,9 +2916,35 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") })
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Publish Video", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    title,
+                    { title = it.take(150) },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Video Title") },
+                    singleLine = true,
+                    enabled = !uploading
+                )
+                OutlinedTextField(
+                    description,
+                    { description = it.take(4000) },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("Description & Hashtags") },
+                    minLines = 3,
+                    maxLines = 5,
+                    enabled = !uploading
+                )
+                TextButton(
+                    onClick = { publishOptionsExpanded = !publishOptionsExpanded },
+                    enabled = !uploading,
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text(if (publishOptionsExpanded) "Close ⋮ More settings" else "⋮ More settings") }
+            }
+        }
+        if (publishOptionsExpanded) {
+            OutlinedTextField(category, { category = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Category") }, enabled = !uploading)
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
@@ -2793,6 +2997,7 @@ fun NativeUploadScreen(session: NativeSession) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
             FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
+        }
         }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
@@ -4478,6 +4683,22 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             value = prompt,
             onValueChange = { if (it.length <= 3500) prompt = it },
             modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = androidx.compose.ui.graphics.Color(0xFF172554)
+            ),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF172554),
+                disabledTextColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                cursorColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                focusedLabelColor = androidx.compose.ui.graphics.Color(0xFF1D4ED8),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFF475569),
+                focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF2563EB),
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B),
+                focusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF),
+                unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFFEFF6FF),
+                disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+            ),
             label = { Text("अपना सवाल या image prompt लिखें") },
             minLines = 2,
             maxLines = 5,

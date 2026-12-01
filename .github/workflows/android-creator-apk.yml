@@ -2,6 +2,11 @@ name: New Star Creator Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
   push:
     branches: [main]
     paths:
@@ -88,9 +93,25 @@ jobs:
             yes | "$SDKMANAGER" --licenses >/dev/null || true
             timeout 8m "$SDKMANAGER" "emulator"
           fi
-          if [ ! -d "$ANDROID_HOME/system-images/android-35/google_apis/x86_64" ]; then
+          SYSTEM_IMAGE="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          if [ ! -f "$SYSTEM_IMAGE/package.xml" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
+            # sdkmanager occasionally receives a truncated system-image ZIP on
+            # hosted runners. Remove partial installs/cache and retry cleanly.
+            installed=0
+            for attempt in 1 2 3; do
+              echo "Installing Android emulator system image (attempt $attempt/3)"
+              if timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"; then
+                if [ -f "$SYSTEM_IMAGE/package.xml" ]; then installed=1; break; fi
+              fi
+              rm -rf "$SYSTEM_IMAGE"
+              rm -rf "$HOME/.android/cache"
+              sleep 8
+            done
+            if [ "$installed" != "1" ]; then
+              echo "Android system image installation failed after 3 clean attempts."
+              exit 1
+            fi
           fi
           command -v adb
           # Keep AVD creation and emulator lookup on the same explicit directory.

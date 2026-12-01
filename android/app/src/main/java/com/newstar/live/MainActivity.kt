@@ -828,13 +828,17 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(session!!) {
-                    val current = session
-                    if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
-                    }
-                }
+                "Profile" -> NativeProfileScreen(
+                    session = session!!,
+                    onLogout = {
+                        val current = session
+                        if (current != null) scope.launch {
+                            try { NativeSupabase.deleteSession(context, current) }
+                            finally { session = null; page = "Home" }
+                        }
+                    },
+                    onSettings = { page = "Settings" }
+                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
@@ -1726,10 +1730,20 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    fun isShortCreatorVideo(row: JSONObject): Boolean {
+        val declared = row.optString("video_type")
+        if (declared.equals("short", true)) return true
+        if (declared.equals("long", true)) return false
+        val duration = row.optDouble("duration_seconds", -1.0)
+        if (duration.isFinite() && duration > 0.0) return duration <= 60.0
+        val width = row.optInt("width")
+        val height = row.optInt("height")
+        return width > 0 && height > width
+    }
     val visibleVideos = remember(videos, videoTab) {
         when (videoTab) {
-            "Shorts" -> videos.filter { it.optString("video_type").equals("short", true) }
-            "Long videos" -> videos.filter { it.optString("video_type").equals("long", true) }
+            "Shorts" -> videos.filter(::isShortCreatorVideo)
+            "Long videos" -> videos.filterNot(::isShortCreatorVideo)
             else -> videos
         }
     }
@@ -1762,34 +1776,33 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 ?: throw IllegalStateException("Creator profile उपलब्ध नहीं है।")
             profile = creator
             locationName = creator.optString("location_name")
-            suspend fun countAllRows(path: String): Int {
-                var offset = 0
-                var total = 0
-                while (true) {
-                    val page = NativeSupabase.getRange(path, session, offset, offset + 999)
-                    total += page.length()
-                    if (page.length() < 1000) break
-                    offset += 1000
-                    if (offset >= 100_000) break
-                }
-                return total
-            }
             val encodedUserId = Uri.encode(creatorId)
+            suspend fun exactCountWithFallback(path: String): Int {
+                return try {
+                    NativeSupabase.countRows(path, session).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                } catch (_: Exception) {
+                    var offset = 0
+                    var total = 0
+                    while (true) {
+                        val page = NativeSupabase.getRange(path.substringBefore("&order="), session, offset, offset + 999)
+                        total += page.length()
+                        if (page.length() < 1000 || offset >= 100_000) break
+                        offset += 1000
+                    }
+                    total
+                }
+            }
             val counts = kotlinx.coroutines.coroutineScope {
                 val followersDeferred = async {
-                    countAllRows("/rest/v1/followers?select=follower_id&following_id=eq.$encodedUserId&order=follower_id")
+                    exactCountWithFallback("/rest/v1/followers?select=follower_id&following_id=eq.$encodedUserId&order=follower_id")
                 }
                 val followingDeferred = async {
-                    countAllRows("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
+                    exactCountWithFallback("/rest/v1/followers?select=following_id&follower_id=eq.$encodedUserId&order=following_id")
                 }
-                val videosDeferred = async {
-                    countAllRows("/rest/v1/videos?select=id&user_id=eq.$encodedUserId&order=id")
-                }
-                Triple(followersDeferred.await(), followingDeferred.await(), videosDeferred.await())
+                Pair(followersDeferred.await(), followingDeferred.await())
             }
             followerCount = counts.first
             followingCount = counts.second
-            creatorVideoCount = counts.third
             publicExtras = if (creator.optBoolean("is_private")) null else try {
                 NativeSupabase.get(
                     "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$safeId",
@@ -1816,9 +1829,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 following || creatorId == session.userId
             if (!canViewVideos) {
                 videos = emptyList()
+                creatorVideoCount = 0
             } else {
                 val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
+                    "/rest/v1/videos?select=id,caption,category,video_type,duration_seconds,width,height,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
                     session
                 )
                 val ids = JSONArray()
@@ -1838,11 +1852,20 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("caption", row.optString("caption"))
                             .put("category", row.optString("category"))
                             .put("video_type", row.optString("video_type"))
+                            .put("duration_seconds", row.optDouble("duration_seconds"))
+                            .put("width", row.optInt("width"))
+                            .put("height", row.optInt("height"))
                             .put("likes_count", row.optInt("likes_count"))
                             .put("views_count", row.optInt("views_count"))
                             .put("username", creator.optString("username"))
                     }
-                } else videos = emptyList()
+                    creatorVideoCount = exactCountWithFallback(
+                        "/rest/v1/videos?select=id&user_id=eq.$safeId&order=id",
+                    )
+                } else {
+                    videos = emptyList()
+                    creatorVideoCount = 0
+                }
             }
         } catch (e: Exception) {
             error = e.message ?: "Creator profile लोड नहीं हुई।"
@@ -2028,11 +2051,22 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
                             label = { Text("$tab (${when (tab) {
-                                "Shorts" -> videos.count { it.optString("video_type").equals("short", true) }
-                                "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
+                                "Shorts" -> videos.count(::isShortCreatorVideo)
+                                "Long videos" -> videos.count { !isShortCreatorVideo(it) }
                                 else -> videos.size
                             }})") }
                         )
+                    }
+                }
+                if (countsLoading && visibleVideos.isEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Creator videos लोड हो रहे हैं…")
                     }
                 }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2046,12 +2080,15 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             category = row.optString("category"),
                             likes = row.optInt("likes_count"),
                             views = row.optInt("views_count"),
-                            type = row.optString("video_type").ifBlank { "short" },
+                            type = row.optString("video_type").takeIf { it.equals("short", true) || it.equals("long", true) }
+                                ?: if (row.optDouble("duration_seconds") > 0.0) {
+                                    if (row.optDouble("duration_seconds") <= 60.0) "short" else "long"
+                                } else if (row.optInt("height") > row.optInt("width")) "short" else "long",
                             userId = creatorId
                         )
                         NativeVideoCard(nativeVideo, session)
                     }
-                    if (visibleVideos.isEmpty()) item {
+                    if (visibleVideos.isEmpty() && !countsLoading) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
                     }
                 }
@@ -2282,7 +2319,6 @@ private fun NativeHome(
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                 listOf(
                                     "My Profile" to "Profile",
-                                    "Settings" to "Settings",
                                     "Creator Studio AI" to "Creator AI",
                                     "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload",
@@ -3572,8 +3608,14 @@ private object NativeFeed {
         val safeTerm = term.trim().take(100)
         require(safeTerm.length >= 2) { "कम से कम 2 अक्षर लिखें।" }
         val pattern = Uri.encode("(caption.ilike.*$safeTerm*,username.ilike.*$safeTerm*,category.ilike.*$safeTerm*)")
+        val publicFeedFilters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&visibility=eq.public&or=$pattern&order=created_at.desc&limit=30",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height" +
+                publicFeedFilters + "&or=$pattern&order=created_at.desc&limit=30",
             session
         )
         if (rows.length() == 0) return@withContext emptyList()
@@ -3597,7 +3639,7 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
 
@@ -3627,10 +3669,12 @@ private object NativeFeed {
         // Match the web feed's recovery path: a failed or empty recommendation RPC
         // falls back to published, public, all-audience videos instead of blanking Home.
         if (sourceRows.isEmpty()) {
-            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
-            val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
-                "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
-                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
+            val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at,duration_seconds,width,height"
+            val filters = "&and=" + Uri.encode(
+                "(or(processing_status.eq.published,processing_status.is.null)," +
+                    "or(visibility.eq.public,visibility.is.null)," +
+                    "or(audience_type.eq.all,audience_type.is.null))"
+            )
             try {
                 val direct = NativeSupabase.get(
                     "/rest/v1/videos?select=$fields$filters&order=created_at.desc&limit=$PAGE_SIZE&offset=$safeOffset",
@@ -3640,7 +3684,11 @@ private object NativeFeed {
                     .filter { row ->
                         val matchesCategory = category == "All" ||
                             row.optString("category").equals(category, ignoreCase = true)
-                        val type = row.optString("video_type").ifBlank { "short" }
+                        val type = NativeVideoUploadPolicy.resolveVideoType(
+                            row.optString("video_type").takeUnless { it == "null" },
+                            row.optDouble("duration_seconds").takeIf { it > 0.0 },
+                            row.optInt("width"), row.optInt("height")
+                        )
                         val matchesType = videoType == null || type.equals(videoType, ignoreCase = true)
                         matchesCategory && matchesType
                     }
@@ -3679,7 +3727,7 @@ private object NativeFeed {
                 row.optString("username").takeUnless { it == "null" }.orEmpty(),
                 row.optString("category").takeUnless { it == "null" }.orEmpty(),
                 row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
 
@@ -3697,8 +3745,14 @@ private object NativeFeed {
         val visibleCreatorIds = creatorIds.filterNot { it in blockedIds }
         if (visibleCreatorIds.isEmpty()) return@withContext emptyList()
         val idsFilter = Uri.encode("(" + visibleCreatorIds.joinToString(",") + ")")
+        val publicFeedFilters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&user_id=in." + idsFilter + "&visibility=eq.public&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&user_id=in." +
+                idsFilter + publicFeedFilters + "&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
             session
         )
         val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
@@ -3713,18 +3767,21 @@ private object NativeFeed {
             val playback = urls.optString(id).takeIf { it.startsWith("https://") } ?: return@mapNotNull null
             NativeVideo(id, playback, row.optString("caption"), row.optString("username"),
                 row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
-                row.optString("video_type").ifBlank { "short" }, row.optString("user_id"))
+                NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")), row.optString("user_id"))
         }
     }
     suspend fun loadSharedVideo(videoId: String, session: NativeSession?): NativeVideo = withContext(Dispatchers.IO) {
         require(videoId.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))) {
             "Shared video ID अमान्य है।"
         }
-        val filters = "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
-            "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
+        val filters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.eq.unlisted,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
-            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id&id=eq." +
-                Uri.encode(videoId) + "&visibility=eq.public" + filters + "&limit=1",
+            "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&id=eq." +
+                Uri.encode(videoId) + filters + "&limit=1",
             session
         )
         val row = rows.optJSONObject(0)
@@ -3746,7 +3803,7 @@ private object NativeFeed {
             row.optString("category").takeUnless { it == "null" }.orEmpty(),
             row.optInt("likes_count"),
             row.optInt("views_count"),
-            row.optString("video_type").ifBlank { "short" },
+            NativeVideoUploadPolicy.resolveVideoType(row.optString("video_type").takeUnless { it == "null" }, row.optDouble("duration_seconds").takeIf { it > 0.0 }, row.optInt("width"), row.optInt("height")),
             row.optString("user_id")
         )
     }
