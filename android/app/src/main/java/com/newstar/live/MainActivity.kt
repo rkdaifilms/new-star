@@ -25,9 +25,11 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -828,13 +830,20 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(session!!) {
-                    val current = session
-                    if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
-                    }
-                }
+                "Profile" -> NativeProfileScreen(
+                    session = session!!,
+                    onLogout = {
+                        val current = session
+                        if (current != null) scope.launch {
+                            try { NativeSupabase.deleteSession(context, current) }
+                            finally { session = null; page = "Home" }
+                        }
+                    },
+                    onOpenSettings = { page = "Settings" },
+                    onOpenMonetization = { page = "Monetization" },
+                    onNavigate = { destination -> page = destination },
+                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
+                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
@@ -1046,31 +1055,15 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
                             }
                         }
                         if (playback.startsWith("https://")) {
-                            val context = LocalContext.current
-                            val player = remember(playback) {
-                                ExoPlayer.Builder(context).build().apply {
-                                    setMediaItem(MediaItem.fromUri(playback))
-                                    prepare()
-                                    playWhenReady = false
-                                }
-                            }
-                            DisposableEffect(player) { onDispose { player.release() } }
-                            AndroidView(
-                                factory = { viewContext ->
-                                    PlayerView(viewContext).apply {
-                                        useController = true
-                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                        this.player = player
-                                    }
-                                },
-                                update = { it.player = player },
-                                modifier = Modifier.fillMaxWidth().height(220.dp)
-                            )
+                            NativeWhepLivePlayer(playback, Modifier.fillMaxWidth())
                         } else {
                             Text("इस Live room का playback अभी उपलब्ध नहीं है।")
                         }
-                        NativeLiveSfuViewer(session, room.optString("id"))
-                        NativeLiveGuestControls(session, room.optString("id"), room.optString("creator_id") == session.userId)
+                        Text(
+                            "Guest camera seats अभी इस Stream-only LIVE पर उपलब्ध नहीं हैं।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         NativeLiveRoomChat(session, room.optString("id"))
                     }
                 }
@@ -1724,6 +1717,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
+    var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
+    var giftBusy by remember(creatorId) { mutableStateOf(false) }
+    var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
+    var giftMessage by remember(creatorId) { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val visibleVideos = remember(videos, videoTab) {
@@ -2014,6 +2011,26 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        giftDialogOpen = true
+                        giftMessage = if (videos.isEmpty()) {
+                            "इस Creator का कोई उपलब्ध public video नहीं है। Gift भेजने के लिए कम-से-कम एक उपलब्ध video जरूरी है।"
+                        } else ""
+                        if (videos.isNotEmpty()) scope.launch {
+                            try {
+                                val balance = NativeSupabase.invokeFunction(
+                                    "video-gift", JSONObject().put("action", "balance"), session
+                                )
+                                if (balance.optBoolean("success")) giftBalance = balance.optInt("balance", -1)
+                                else giftMessage = balance.optString("error", "Wallet balance नहीं मिल सका।")
+                            } catch (e: Exception) {
+                                giftMessage = e.message ?: "Wallet balance नहीं मिल सका।"
+                            }
+                        }
+                    }
+                ) { Text("🎁 Send Gift") }
             }
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 Text(
@@ -2059,6 +2076,77 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     }
+    if (giftDialogOpen) {
+        val giftOptions = listOf(
+            "Rose" to 1, "Coffee" to 5, "Heart" to 10, "Glasses" to 20,
+            "TikTok" to 50, "Car" to 100, "Ring" to 200, "Yacht" to 500,
+            "Lion" to 1000, "Diamond" to 1500, "Crown" to 2000, "Jet" to 3000,
+            "Castle" to 5000, "Dragon" to 10000, "Galaxy" to 20000, "Universe" to 50000
+        )
+        AlertDialog(
+            onDismissRequest = { if (!giftBusy) giftDialogOpen = false },
+            title = { Text("Send Gift to @${profile?.optString("username").orEmpty()}") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(if (giftBalance >= 0) "Available coins: $giftBalance" else "Wallet balance checking…")
+                    if (giftMessage.isNotBlank()) {
+                        Text(
+                            giftMessage,
+                            color = if (giftMessage.startsWith("Gift sent")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (videos.isNotEmpty()) {
+                        Text("Gift आपके इस Creator के सबसे नए उपलब्ध video पर जाएगा।")
+                        LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(giftOptions) { option ->
+                                val (giftName, coins) = option
+                                TextButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !giftBusy && giftBalance >= coins,
+                                    onClick = {
+                                        val targetVideoId = videos.firstOrNull()?.optString("id").orEmpty()
+                                        if (targetVideoId.isBlank()) {
+                                            giftMessage = "अभी कोई उपलब्ध video नहीं है।"
+                                        } else {
+                                            giftBusy = true
+                                            giftMessage = ""
+                                            scope.launch {
+                                                try {
+                                                    val result = NativeSupabase.invokeFunction(
+                                                        "video-gift",
+                                                        JSONObject()
+                                                            .put("action", "send")
+                                                            .put("videoId", targetVideoId)
+                                                            .put("giftName", giftName)
+                                                            .put("coins", coins)
+                                                            .put("requestId", UUID.randomUUID().toString()),
+                                                        session
+                                                    )
+                                                    if (!result.optBoolean("success")) {
+                                                        throw IllegalStateException(result.optString("error", "Gift नहीं भेजा जा सका।"))
+                                                    }
+                                                    giftMessage = "Gift sent: $giftName · $coins coins"
+                                                    val balance = NativeSupabase.invokeFunction(
+                                                        "video-gift", JSONObject().put("action", "balance"), session
+                                                    )
+                                                    if (balance.optBoolean("success")) giftBalance = balance.optInt("balance", giftBalance)
+                                                } catch (e: Exception) {
+                                                    giftMessage = e.message ?: "Gift भेजना असफल हुआ।"
+                                                } finally { giftBusy = false }
+                                            }
+                                        }
+                                    }
+                                ) { Text("$giftName · $coins coins") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !giftBusy, onClick = { giftDialogOpen = false }) { Text("Close") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -2069,6 +2157,8 @@ private fun NativeSharedVideoScreen(
     onOpenCreator: (String) -> Unit
 ) {
     var video by remember(videoId) { mutableStateOf<NativeVideo?>(null) }
+    var creatorVideos by remember(videoId) { mutableStateOf<List<NativeVideo>>(emptyList()) }
+    val videoListState = androidx.compose.foundation.lazy.rememberLazyListState()
     var loading by remember(videoId) { mutableStateOf(true) }
     var error by remember(videoId) { mutableStateOf<String?>(null) }
     var retry by remember(videoId) { mutableIntStateOf(0) }
@@ -2078,7 +2168,45 @@ private fun NativeSharedVideoScreen(
         error = null
         video = null
         try {
-            video = NativeFeed.loadSharedVideo(videoId, session)
+            val selected = NativeFeed.loadSharedVideo(videoId, session)
+            video = selected
+            creatorVideos = listOf(selected)
+            if (session != null && selected.userId.isNotBlank()) {
+                runCatching {
+                    val owner = Uri.encode(selected.userId)
+                    val rows = NativeSupabase.get(
+                        "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$owner&order=created_at.desc&limit=60",
+                        session
+                    )
+                    val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    val ids = JSONArray()
+                    sourceRows.forEach { ids.put(it.optString("id")) }
+                    if (ids.length() > 0) {
+                        val resolved = NativeSupabase.invokeFunction(
+                            "video-url", JSONObject().put("video_ids", ids), session
+                        )
+                        require(resolved.optBoolean("ok")) { "Creator videos playback URL resolve नहीं हुए।" }
+                        val urls = resolved.optJSONObject("urls") ?: JSONObject()
+                        val rest = sourceRows.mapNotNull { row ->
+                            val id = row.optString("id")
+                            val url = urls.optString(id)
+                            if (id.isBlank() || id == selected.id || !url.startsWith("https://")) null
+                            else NativeVideo(
+                                id = id,
+                                url = url,
+                                caption = row.optString("caption"),
+                                username = selected.username,
+                                category = row.optString("category"),
+                                likes = row.optInt("likes_count"),
+                                views = row.optInt("views_count"),
+                                type = row.optString("video_type").ifBlank { "short" },
+                                userId = selected.userId
+                            )
+                        }
+                        creatorVideos = listOf(selected) + rest
+                    }
+                }.onFailure { /* Keep the selected shared video playable if sibling lookup fails. */ }
+            }
         } catch (e: Exception) {
             error = e.message ?: "Shared video लोड नहीं हुआ।"
         } finally {
@@ -2106,12 +2234,21 @@ private fun NativeSharedVideoScreen(
                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 Button(onClick = { retry++ }) { Text("Retry") }
             }
-            video != null -> NativeVideoCard(
-                video = video!!,
-                session = session,
-                isActive = true,
-                onOpenCreator = if (session != null) onOpenCreator else null
-            )
+            video != null -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = videoListState,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(creatorVideos, key = { it.id }) { item ->
+                    val itemIndex = creatorVideos.indexOfFirst { it.id == item.id }
+                    NativeVideoCard(
+                        video = item,
+                        session = session,
+                        isActive = itemIndex == videoListState.firstVisibleItemIndex,
+                        onOpenCreator = if (session != null) onOpenCreator else null
+                    )
+                }
+            }
         }
     }
 }
@@ -2514,7 +2651,9 @@ private fun NativeHome(
                                     session = session,
                                     isActive = active,
                                     immersive = false,
-                                    onOpenCreator = onOpenCreator
+                                    onOpenCreator = onOpenCreator,
+                                    onVideoDeleted = { refresh++ },
+                                    onVideoUpdated = { refresh++ }
                                 )
                             }
                         } else {
@@ -2525,7 +2664,9 @@ private fun NativeHome(
                                 immersive = true,
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
-                                onOpenCreator = onOpenCreator
+                                onOpenCreator = onOpenCreator,
+                                onVideoDeleted = { refresh++ },
+                                onVideoUpdated = { refresh++ }
                             )
                         }
                     }
@@ -2560,6 +2701,7 @@ private fun NativeHome(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NativeVideoCard(
     video: NativeVideo,
@@ -2568,7 +2710,9 @@ private fun NativeVideoCard(
     immersive: Boolean = false,
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
-    onOpenCreator: ((String) -> Unit)? = null
+    onOpenCreator: ((String) -> Unit)? = null,
+    onVideoDeleted: (() -> Unit)? = null,
+    onVideoUpdated: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
@@ -2579,16 +2723,89 @@ private fun NativeVideoCard(
     var likeCount by remember(video.id) { mutableIntStateOf(video.likes) }
     var likeBusy by remember(video.id) { mutableStateOf(false) }
     var likeError by remember(video.id) { mutableStateOf<String?>(null) }
+    var likedUsersOpen by remember(video.id) { mutableStateOf(false) }
+    var likedUsersLoading by remember(video.id) { mutableStateOf(false) }
+    var likedUsersError by remember(video.id) { mutableStateOf<String?>(null) }
+    var likedUsers by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    val videoManager: NativeProfileVideoManagementViewModel = viewModel(key = "feed-video-manager-${video.id}")
+    val videoManagerState = videoManager.uiState
+    var videoMenuExpanded by remember(video.id) { mutableStateOf(false) }
+    var managementVideo by remember(video.id) { mutableStateOf<JSONObject?>(null) }
+    var managementDialogOpen by remember(video.id) { mutableStateOf(false) }
+    var deleteVideoDialogOpen by remember(video.id) { mutableStateOf(false) }
+    var editVideoTitle by remember(video.id) { mutableStateOf("") }
+    var editVideoDescription by remember(video.id) { mutableStateOf("") }
+    var editVideoTags by remember(video.id) { mutableStateOf("") }
+    var editVideoVisibility by remember(video.id) { mutableStateOf("public") }
+    var managementLoading by remember(video.id) { mutableStateOf(false) }
+    var audioMixVideo by remember(video.id) { mutableStateOf<JSONObject?>(null) }
     var commentsOpen by remember(video.id) { mutableStateOf(false) }
     var commentRows by remember(video.id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var commentDraft by remember(video.id) { mutableStateOf("") }
     var commentBusy by remember(video.id) { mutableStateOf(false) }
     var commentError by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentProfiles by remember(video.id) { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
+    var activeCommentMenuId by remember(video.id) { mutableStateOf<String?>(null) }
+    var commentActionBusy by remember(video.id) { mutableStateOf(false) }
+    var commentLikes by remember(video.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
+    var replyTarget by remember(video.id) { mutableStateOf<JSONObject?>(null) }
+    var replyDraft by remember(video.id) { mutableStateOf("") }
+    LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId) {
+        val updated = videoManagerState.updatedVideo
+        if (updated != null) {
+            managementDialogOpen = false
+            Toast.makeText(context, "वीडियो की जानकारी सेव हो गई।", Toast.LENGTH_SHORT).show()
+            onVideoUpdated?.invoke()
+            videoManager.clearFeedback()
+        }
+        if (videoManagerState.deletedVideoId == video.id) {
+            deleteVideoDialogOpen = false
+            managementDialogOpen = false
+            managementVideo = null
+            Toast.makeText(context, "वीडियो हट गया।", Toast.LENGTH_SHORT).show()
+            onVideoDeleted?.invoke()
+            videoManager.clearFeedback()
+        }
+    }
+    suspend fun loadVideoComments(viewer: NativeSession?) {
+        val rows = NativeSupabase.get(
+            "/rest/v1/video_comments?select=id,user_id,username,comment,created_at,parent_comment_id&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
+            viewer
+        )
+        val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        commentRows = loaded
+        val commentIds = loaded.mapNotNull { it.optString("id").takeIf(String::isNotBlank) }.distinct()
+        if (commentIds.isEmpty()) {
+            commentLikes = emptyMap()
+        } else {
+            val commentFilter = Uri.encode("(" + commentIds.joinToString(",") + ")")
+            val likes = NativeSupabase.get(
+                "/rest/v1/video_comment_likes?select=comment_id,user_id&comment_id=in.$commentFilter&limit=5000",
+                viewer
+            )
+            commentLikes = (0 until likes.length()).mapNotNull { likes.optJSONObject(it) }
+                .groupBy { it.optString("comment_id") }
+                .mapValues { entry -> entry.value.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.toSet() }
+        }
+        val ids = loaded.mapNotNull { it.optString("user_id").takeIf(String::isNotBlank) }.distinct()
+        if (ids.isEmpty()) {
+            commentProfiles = emptyMap()
+        } else {
+            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+            val profiles = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                viewer
+            )
+            commentProfiles = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                .associateBy { it.optString("user_id") }
+        }
+    }
     var giftDialogOpen by remember(video.id) { mutableStateOf(false) }
     var giftBusy by remember(video.id) { mutableStateOf(false) }
     var giftBalance by remember(video.id) { mutableIntStateOf(-1) }
     var giftMessage by remember(video.id) { mutableStateOf<String?>(null) }
     var currentUsername by remember(session?.userId) { mutableStateOf("creator") }
+    var creatorAvatarUrl by remember(video.userId) { mutableStateOf("") }
     var followLabel by remember(video.id, session?.userId) { mutableStateOf("") }
     var followBusy by remember(video.id, session?.userId) { mutableStateOf(false) }
     var followError by remember(video.id, session?.userId) { mutableStateOf<String?>(null) }
@@ -2616,6 +2833,23 @@ private fun NativeVideoCard(
             ).optJSONObject(0)
             currentUsername = profile?.optString("username")?.takeIf { it.isNotBlank() } ?: "creator"
         } catch (_: Exception) { }
+    }
+    LaunchedEffect(video.userId, session?.userId) {
+        if (video.userId.isBlank()) {
+            creatorAvatarUrl = ""
+            return@LaunchedEffect
+        }
+        try {
+            val profile = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=username,avatar_url&user_id=eq.${Uri.encode(video.userId)}&limit=1",
+                session
+            ).optJSONObject(0)
+            creatorAvatarUrl = profile?.optString("avatar_url").orEmpty()
+                .takeIf { it.startsWith("https://") }.orEmpty()
+            profile?.optString("username")?.takeIf { it.isNotBlank() }?.let { currentUsername = it }
+        } catch (_: Exception) {
+            creatorAvatarUrl = ""
+        }
     }
     LaunchedEffect(video.userId, session?.userId) {
         val current = session ?: run { followLabel = ""; return@LaunchedEffect }
@@ -2848,6 +3082,87 @@ private fun NativeVideoCard(
                         }
                     }
                 }
+            if (session?.userId == video.userId && video.userId.isNotBlank()) {
+                Box(Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(10.dp)) {
+                    IconButton(onClick = { videoMenuExpanded = true }) {
+                        Text("⋮", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.headlineMedium)
+                    }
+                    DropdownMenu(expanded = videoMenuExpanded, onDismissRequest = { videoMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit title and description") },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption,tags,visibility&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        val row = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        managementVideo = row
+                                        val parts = row.optString("caption").split("\n\n", limit = 2)
+                                        editVideoTitle = parts.firstOrNull().orEmpty()
+                                        editVideoDescription = parts.getOrNull(1).orEmpty()
+                                        val tags = row.optJSONArray("tags") ?: JSONArray()
+                                        editVideoTags = (0 until tags.length()).joinToString(", ") { tags.optString(it) }
+                                        editVideoVisibility = row.optString("visibility").takeIf { it in setOf("public", "private", "unlisted") } ?: "public"
+                                        videoManager.clearFeedback()
+                                        managementDialogOpen = true
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो जानकारी लोड नहीं हुई।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Change voice / music") },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        managementVideo = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        audioMixVideo = JSONObject(managementVideo.toString())
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो लोड नहीं हुआ।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete video", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                videoMenuExpanded = false
+                                val current = session ?: return@DropdownMenuItem
+                                managementLoading = true
+                                scope.launch {
+                                    try {
+                                        val rows = NativeSupabase.get(
+                                            "/rest/v1/videos?select=id,user_id,video_url,caption&id=eq.${Uri.encode(video.id)}&user_id=eq.${Uri.encode(current.userId)}&limit=1",
+                                            current
+                                        )
+                                        managementVideo = rows.optJSONObject(0)
+                                            ?: throw IllegalStateException("यह वीडियो आपके अकाउंट में नहीं मिला।")
+                                        deleteVideoDialogOpen = true
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, e.message ?: "वीडियो लोड नहीं हुआ।", Toast.LENGTH_LONG).show()
+                                    } finally { managementLoading = false }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
             if (immersive) {
                 if (fullScreenShorts && onExitFullScreenShorts != null) {
                     Surface(
@@ -2868,43 +3183,73 @@ private fun NativeVideoCard(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TextButton(
-                        enabled = session != null && !likeBusy,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            likeBusy = true
-                            likeError = null
-                            scope.launch {
-                                try {
-                                    val user = Uri.encode(current.userId)
-                                    val videoId = Uri.encode(video.id)
-                                    if (liked) {
-                                        NativeSupabase.delete("/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId", current)
-                                        liked = false
-                                        likeCount = (likeCount - 1).coerceAtLeast(0)
-                                    } else {
-                                        NativeSupabase.post("/rest/v1/likes",
-                                            JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
-                                        liked = true
-                                        likeCount += 1
-                                    }
-                                } catch (e: Exception) {
-                                    likeError = e.message ?: "Like update नहीं हुआ।"
-                                } finally { likeBusy = false }
+                    Box(
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                val current = session ?: return@combinedClickable
+                                if (likeBusy) return@combinedClickable
+                                likeBusy = true
+                                likeError = null
+                                scope.launch {
+                                    try {
+                                        val user = Uri.encode(current.userId)
+                                        val videoId = Uri.encode(video.id)
+                                        if (liked) {
+                                            NativeSupabase.delete("/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId", current)
+                                            liked = false
+                                            likeCount = (likeCount - 1).coerceAtLeast(0)
+                                        } else {
+                                            NativeSupabase.post("/rest/v1/likes",
+                                                JSONObject().put("user_id", current.userId).put("video_id", video.id), current)
+                                            liked = true
+                                            likeCount += 1
+                                        }
+                                    } catch (e: Exception) {
+                                        likeError = e.message ?: "Like update नहीं हुआ।"
+                                    } finally { likeBusy = false }
+                                }
+                            },
+                            onLongClick = {
+                                val current = session
+                                if (current == null || likedUsersLoading) return@combinedClickable
+                                likedUsersLoading = true
+                                likedUsersError = null
+                                likedUsersOpen = true
+                                scope.launch {
+                                    try {
+                                        val likes = NativeSupabase.get(
+                                            "/rest/v1/likes?select=user_id&video_id=eq.${Uri.encode(video.id)}&limit=100",
+                                            current
+                                        )
+                                        val ids = (0 until likes.length()).mapNotNull { i ->
+                                            likes.optJSONObject(i)?.optString("user_id")?.takeIf { it.isNotBlank() }
+                                        }.distinct()
+                                        if (ids.isEmpty()) {
+                                            likedUsers = emptyList()
+                                        } else {
+                                            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+                                            val profiles = NativeSupabase.get(
+                                                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                                                current
+                                            )
+                                            likedUsers = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                                        }
+                                    } catch (e: Exception) {
+                                        likedUsersError = e.message ?: "Like करने वालों की सूची लोड नहीं हुई।"
+                                    } finally { likedUsersLoading = false }
+                                }
                             }
-                        }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount") }
+                        )
+                    ) {
+                        Text(if (likeBusy) "…" else if (liked) "♥\n$likeCount" else "♡\n$likeCount")
+                    }
                     TextButton(
                         onClick = {
                             commentsOpen = true
                             commentError = null
                             scope.launch {
                                 try {
-                                    val rows = NativeSupabase.get(
-                                        "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                        session
-                                    )
-                                    commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                    loadVideoComments(session)
                                 } catch (e: Exception) { commentError = e.message ?: "Comments लोड नहीं हुए।" }
                             }
                         }
@@ -2948,12 +3293,32 @@ private fun NativeVideoCard(
                         .fillMaxWidth(0.78f).padding(start = 14.dp, end = 8.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(
-                        "@${video.username.ifBlank { "creator" }}",
-                        modifier = Modifier.then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
-                        color = androidx.compose.ui.graphics.Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.clickable(enabled = onOpenCreator != null && video.userId.isNotBlank()) {
+                            onOpenCreator?.invoke(video.userId)
+                        },
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        if (creatorAvatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = creatorAvatarUrl,
+                                contentDescription = "Creator profile",
+                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color.DarkGray),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) { Text("👤", color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "@${video.username.ifBlank { "creator" }}",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     if (video.caption.isNotBlank()) {
                         Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
                     }
@@ -3008,11 +3373,35 @@ private fun NativeVideoCard(
                     Spacer(Modifier.height(10.dp))
                 }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(
-                        "@${video.username.ifBlank { "creator" }}",
-                        modifier = Modifier.weight(1f).then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f)
+                            .then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        if (creatorAvatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = creatorAvatarUrl,
+                                contentDescription = "Creator profile",
+                                modifier = Modifier.size(40.dp).clip(CircleShape)
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) { Text("👤") }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                "@${currentUsername.ifBlank { video.username.ifBlank { "creator" } }}",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text("View profile", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     if (followLabel.isNotBlank()) {
                         TextButton(
                             modifier = Modifier.height(30.dp),
@@ -3078,48 +3467,78 @@ private fun NativeVideoCard(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    TextButton(
-                        enabled = session != null && !likeBusy,
-                        onClick = {
-                            val current = session ?: return@TextButton
-                            likeBusy = true
-                            likeError = null
-                            scope.launch {
-                                try {
-                                    val user = Uri.encode(current.userId)
-                                    val videoId = Uri.encode(video.id)
-                                    if (liked) {
-                                        NativeSupabase.delete(
-                                            "/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId",
+                    Box(
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                val current = session ?: return@combinedClickable
+                                if (likeBusy) return@combinedClickable
+                                likeBusy = true
+                                likeError = null
+                                scope.launch {
+                                    try {
+                                        val user = Uri.encode(current.userId)
+                                        val videoId = Uri.encode(video.id)
+                                        if (liked) {
+                                            NativeSupabase.delete(
+                                                "/rest/v1/likes?user_id=eq.$user&video_id=eq.$videoId",
+                                                current
+                                            )
+                                            liked = false
+                                            likeCount = (likeCount - 1).coerceAtLeast(0)
+                                        } else {
+                                            NativeSupabase.post(
+                                                "/rest/v1/likes",
+                                                JSONObject().put("user_id", current.userId).put("video_id", video.id),
+                                                current
+                                            )
+                                            liked = true
+                                            likeCount += 1
+                                        }
+                                    } catch (e: Exception) {
+                                        likeError = e.message ?: "Like update नहीं हुआ।"
+                                    } finally { likeBusy = false }
+                                }
+                            },
+                            onLongClick = {
+                                val current = session
+                                if (current == null || likedUsersLoading) return@combinedClickable
+                                likedUsersLoading = true
+                                likedUsersError = null
+                                likedUsersOpen = true
+                                scope.launch {
+                                    try {
+                                        val likes = NativeSupabase.get(
+                                            "/rest/v1/likes?select=user_id&video_id=eq.${Uri.encode(video.id)}&limit=100",
                                             current
                                         )
-                                        liked = false
-                                        likeCount = (likeCount - 1).coerceAtLeast(0)
-                                    } else {
-                                        NativeSupabase.post(
-                                            "/rest/v1/likes",
-                                            JSONObject().put("user_id", current.userId).put("video_id", video.id),
-                                            current
-                                        )
-                                        liked = true
-                                        likeCount += 1
-                                    }
-                                } catch (e: Exception) {
-                                    likeError = e.message ?: "Like update नहीं हुआ।"
-                                } finally { likeBusy = false }
+                                        val ids = (0 until likes.length()).mapNotNull { i ->
+                                            likes.optJSONObject(i)?.optString("user_id")?.takeIf { it.isNotBlank() }
+                                        }.distinct()
+                                        if (ids.isEmpty()) {
+                                            likedUsers = emptyList()
+                                        } else {
+                                            val idFilter = Uri.encode("(" + ids.joinToString(",") + ")")
+                                            val profiles = NativeSupabase.get(
+                                                "/rest/v1/creator_public_profiles?select=user_id,username,avatar_url&user_id=in.$idFilter&limit=100",
+                                                current
+                                            )
+                                            likedUsers = (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                                        }
+                                    } catch (e: Exception) {
+                                        likedUsersError = e.message ?: "Like करने वालों की सूची लोड नहीं हुई।"
+                                    } finally { likedUsersLoading = false }
+                                }
                             }
-                        }
-                    ) { Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount") }
+                        )
+                    ) {
+                        Text(if (likeBusy) "…" else if (liked) "♥ $likeCount" else "♡ $likeCount")
+                    }
                     TextButton(onClick = {
                         commentsOpen = true
                         commentError = null
                         scope.launch {
                             try {
-                                val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                    session
-                                )
-                                commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                loadVideoComments(session)
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
                             }
@@ -3239,6 +3658,168 @@ private fun NativeVideoCard(
             }
         }
     }
+    }
+    if (likedUsersOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!likedUsersLoading) likedUsersOpen = false },
+            title = { Text("Liked by") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (likedUsersLoading) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Loading people…")
+                        }
+                    }
+                    if (likedUsersError != null) {
+                        Text(likedUsersError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (!likedUsersLoading && likedUsersError == null && likedUsers.isEmpty()) {
+                        Text("अभी कोई सार्वजनिक प्रोफ़ाइल उपलब्ध नहीं है।")
+                    }
+                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                        items(likedUsers) { profile ->
+                            val userId = profile.optString("user_id")
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(enabled = userId.isNotBlank() && onOpenCreator != null) {
+                                        likedUsersOpen = false
+                                        onOpenCreator?.invoke(userId)
+                                    }
+                                    .padding(vertical = 7.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                val avatar = profile.optString("avatar_url").takeIf { it.startsWith("https://") }
+                                if (avatar != null) {
+                                    AsyncImage(
+                                        model = avatar,
+                                        contentDescription = "Liked user's profile",
+                                        modifier = Modifier.size(38.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(38.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) { Text("👤") }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text("@${profile.optString("username").ifBlank { "creator" }}")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { likedUsersOpen = false }) { Text("Close") }
+            }
+        )
+    }
+    if (managementDialogOpen && managementVideo != null) {
+        AlertDialog(
+            onDismissRequest = { if (!videoManagerState.busy) managementDialogOpen = false },
+            title = { Text("Edit video details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editVideoTitle,
+                        onValueChange = { editVideoTitle = it.take(2000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Title") },
+                        enabled = !videoManagerState.busy
+                    )
+                    OutlinedTextField(
+                        value = editVideoDescription,
+                        onValueChange = { editVideoDescription = it.take(4000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Description") },
+                        minLines = 3,
+                        enabled = !videoManagerState.busy
+                    )
+                    OutlinedTextField(
+                        value = editVideoTags,
+                        onValueChange = { editVideoTags = it.take(1000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Hashtags") },
+                        enabled = !videoManagerState.busy
+                    )
+                    Text("Visibility")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { option ->
+                            FilterChip(
+                                selected = editVideoVisibility == option.first,
+                                onClick = { editVideoVisibility = option.first },
+                                enabled = !videoManagerState.busy,
+                                label = { Text(option.second) }
+                            )
+                        }
+                    }
+                    videoManagerState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (videoManagerState.busy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp)); Text("Saving…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !videoManagerState.busy,
+                    onClick = {
+                        val current = session ?: return@TextButton
+                        val combinedCaption = listOf(editVideoTitle.trim(), editVideoDescription.trim())
+                            .filter { it.isNotBlank() }.joinToString("\n\n")
+                        videoManager.update(current, video.id, combinedCaption, editVideoTags, editVideoVisibility)
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(enabled = !videoManagerState.busy, onClick = { managementDialogOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+    if (deleteVideoDialogOpen && managementVideo != null) {
+        AlertDialog(
+            onDismissRequest = { if (!videoManagerState.busy) deleteVideoDialogOpen = false },
+            title = { Text("Delete video?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("यह वीडियो आपके प्रोफ़ाइल और feed से हट जाएगा। यह कार्रवाई वापस नहीं की जा सकती।")
+                    videoManagerState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (videoManagerState.busy) CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !videoManagerState.busy,
+                    onClick = {
+                        val current = session ?: return@TextButton
+                        val row = managementVideo ?: return@TextButton
+                        videoManager.delete(current, row)
+                    }
+                ) { Text("Delete permanently") }
+            },
+            dismissButton = {
+                TextButton(enabled = !videoManagerState.busy, onClick = { deleteVideoDialogOpen = false }) { Text("Keep video") }
+            }
+        )
+    }
+    audioMixVideo?.let { mixVideo ->
+        val current = session
+        if (current != null) {
+            NativeProfileVideoAudioMixerDialog(
+                session = current,
+                video = mixVideo,
+                onDismiss = { audioMixVideo = null },
+                onSaved = {
+                    audioMixVideo = null
+                    Toast.makeText(context, "Voice / music mix सेव हो गया।", Toast.LENGTH_LONG).show()
+                    onVideoUpdated?.invoke()
+                }
+            )
+        }
     }
     if (blockCreatorDialogOpen) {
         val current = session
@@ -3478,10 +4059,159 @@ private fun NativeVideoCard(
                 Column(Modifier.fillMaxWidth()) {
                     LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(commentRows) { row ->
-                            Column(Modifier.fillMaxWidth()) {
-                                Text("@${row.optString("username").ifBlank { "creator" }}",
-                                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text(row.optString("comment"))
+                            val commentId = row.optString("id")
+                            val commenterId = row.optString("user_id")
+                            val commenterProfile = commentProfiles[commenterId]
+                            val commenterName = commenterProfile?.optString("username")
+                                ?.takeIf { it.isNotBlank() } ?: row.optString("username").ifBlank { "creator" }
+                            Box(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier.fillMaxWidth().combinedClickable(
+                                        onClick = { },
+                                        onLongClick = { activeCommentMenuId = commentId }
+                                    )
+                                ) {
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        val commenterAvatar = commenterProfile?.optString("avatar_url")
+                                            ?.takeIf { it.startsWith("https://") }
+                                        if (commenterAvatar != null) {
+                                            AsyncImage(
+                                                model = commenterAvatar,
+                                                contentDescription = "Commenter profile",
+                                                modifier = Modifier.size(34.dp).clip(CircleShape)
+                                                    .clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                        onOpenCreator?.invoke(commenterId)
+                                                    }
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.size(34.dp).clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                        onOpenCreator?.invoke(commenterId)
+                                                    },
+                                                contentAlignment = androidx.compose.ui.Alignment.Center
+                                            ) { Text("👤") }
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "@$commenterName",
+                                            modifier = Modifier.clickable(enabled = onOpenCreator != null && commenterId.isNotBlank()) {
+                                                onOpenCreator?.invoke(commenterId)
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(row.optString("comment"))
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        val viewerId = session?.userId
+                                        val likedByViewer = viewerId != null && commentLikes[commentId]?.contains(viewerId) == true
+                                        TextButton(
+                                            enabled = session != null && !commentActionBusy,
+                                            onClick = {
+                                                val current = session ?: return@TextButton
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        if (commentLikes[commentId]?.contains(current.userId) == true) {
+                                                            NativeSupabase.deleteReturning(
+                                                                "/rest/v1/video_comment_likes?comment_id=eq.${Uri.encode(commentId)}&user_id=eq.${Uri.encode(current.userId)}&select=id",
+                                                                current
+                                                            )
+                                                        } else {
+                                                            NativeSupabase.post(
+                                                                "/rest/v1/video_comment_likes",
+                                                                JSONObject().put("comment_id", commentId).put("user_id", current.userId),
+                                                                current
+                                                            )
+                                                        }
+                                                        loadVideoComments(current)
+                                                    } catch (e: Exception) {
+                                                        commentError = e.message ?: "Comment Like update नहीं हुआ।"
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        ) { Text(if (likedByViewer) "♥ Unlike" else "♡ Like") }
+                                        Text("${commentLikes[commentId]?.size ?: 0}", style = MaterialTheme.typography.labelSmall)
+                                        if (row.isNull("parent_comment_id")) {
+                                            TextButton(
+                                                enabled = session != null && !commentActionBusy,
+                                                onClick = {
+                                                    replyTarget = JSONObject(row.toString())
+                                                    commentDraft = ""
+                                                }
+                                            ) { Text("Reply") }
+                                        }
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = activeCommentMenuId == commentId,
+                                    onDismissRequest = { activeCommentMenuId = null }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Copy") },
+                                        onClick = {
+                                            activeCommentMenuId = null
+                                            runCatching {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                clipboard.setPrimaryClip(ClipData.newPlainText("New Star comment", row.optString("comment")))
+                                            }.onFailure { Toast.makeText(context, it.message ?: "Copy नहीं हुआ।", Toast.LENGTH_SHORT).show() }
+                                        }
+                                    )
+                                    if (session != null && (commenterId == session.userId || video.userId == session.userId)) {
+                                        DropdownMenuItem(
+                                            text = { Text("Delete comment", color = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                activeCommentMenuId = null
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        val deleted = NativeSupabase.deleteReturning(
+                                                            "/rest/v1/video_comments?id=eq.${Uri.encode(commentId)}&select=id",
+                                                            session
+                                                        )
+                                                        if (JSONArray(deleted).length() != 1) {
+                                                            throw IllegalStateException("आपको यह comment हटाने की अनुमति नहीं है।")
+                                                        }
+                                                        commentRows = commentRows.filterNot { it.optString("id") == commentId }
+                                                    } catch (e: Exception) {
+                                                        commentError = e.message ?: "Comment delete नहीं हुआ।"
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        )
+                                    }
+                                    if (session != null && commenterId.isNotBlank() && commenterId != session.userId) {
+                                        DropdownMenuItem(
+                                            text = { Text("Block user") },
+                                            onClick = {
+                                                activeCommentMenuId = null
+                                                commentActionBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        NativeSupabase.post(
+                                                            "/rest/v1/user_blocks",
+                                                            JSONObject().put("blocker_id", session.userId).put("blocked_id", commenterId),
+                                                            session
+                                                        )
+                                                        commentRows = commentRows.filterNot { it.optString("user_id") == commenterId }
+                                                        Toast.makeText(context, "यूज़र block हो गया।", Toast.LENGTH_SHORT).show()
+                                                    } catch (e: Exception) {
+                                                        val message = e.message ?: "यूज़र block नहीं हुआ।"
+                                                        if (message.contains("409") || message.contains("duplicate", true)) {
+                                                            commentRows = commentRows.filterNot { it.optString("user_id") == commenterId }
+                                                            Toast.makeText(context, "यह यूज़र पहले से blocked है।", Toast.LENGTH_SHORT).show()
+                                                        } else commentError = message
+                                                    } finally { commentActionBusy = false }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3508,11 +4238,27 @@ private fun NativeVideoCard(
                         Text("अभी कोई Comment नहीं है।")
                     }
                     if (commentError != null) Text(commentError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    if (commentActionBusy) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp)); Text("Comment action चल रहा है…")
+                        }
+                    }
+                    if (replyTarget != null) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(
+                                "Reply to @${replyTarget?.optString("username").orEmpty()}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            TextButton(onClick = { replyTarget = null }) { Text("Cancel") }
+                        }
+                    }
                     OutlinedTextField(
                         value = commentDraft,
                         onValueChange = { if (it.length <= 2000) commentDraft = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("अपना Comment लिखें") },
+                        label = { Text(if (replyTarget == null) "अपना Comment लिखें" else "अपना Reply लिखें") },
                         minLines = 2,
                         enabled = session != null && !commentBusy
                     )
@@ -3533,21 +4279,19 @@ private fun NativeVideoCard(
                                     JSONObject().put("video_id", video.id)
                                         .put("user_id", current.userId)
                                         .put("username", currentUsername)
-                                        .put("comment", message),
+                                        .put("comment", message)
+                                        .apply { replyTarget?.optString("id")?.takeIf { it.isNotBlank() }?.let { put("parent_comment_id", it) } },
                                     current
                                 )
                                 commentDraft = ""
-                                val rows = NativeSupabase.get(
-                                    "/rest/v1/video_comments?select=id,user_id,username,comment,created_at&video_id=eq.${Uri.encode(video.id)}&order=created_at.desc&limit=100",
-                                    current
-                                )
-                                commentRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                                replyTarget = null
+                                loadVideoComments(current)
                             } catch (e: Exception) {
                                 commentError = e.message ?: "Comment भेजा नहीं गया।"
                             } finally { commentBusy = false }
                         }
                     }
-                ) { Text(if (commentBusy) "Sending…" else "Send") }
+                ) { Text(if (commentBusy) "Sending…" else if (replyTarget == null) "Send" else "Send reply") }
             },
             dismissButton = {
                 TextButton(onClick = { commentsOpen = false }, enabled = !commentBusy) { Text("Close") }

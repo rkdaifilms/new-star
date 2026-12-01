@@ -179,7 +179,14 @@ fun NativeAuthScreen(
 }
 
 @Composable
-fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
+fun NativeProfileScreen(
+    session: NativeSession,
+    onLogout: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenVideo: (String) -> Unit
+) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -190,6 +197,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
+    var showAvatarPreview by remember { mutableStateOf(false) }
+    var showProfileMenu by remember { mutableStateOf(false) }
+    var showMainMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -209,6 +219,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
         "tiktok" to "", "whatsapp" to "", "phone" to ""
     )) }
     var refresh by remember { mutableIntStateOf(0) }
+    var followerCount by remember { mutableIntStateOf(0) }
+    var followingCount by remember { mutableIntStateOf(0) }
     var videoTab by remember { mutableStateOf("All Videos") }
     val filteredVideos = remember(videos, videoTab) {
         videos.filter { row ->
@@ -230,6 +242,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     var confirmVideoDelete by remember { mutableStateOf(false) }
     var videoManagerNotice by remember { mutableStateOf("") }
     var audioMixVideo by remember { mutableStateOf<JSONObject?>(null) }
+    var giftHistoryOpen by remember { mutableStateOf(false) }
+    var giftHistoryLoading by remember { mutableStateOf(false) }
+    var giftHistoryError by remember { mutableStateOf("") }
+    var giftHistoryRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var giftSenderNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+
 
     LaunchedEffect(videoManagerState.updatedVideo, videoManagerState.deletedVideoId, videoManagerState.message) {
         val updated = videoManagerState.updatedVideo
@@ -249,6 +267,39 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             selectedVideoForManagement = null
             confirmVideoDelete = false
             videoManager.clearFeedback()
+        }
+    }
+
+
+    LaunchedEffect(giftHistoryOpen, session.userId) {
+        if (!giftHistoryOpen) return@LaunchedEffect
+        giftHistoryLoading = true
+        giftHistoryError = ""
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/creator_gift_earnings?select=id,sender_id,gift_name,coins,gross_coins,created_at,source_type,video_id&creator_id=eq.${Uri.encode(session.userId)}&order=created_at.desc&limit=200",
+                session
+            )
+            giftHistoryRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            val senderIds = giftHistoryRows.map { it.optString("sender_id") }
+                .filter { it.isNotBlank() && it != "null" }.distinct()
+            giftSenderNames = if (senderIds.isEmpty()) emptyMap() else {
+                val filter = Uri.encode("(${senderIds.joinToString(",")})")
+                val profiles = NativeSupabase.get(
+                    "/rest/v1/creator_public_profiles?select=user_id,username,full_name&user_id=in.$filter",
+                    session
+                )
+                (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                    .associate { row ->
+                        row.optString("user_id") to row.optString("full_name")
+                            .ifBlank { "@${row.optString("username")}" }
+                    }
+            }
+        } catch (e: Exception) {
+            giftHistoryRows = emptyList()
+            giftHistoryError = e.message ?: "Gift history लोड नहीं हुई।"
+        } finally {
+            giftHistoryLoading = false
         }
     }
 
@@ -381,26 +432,66 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,thumbnail_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            suspend fun countRows(path: String): Int {
+                var offset = 0
+                var total = 0
+                while (true) {
+                    val page = NativeSupabase.getRange(path, session, offset, offset + 999)
+                    total += page.length()
+                    if (page.length() < 1000 || offset >= 99_000) break
+                    offset += 1000
+                }
+                return total
+            }
+            followerCount = countRows("/rest/v1/followers?select=follower_id&following_id=eq.$id&order=follower_id")
+            followingCount = countRows("/rest/v1/followers?select=following_id&follower_id=eq.$id&order=following_id")
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                IconButton(onClick = { editing = !editing }) {
+                    Text("✎", style = MaterialTheme.typography.headlineSmall)
+                }
+                Box {
+                    IconButton(onClick = { showMainMenu = true }) {
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                    }
+                    DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                        DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                            onClick = { showMainMenu = false; onOpenSettings() })
+                        DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
+                            onClick = { showMainMenu = false; onNavigate("Upload") })
+                        DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
+                            onClick = { showMainMenu = false; onNavigate("Wallet") })
+                        DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
+                            onClick = { showMainMenu = false; onNavigate("Inbox") })
+                        DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
+                            onClick = { showMainMenu = false; onOpenMonetization() })
+                        DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
+                            onClick = { showMainMenu = false; onNavigate("Live") })
+                        DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
+                            onClick = { showMainMenu = false; onNavigate("Gaming") })
+                        DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
+                            onClick = { showMainMenu = false; onLogout() })
+                    }
+                }
+            }
         }
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
-                Text("Profile cover · 16:9", style = MaterialTheme.typography.titleSmall)
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize) {
-                            detectDragGestures { change, dragAmount ->
+                        .pointerInput(coverPreviewSize, editing) {
+                            if (editing) detectDragGestures { change, dragAmount ->
                                 change.consume()
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
                                     coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
@@ -419,9 +510,20 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         },
                         contentScale = ContentScale.Crop
                     )
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "Profile photo — tap to enlarge",
+                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                                .size(84.dp).clip(CircleShape)
+                                .clickable { showAvatarPreview = true },
+                            contentScale = ContentScale.Crop
+                        )
+                    }
                 }
                 Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
                     style = MaterialTheme.typography.bodySmall)
+                if (editing) {
                 Text("Zoom")
                 Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
                 Text("Horizontal position")
@@ -460,27 +562,34 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                         }
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
+                }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(model = avatarUrl, contentDescription = "Profile photo",
-                        modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "Profile photo — tap to enlarge",
+                        modifier = Modifier.size(84.dp).clip(CircleShape)
+                            .clickable { showAvatarPreview = true },
+                        contentScale = ContentScale.Crop
+                    )
                 }
                 Column(Modifier.weight(1f)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
                     Text("@$username")
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
-                    Text(if (photoBusy) "Uploading…" else "Change photo")
-                }
-                OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
-                    Text("Change cover")
-                }
-            }
             if (editing) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = !photoBusy, onClick = { avatarPicker.launch(arrayOf("image/*")) }) {
+                        Text(if (photoBusy) "Uploading…" else "✎ Profile photo")
+                    }
+                    OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                        Text("✎ Cover photo")
+                    }
+                }
                 OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
                 OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
@@ -634,42 +743,26 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 Text("Username में 3–30 अक्षर: English letters, numbers, _ या .")
             } else {
                 Text(bio)
-                val visibleSocialLinks = listOf(
-                    "website" to "Website", "facebook" to "Facebook",
-                    "instagram" to "Instagram", "youtube" to "YouTube",
-                    "tiktok" to "TikTok", "whatsapp" to "WhatsApp",
-                    "phone" to "Phone"
-                ).filter { (key, _) -> socialLinks[key].orEmpty().isNotBlank() }
-                if (visibleSocialLinks.isNotEmpty()) {
-                    Text("Social links", style = MaterialTheme.typography.titleSmall)
-                    visibleSocialLinks.forEach { (key, label) ->
-                        TextButton(onClick = {
-                            val raw = socialLinks[key].orEmpty().trim()
-                            val destination = when (key) {
-                                "phone" -> "tel:" + raw.filter { it.isDigit() || it == '+' }
-                                "whatsapp" -> {
-                                    val number = raw.filter { it.isDigit() }
-                                    if (number.isNotBlank()) "https://wa.me/$number"
-                                    else if (raw.startsWith("https://") || raw.startsWith("http://")) raw else ""
-                                }
-                                else -> if (raw.startsWith("https://") || raw.startsWith("http://")) raw
-                                    else if (key == "website" && raw.isNotBlank()) "https://$raw" else ""
-                            }
-                            if (destination.isBlank()) {
-                                error = "इस $label लिंक का सही URL या नंबर उपलब्ध नहीं है।"
-                            } else {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination)))
-                                } catch (e: Exception) {
-                                    error = e.message ?: "$label लिंक नहीं खुल सका।"
-                                }
-                            }
-                        }) { Text("$label · ${socialLinks[key]}") }
-                    }
-                }
-                TextButton(onClick = { editing = true }) { Text("Edit profile") }
+
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            OutlinedButton(onClick = { giftHistoryOpen = true }) {
+                Text("🎁 Gifts received · Gift history")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(videos.size.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Videos", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followerCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Followers", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followingCount.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("Following", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
@@ -679,34 +772,100 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredVideos.forEach { item ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.optString("caption").ifBlank { "Untitled video" })
-                            Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
-                            Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
-                            Text(item.optString("processing_status"))
-                            OutlinedButton(
-                                enabled = !videoManagerState.busy,
-                                onClick = {
-                                    selectedVideoForManagement = item
-                                    confirmVideoDelete = false
-                                    editVideoTitle = item.optString("caption")
-                                    val currentTags = item.optJSONArray("tags") ?: JSONArray()
-                                    editVideoTags = (0 until currentTags.length()).joinToString(", ") {
-                                        currentTags.optString(it)
+                filteredVideos.chunked(3).forEach { videoRow ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        videoRow.forEach { item ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val thumb = item.optString("thumbnail_url").ifBlank { item.optString("video_url") }
+                                Box(Modifier.fillMaxWidth().aspectRatio(
+                                    if (item.optString("video_type").equals("short", true)) 9f / 16f else 16f / 9f
+                                ).clip(RoundedCornerShape(8.dp)).clickable {
+                                    item.optString("id").takeIf { it.isNotBlank() }?.let(onOpenVideo)
+                                }) {
+                                    if (thumb.startsWith("https://")) {
+                                        AsyncImage(model = thumb, contentDescription = item.optString("caption"),
+                                            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                    } else {
+                                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                            Box(contentAlignment = Alignment.Center) { Text("▶") }
+                                        }
                                     }
-                                    editVideoVisibility = item.optString("visibility")
-                                        .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
-                                    videoManager.clearFeedback()
                                 }
-                            ) { Text("⋮ Manage video") }
+                                Text(item.optString("caption").ifBlank { "Untitled video" },
+                                    maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                TextButton(
+                                    enabled = !videoManagerState.busy,
+                                    onClick = {
+                                        selectedVideoForManagement = item
+                                        confirmVideoDelete = false
+                                        editVideoTitle = item.optString("caption")
+                                        val currentTags = item.optJSONArray("tags") ?: JSONArray()
+                                        editVideoTags = (0 until currentTags.length()).joinToString(", ") { currentTags.optString(it) }
+                                        editVideoVisibility = item.optString("visibility")
+                                            .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
+                                        videoManager.clearFeedback()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                ) { Text("⋮", style = MaterialTheme.typography.labelSmall) }
+                            }
                         }
+                        repeat(3 - videoRow.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
             }
         }
+    }
+
+
+    if (giftHistoryOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!giftHistoryLoading) giftHistoryOpen = false },
+            title = { Text("Gift received history") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    when {
+                        giftHistoryLoading -> CircularProgressIndicator()
+                        giftHistoryError.isNotBlank() -> Text(giftHistoryError, color = MaterialTheme.colorScheme.error)
+                        giftHistoryRows.isEmpty() -> Text("अभी तक कोई Gift प्राप्त नहीं हुआ है।")
+                        else -> {
+                            Text("किसने कौन-सा Gift और कितने Coins भेजे")
+                            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                                items(giftHistoryRows, key = { it.optString("id") }) { row ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                        val senderId = row.optString("sender_id")
+                                        Text(giftSenderNames[senderId] ?: "Creator ${senderId.take(8)}",
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                        Text("${row.optString("gift_name")} · ${row.optLong("coins")} coins")
+                                        Text(row.optString("created_at"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { giftHistoryOpen = false }) { Text("Close") }
+            }
+        )
+    }
+    if (showAvatarPreview && avatarUrl.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { showAvatarPreview = false },
+            confirmButton = { TextButton(onClick = { showAvatarPreview = false }) { Text("Close") } },
+            text = {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "Expanded profile photo",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        )
     }
 
     selectedVideoForManagement?.let { selected ->
@@ -1918,7 +2077,12 @@ fun NativeUploadScreen(session: NativeSession) {
     var selected by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var hashtags by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("General") }
+    var categoryOptions by remember { mutableStateOf(NativeVideoUploadPolicy.DEFAULT_CATEGORIES) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showVisibilityMenu by remember { mutableStateOf(false) }
+    var showAudienceMenu by remember { mutableStateOf(false) }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
     var mediaKind by remember { mutableStateOf("video") }
@@ -1954,6 +2118,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 selected = Uri.parse(savedDraft.optString("uri"))
                 title = savedDraft.optString("title")
                 description = savedDraft.optString("description")
+                hashtags = savedDraft.optString("hashtags")
                 category = savedDraft.optString("category", "General")
             }
             when (info.state) {
@@ -1994,6 +2159,8 @@ fun NativeUploadScreen(session: NativeSession) {
     }
     var cameraStudioOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var showUploadMenu by remember { mutableStateOf(false) }
+    var advancedUploadSettingsOpen by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
     var sourceDurationSeconds by remember { mutableIntStateOf(0) }
@@ -2055,7 +2222,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 "Duration: $sourceDurationSeconds sec",
                 "File size: $sizeLabel",
                 "Format: $mimeType",
-                "Gallery upload maximum: 10,800 sec (3 hours)"
+                "Gallery upload maximum: 600 sec (10 minutes)"
             ).joinToString("\n")
             videoInfoExpanded = true
         } catch (e: Exception) {
@@ -2130,7 +2297,7 @@ fun NativeUploadScreen(session: NativeSession) {
             overlayTextY = 0f
             videoInfoExpanded = false
             videoInfoDetails = ""
-            editing = true
+            editing = false
             status = if (source == "camera") "Camera recording मिल गई। Native editor में बदलाव करके Publish करें।" else "वीडियो चुना गया। Trim, rotate या mute सेट करके Apply edits दबाएँ।"
         } catch (e: Exception) {
             selected = null
@@ -2236,6 +2403,25 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.accessToken) {
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/app_settings?select=value&key=eq.video_categories&limit=1",
+                session
+            )
+            val raw = rows.optJSONObject(0)?.optString("value").orEmpty()
+            val parsed = runCatching { org.json.JSONArray(raw) }.getOrNull()
+            val configured = if (parsed == null) emptyList() else buildList {
+                for (index in 0 until parsed.length()) {
+                    val value = parsed.optString(index).trim()
+                    if (value.isNotBlank() && value.length <= 100) add(value)
+                }
+            }
+            categoryOptions = NativeVideoUploadPolicy.mergeCategories(configured)
+        } catch (_: Exception) {
+            categoryOptions = NativeVideoUploadPolicy.DEFAULT_CATEGORIES
+        }
+    }
     LaunchedEffect(locationQuery, session.accessToken) {
         val query = locationQuery.trim()
         if (query.length < 2) {
@@ -2298,8 +2484,49 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Native Video Upload", style = MaterialTheme.typography.headlineSmall)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
+                    enabled = !uploading && selected != null
+                ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
+                Box {
+                    IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                    }
+                    DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (editing) "Close Video Editor" else "Open Video Editor") },
+                            onClick = { showUploadMenu = false; editing = !editing }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (videoInfoExpanded) "Hide Video Details" else "Video Details") },
+                            onClick = {
+                                showUploadMenu = false
+                                if (selected != null) {
+                                    if (videoInfoExpanded) videoInfoExpanded = false
+                                    else inspectSelectedVideo(selected!!)
+                                }
+                            },
+                            enabled = selected != null
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (advancedUploadSettingsOpen) "Hide Advanced Settings" else "Advanced Settings") },
+                            onClick = { showUploadMenu = false; advancedUploadSettingsOpen = !advancedUploadSettingsOpen }
+                        )
+                    }
+                }
+            }
+        }
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2308,17 +2535,10 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Native Camera Studio") }
+            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("New Star Camera Studio") }
         }
-        Text(selected?.lastPathSegment ?: "कोई वीडियो नहीं चुना गया")
-        if (selected != null && sourceWidth > 0 && sourceHeight > 0) {
-            Text("Video Info · ${sourceWidth} × ${sourceHeight} · ${sourceDurationSeconds}s")
-        }
-        if (selected != null) {
-            OutlinedButton(onClick = { if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!) }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
-                Text(if (videoInfoExpanded) "Hide Video Info" else "Inspect Video Information")
-            }
-            if (videoInfoExpanded) {
+        if (selected == null) Text("कोई वीडियो नहीं चुना गया")
+        if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
                 }
@@ -2367,9 +2587,11 @@ fun NativeUploadScreen(session: NativeSession) {
                     }
                 }
             }
-        }
         if (editing && selected != null) {
-            Text("Native editor · कुल अवधि $sourceDurationSeconds सेकंड", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { editing = false }) { Text("Close") }
+            }
             OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
                 val input = selected ?: return@Button
@@ -2739,27 +2961,59 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") })
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Category") })
-        Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
-                FilterChip(selected = visibility == value, onClick = { visibility = value }, enabled = !uploading, label = { Text(label) })
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Hashtags और Description", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = hashtags,
+                    onValueChange = { hashtags = it.take(1000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Hashtags") },
+                    placeholder = { Text("#NewStar, #Creator, #Video") },
+                    supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
+                    enabled = !uploading
+                )
+                OutlinedTextField(
+                    description, { description = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Description") }, minLines = 3, enabled = !uploading
+                )
             }
         }
-        Text("Audience", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("General") })
-            FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
-        }
-        Text("Media Type", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
-                FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showCategoryMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("▦  Category")
+            }
+            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { showCategoryMenu = false }) {
+                if (categoryOptions.isEmpty()) {
+                    DropdownMenuItem(text = { Text("अभी Category सूची configure नहीं है") }, onClick = { showCategoryMenu = false }, enabled = false)
+                } else {
+                    categoryOptions.forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { category = option; showCategoryMenu = false })
+                    }
+                }
             }
         }
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate / Promotion HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
-        Text("Video Location · दुनिया भर की जगह खोजें", style = MaterialTheme.typography.titleSmall)
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showAudienceMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("♙  Audience")
+            }
+            DropdownMenu(expanded = showAudienceMenu, onDismissRequest = { showAudienceMenu = false }) {
+                listOf("kids" to "बच्चों के लिए है", "adult" to "18+ के लिए है", "under18" to "18 से कम के लिए है", "all" to "दोनों के लिए है").forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { audienceType = value; showAudienceMenu = false }, enabled = !uploading)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showVisibilityMenu = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                Text("◉  Visibility")
+            }
+            DropdownMenu(expanded = showVisibilityMenu, onDismissRequest = { showVisibilityMenu = false }) {
+                listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { visibility = value; showVisibilityMenu = false }, enabled = !uploading)
+                }
+            }
+        }
+        Text("Video Location · जगह खोजें", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
             value = locationQuery,
             onValueChange = {
@@ -2789,10 +3043,23 @@ fun NativeUploadScreen(session: NativeSession) {
         } else {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
-        Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
-            FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
+        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
+            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
+        if (advancedUploadSettingsOpen) {
+            Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
+            Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" },
+                    enabled = !uploading, label = { Text("Public location") })
+                FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" },
+                    enabled = !uploading, label = { Text("Hide exact location") })
+            }
+            Text("Media Type", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("video" to "Video", "movie" to "Film", "music" to "Music", "story" to "Story").forEach { (value, label) ->
+                    FilterChip(selected = mediaKind == value, onClick = { mediaKind = value }, enabled = !uploading, label = { Text(label) })
+                }
+            }
         }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
@@ -2813,6 +3080,7 @@ fun NativeUploadScreen(session: NativeSession) {
                     session.userId,
                     title,
                     description,
+                    hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }.filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
                     category,
                     visibility,
                     audienceType,
@@ -3140,7 +3408,7 @@ private object NativeUploadDraftStore {
 internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
-        category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
+        tags: List<String>, category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
         location: JSONObject?, locationVisibility: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
@@ -3237,6 +3505,7 @@ internal object NativeVideoUploader {
             put("offset", 0L)
             put("title", title)
             put("description", description)
+            put("hashtags", tags.joinToString(","))
             put("category", category)
             put("visibility", visibility)
             put("audience_type", audienceType)
@@ -3251,6 +3520,7 @@ internal object NativeVideoUploader {
         }
         draft.put("title", title)
         draft.put("description", description)
+        draft.put("hashtags", tags.joinToString(","))
         draft.put("category", category)
         draft.put("visibility", visibility)
         draft.put("audience_type", audienceType)
@@ -3378,13 +3648,14 @@ internal object NativeVideoUploader {
             require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Affiliate link के लिए HTTPS URL जरूरी है।" }
         }
         require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
-        require(audienceType in setOf("all", "kids")) { "Audience setting अमान्य है।" }
+        require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
             put("video_provider", "cloudflare"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
-            put("caption", caption); put("category", category.trim().ifBlank { "General" })
+            put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
+            put("category", category.trim().ifBlank { "General" })
             put("username", username); put("likes_count", 0); put("views_count", 0)
             put("duration_seconds", duration); put("width", width); put("height", height)
             put("video_type", videoType)

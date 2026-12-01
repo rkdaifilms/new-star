@@ -7,6 +7,10 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
 
 permissions:
   contents: read
@@ -43,7 +47,7 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live.test'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
@@ -80,23 +84,23 @@ jobs:
             "$SDKMANAGER" "platform-tools"
             export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           fi
-          if [ ! -d "$ANDROID_HOME/platforms/android-35" ]; then
+          if [ ! -d "$ANDROID_HOME/platforms/android-30" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 8m "$SDKMANAGER" "platforms;android-35"
+            timeout 8m "$SDKMANAGER" "platforms;android-30"
           fi
           if [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
             timeout 8m "$SDKMANAGER" "emulator"
           fi
-          if [ ! -d "$ANDROID_HOME/system-images/android-35/google_apis/x86_64" ]; then
+          if [ ! -d "$ANDROID_HOME/system-images/android-30/google_apis/x86_64" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
-            timeout 22m "$SDKMANAGER" "system-images;android-35;google_apis;x86_64"
+            timeout 22m "$SDKMANAGER" "system-images;android-30;google_apis;x86_64"
           fi
           command -v adb
           # Keep AVD creation and emulator lookup on the same explicit directory.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-35;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
+          echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-30;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
           "$AVDMANAGER" list avd | tee android-test-results/avd-list.txt
           # GitHub runners may expose /dev/kvm without granting the runner user access.
           # Grant this job access so x86_64 emulator can use hardware acceleration.
@@ -135,12 +139,12 @@ jobs:
           fi
           adb install -r "$APK"
           adb logcat -c
-          adb shell am force-stop com.newstar.live
-          adb shell am start -W -n com.newstar.live/.MainActivity | tee android-test-results/launch.txt
+          adb shell am force-stop com.newstar.live.test
+          adb shell am start -W -n com.newstar.live.test/com.newstar.live.MainActivity | tee android-test-results/launch.txt
           sleep 35
           adb logcat -d -v time > android-test-results/logcat-startup.txt
           adb shell dumpsys activity activities > android-test-results/activities.txt
-          if ! adb shell pidof com.newstar.live > android-test-results/app-pid.txt 2>/dev/null; then
+          if ! adb shell pidof com.newstar.live.test > android-test-results/app-pid.txt 2>/dev/null; then
             echo "New Star process is not running after launch."
             grep -E -C 10 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 260 || true
             exit 1
