@@ -3670,9 +3670,11 @@ private object NativeFeed {
         // falls back to published, public, all-audience videos instead of blanking Home.
         if (sourceRows.isEmpty()) {
             val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at,duration_seconds,width,height"
-            val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
-                "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
-                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
+            val filters = "&and=" + Uri.encode(
+                "(or(processing_status.eq.published,processing_status.is.null)," +
+                    "or(visibility.eq.public,visibility.is.null)," +
+                    "or(audience_type.eq.all,audience_type.is.null))"
+            )
             try {
                 val direct = NativeSupabase.get(
                     "/rest/v1/videos?select=$fields$filters&order=created_at.desc&limit=$PAGE_SIZE&offset=$safeOffset",
@@ -3772,11 +3774,14 @@ private object NativeFeed {
         require(videoId.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))) {
             "Shared video ID अमान्य है।"
         }
-        val filters = "&or=" + Uri.encode("(processing_status.eq.published,processing_status.is.null)") +
-            "&or=" + Uri.encode("(audience_type.eq.all,audience_type.is.null)")
+        val filters = "&and=" + Uri.encode(
+            "(or(processing_status.eq.published,processing_status.is.null)," +
+                "or(visibility.eq.public,visibility.eq.unlisted,visibility.is.null)," +
+                "or(audience_type.eq.all,audience_type.is.null))"
+        )
         val rows = NativeSupabase.get(
             "/rest/v1/videos?select=id,caption,username,category,likes_count,views_count,video_type,user_id,duration_seconds,width,height&id=eq." +
-                Uri.encode(videoId) + "&visibility=eq.public" + filters + "&limit=1",
+                Uri.encode(videoId) + filters + "&limit=1",
             session
         )
         val row = rows.optJSONObject(0)
