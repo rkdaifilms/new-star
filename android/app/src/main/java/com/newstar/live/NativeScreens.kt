@@ -2403,6 +2403,36 @@ fun NativeUploadScreen(session: NativeSession) {
         }
     }
     val scope = rememberCoroutineScope()
+    fun enqueueVideoUpload(uri: Uri) {
+        if (uri.scheme == "content") {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        NativeVideoUploadWork.enqueue(
+            context,
+            uri,
+            session.userId,
+            title,
+            description,
+            hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }
+                .filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
+            category,
+            visibility,
+            audienceType,
+            mediaKind,
+            affiliateLink,
+            selectedLocation?.toString(),
+            locationVisibility
+        )
+        uploading = true
+        hasRecoverableUpload = true
+        progress = 0
+        status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
+    }
     LaunchedEffect(session.accessToken) {
         try {
             val rows = NativeSupabase.get(
@@ -2496,12 +2526,12 @@ fun NativeUploadScreen(session: NativeSession) {
             Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 OutlinedButton(
-                    onClick = { editing = true; musicPicker.launch(arrayOf("audio/*")) },
+                    onClick = { musicPicker.launch(arrayOf("audio/*")) },
                     enabled = !uploading && selected != null
                 ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
                 Box {
                     IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                        Text("⚙", style = MaterialTheme.typography.headlineMedium)
                     }
                     DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
                         DropdownMenuItem(
@@ -3065,34 +3095,58 @@ fun NativeUploadScreen(session: NativeSession) {
         Text("$progress%")
         Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
+            if (editing) {
+                status = "पहले ⚙ Editor में बदलाव Apply edits and save करें, फिर Publish करें।"
+                return@Button
+            }
+            if (title.isBlank()) {
+                status = "Publish करने से पहले Video Title लिखें।"
+                return@Button
+            }
             try {
-                if (uri.scheme == "content") {
-                    runCatching {
-                        context.contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
+                val selectedMusic = musicUri
+                val selectedVoice = voiceoverFile
+                if (selectedMusic != null || selectedVoice != null) {
+                    uploading = true
+                    editingProgress = 0
+                    status = "Add Music / Voiceover वीडियो में जोड़ा जा रहा है…"
+                    scope.launch {
+                        try {
+                            val output = NativeVideoEditor.export(
+                                context, uri, 0L, sourceDurationSeconds * 1000L, 0,
+                                false, "none", false, 1f, "",
+                                textSizePx = overlayTextSize,
+                                textColorHex = overlayTextColor,
+                                textPosition = "center",
+                                textPositionX = 0f,
+                                textPositionY = 0f,
+                                subtitleStartMs = 0L,
+                                subtitleEndMs = 0L,
+                                sourceVolume = 1f,
+                                musicUri = selectedMusic,
+                                voiceoverFile = selectedVoice,
+                                musicVolume = musicVolume,
+                                voiceVolume = voiceVolume,
+                                onProgress = { value ->
+                                    editingProgress = value.coerceIn(0, 100)
+                                    status = "Audio mix तैयार हो रहा है: $editingProgress%"
+                                }
+                            )
+                            val preparedUri = Uri.fromFile(output)
+                            selected = preparedUri
+                            musicPlayer?.pause()
+                            voicePlayer?.pause()
+                            musicUri = null
+                            voiceoverFile = null
+                            enqueueVideoUpload(preparedUri)
+                        } catch (error: Exception) {
+                            uploading = false
+                            status = error.message ?: "Music mix या upload शुरू नहीं हो सका।"
+                        }
                     }
+                } else {
+                    enqueueVideoUpload(uri)
                 }
-                NativeVideoUploadWork.enqueue(
-                    context,
-                    uri,
-                    session.userId,
-                    title,
-                    description,
-                    hashtags.split(Regex("[,\\s]+")).map { it.trim().removePrefix("#") }.filter { it.matches(Regex("[A-Za-z0-9_]{1,50}")) }.distinct().take(30),
-                    category,
-                    visibility,
-                    audienceType,
-                    mediaKind,
-                    affiliateLink,
-                    selectedLocation?.toString(),
-                    locationVisibility
-                )
-                uploading = true
-                hasRecoverableUpload = true
-                progress = 0
-                status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
             } catch (error: Exception) {
                 uploading = false
                 status = error.message ?: "Background upload शुरू नहीं हो सका।"
