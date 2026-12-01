@@ -58,7 +58,7 @@ test("Mux health reports which server credentials are missing before calling the
   assert.match(muxFunction, /api: "not_configured"/);
   assert.match(muxFunction, /required_secrets:/);
   assert.ok(muxFunction.includes("}, 200, headers);"));
-  assert.match(nativeScreens, /JSONObject\\(\\)\\.put\\("action", "health"\\)/);
+  assert.ok(nativeScreens.includes('JSONObject().put("action", "health")'));
   assert.match(nativeScreens, /वीडियो फ़ाइल अभी फोन से कॉपी या अपलोड नहीं की गई/);
   assert.match(muxFunction, /await muxRequest\("\/video\/v1\/assets\?limit=1"\)/);
 });
