@@ -1933,16 +1933,18 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     )
                     require(resolved.optBoolean("ok")) { "Creator video playback URL resolve नहीं हुआ।" }
                     val urls = resolved.optJSONObject("urls") ?: JSONObject()
-                    videos = sourceRows.mapNotNull { row ->
+                    // Keep uploaded videos visible even while processing or awaiting a playback URL.
+                    videos = sourceRows.map { row ->
                         val id = row.optString("id")
                         val url = urls.optString(id)
-                        if (!url.startsWith("https://")) null else JSONObject()
-                            .put("id", id).put("url", url)
+                        JSONObject()
+                            .put("id", id).put("url", url.takeIf { it.startsWith("https://") }.orEmpty())
                             .put("caption", row.optString("caption"))
                             .put("category", row.optString("category"))
                             .put("video_type", row.optString("video_type"))
                             .put("likes_count", row.optInt("likes_count"))
                             .put("views_count", row.optInt("views_count"))
+                            .put("processing_status", row.optString("processing_status"))
                             .put("username", creator.optString("username"))
                     }
                 } else videos = emptyList()
@@ -2255,7 +2257,22 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             type = row.optString("video_type").ifBlank { "short" },
                             userId = creatorId
                         )
-                        NativeVideoCard(nativeVideo, session)
+                        if (nativeVideo.url.startsWith("https://")) {
+                            NativeVideoCard(nativeVideo, session)
+                        } else {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(nativeVideo.caption.ifBlank { "Untitled video" }, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        row.optString("processing_status").ifBlank { "Playback not ready" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text("वीडियो प्रोसेस हो रहा है या playback अभी उपलब्ध नहीं है।",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
                     if (visibleVideos.isEmpty()) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
