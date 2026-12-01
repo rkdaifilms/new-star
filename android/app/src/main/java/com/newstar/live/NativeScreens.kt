@@ -183,6 +183,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followerCount by remember { mutableLongStateOf(0L) }
+    var followingCount by remember { mutableLongStateOf(0L) }
+    var profileMenuExpanded by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
     var coverScale by remember { mutableFloatStateOf(1f) }
@@ -383,14 +386,43 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             }
             val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
+            followerCount = runCatching {
+                NativeSupabase.countRows("/rest/v1/followers?select=id&following_id=eq.$id", session)
+            }.getOrDefault(followerCount)
+            followingCount = runCatching {
+                NativeSupabase.countRows("/rest/v1/followers?select=id&follower_id=eq.$id", session)
+            }.getOrDefault(followingCount)
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onLogout) { Text("Logout") }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("New Star", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("My Profile", style = MaterialTheme.typography.headlineSmall)
+            }
+            Box {
+                TextButton(onClick = { profileMenuExpanded = true }) { Text("⋮") }
+                DropdownMenu(expanded = profileMenuExpanded, onDismissRequest = { profileMenuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Edit profile") },
+                        onClick = { editing = true; profileMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Refresh profile") },
+                        onClick = { refresh++; profileMenuExpanded = false }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Logout") },
+                        onClick = { profileMenuExpanded = false; onLogout() }
+                    )
+                }
+            }
         }
         if (loading) CircularProgressIndicator()
         else {
@@ -461,15 +493,70 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(model = avatarUrl, contentDescription = "Profile photo",
-                        modifier = Modifier.size(76.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Card(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("🖼️", style = MaterialTheme.typography.headlineLarge)
+                        Text("Your 16:9 Creator Cover", style = MaterialTheme.typography.titleMedium)
+                        Text("अपनी profile cover photo जोड़ें", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled = !photoBusy, onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                            Text("＋ Add Cover Photo")
+                        }
+                    }
                 }
-                Column(Modifier.weight(1f)) {
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (avatarUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = "Profile photo",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Text(
+                            (fullName.ifBlank { username.ifBlank { session.email } }).take(1).uppercase(),
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
-                    Text("@$username")
+                    Text("@$username", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (isPrivate) Text("🔒 Private account", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(videos.size.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Videos", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followerCount.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Followers", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(followingCount.toString(), style = MaterialTheme.typography.titleMedium)
+                    Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -669,7 +756,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 }
                 TextButton(onClick = { editing = true }) { Text("Edit profile") }
             }
-            Text("आपकी वीडियो पोस्ट: ${videos.size}")
+            Text("Creator Videos", style = MaterialTheme.typography.titleLarge)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
