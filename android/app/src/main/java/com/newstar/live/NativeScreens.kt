@@ -195,6 +195,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var showEditorTools by remember { mutableStateOf(false) }
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
@@ -1919,7 +1920,8 @@ fun NativeUploadScreen(session: NativeSession) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var hashtags by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("General") }
+    var category by remember { mutableStateOf("Entertainment") }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
     var visibility by remember { mutableStateOf("public") }
     var audienceType by remember { mutableStateOf("all") }
     var mediaKind by remember { mutableStateOf("video") }
@@ -2305,6 +2307,10 @@ fun NativeUploadScreen(session: NativeSession) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("♫ Add Music") }
+            OutlinedButton(onClick = { showEditorTools = !showEditorTools; editing = showEditorTools }, enabled = !uploading && selected != null, modifier = Modifier.weight(1f)) { Text(if (showEditorTools) "⚙ Hide Editor" else "⚙ Editor Tools") }
+        }
         if (cameraStudioOpen) {
             NativeCameraStudio(
                 onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2373,7 +2379,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        if (editing && selected != null) {
+        if (showEditorTools && editing && selected != null) {
             Text("Native editor · कुल अवधि $sourceDurationSeconds सेकंड", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
@@ -2805,8 +2811,35 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = locationVisibility == "public", onClick = { locationVisibility = "public" }, enabled = !uploading, label = { Text("Public location") })
             FilterChip(selected = locationVisibility == "hidden", onClick = { locationVisibility = "hidden" }, enabled = !uploading, label = { Text("Hide exact location") })
         }
-        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("8. Category") }, enabled = !uploading)
-        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("9. Affiliate / Social Media HTTPS link (optional)") }, singleLine = true, enabled = !uploading)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("8. Video Category", style = MaterialTheme.typography.labelLarge)
+            Box {
+                OutlinedButton(onClick = { categoryMenuExpanded = true }, enabled = !uploading, modifier = Modifier.fillMaxWidth()) {
+                    Text(category, modifier = Modifier.weight(1f))
+                    Text("▾")
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = categoryMenuExpanded,
+                    onDismissRequest = { categoryMenuExpanded = false }
+                ) {
+                    listOf(
+                        "Entertainment", "Education", "Gaming", "Music", "Sports", "News",
+                        "Comedy", "Lifestyle", "Technology", "Science", "Travel", "Food",
+                        "Beauty & Fashion", "Health & Fitness", "Business", "Finance",
+                        "Art & Design", "Film & Animation", "Autos & Vehicles",
+                        "Pets & Animals", "People & Blogs", "How-to & Style",
+                        "Nonprofits & Activism", "Kids & Family", "Other"
+                    ).forEach { item ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(item) },
+                            onClick = { category = item; categoryMenuExpanded = false }
+                        )
+                    }
+                }
+            }
+        }
+        OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("9. Affiliate Link (optional)") }, singleLine = true, enabled = !uploading)
+        Text("Video Link और Social Media Link के लिए अलग cloud fields अभी database में उपलब्ध नहीं हैं; इन्हें publish में जोड़ने से पहले database अनुमति/migration चाहिए।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
         Button(enabled = selected != null && title.isNotBlank() && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
