@@ -424,8 +424,8 @@ fun NativeProfileScreen(
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize) {
-                            detectDragGestures { change, dragAmount ->
+                        .pointerInput(coverPreviewSize, editing) {
+                            if (editing) detectDragGestures { change, dragAmount ->
                                 change.consume()
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
                                     coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
@@ -2805,7 +2805,6 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
-        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2)
         OutlinedTextField(
             value = hashtags,
             onValueChange = { hashtags = it.take(1000) },
@@ -2815,6 +2814,7 @@ fun NativeUploadScreen(session: NativeSession) {
             supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
             enabled = !uploading
         )
+        OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Description") }, minLines = 2, enabled = !uploading)
         Text("Video Privacy", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("public" to "Public", "unlisted" to "Unlisted", "private" to "Private").forEach { (value, label) ->
@@ -2823,7 +2823,7 @@ fun NativeUploadScreen(session: NativeSession) {
         }
         Text("Audience", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("General") })
+            FilterChip(selected = audienceType == "all", onClick = { audienceType = "all" }, enabled = !uploading, label = { Text("Not made for kids") })
             FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for Kids") })
         }
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
