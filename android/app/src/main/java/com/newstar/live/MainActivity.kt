@@ -762,7 +762,12 @@ private fun NativeApp(
     } else {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
-                TextButton(onClick = { page = "Home" }) { Text("← Home") }
+                TextButton(
+                    onClick = { page = "Home" },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent
+                    )
+                ) { Text("← Home") }
                 Spacer(Modifier.weight(1f))
                 Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
             }
