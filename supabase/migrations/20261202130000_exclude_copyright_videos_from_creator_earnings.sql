@@ -65,7 +65,7 @@ revoke all on function private.guard_copyright_video_monetization_rows() from pu
 
 drop trigger if exists guard_copyright_video_gift_earnings on public.creator_gift_earnings;
 create trigger guard_copyright_video_gift_earnings
-before insert on public.creator_gift_earnings
+before insert or update of video_id on public.creator_gift_earnings
 for each row execute function private.guard_copyright_video_monetization_rows();
 
 drop trigger if exists guard_copyright_video_watch_daily on private.creator_watch_daily;
