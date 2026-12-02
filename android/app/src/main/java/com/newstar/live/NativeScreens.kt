@@ -4533,6 +4533,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var error by remember { mutableStateOf("") }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
+    var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(session.userId) {
@@ -4649,12 +4650,17 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     error = ""
                     scope.launch {
                         try {
-                            val response = NativeSupabase.invokeFunction(
-                                "ai-gateway",
-                                JSONObject().put("messages", payload).put("mode", "creator").put("language", currentAppLanguage()),
-                                session
-                            )
+                            val requestBody = JSONObject()
+                                .put("messages", payload)
+                                .put("mode", "creator")
+                                .put("language", currentAppLanguage())
+                            conversationId?.let { requestBody.put("conversation_id", it) }
+                            val response = NativeSupabase.invokeFunction("ai-gateway", requestBody, session)
                             if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "AI reply उपलब्ध नहीं है।"))
+                            conversationId = response.optString("conversation_id").takeIf { it.isNotBlank() && it != "null" }
+                            if (!response.optBoolean("history_saved", false)) {
+                                error = "जवाब मिल गया, लेकिन chat history सेव नहीं हुई। अगली बार फिर कोशिश करें।"
+                            }
                             val answer = response.optString("answer").trim()
                             require(answer.isNotBlank()) { "AI ने खाली जवाब दिया।" }
                             messages = messages + NativeAiMessage("assistant", answer)
@@ -4670,7 +4676,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             ) { Text(if (busy) "Working…" else "Send to AI") }
             OutlinedButton(
                 enabled = !busy,
-                onClick = { messages = emptyList(); prompt = ""; error = "" },
+                onClick = { messages = emptyList(); prompt = ""; error = ""; conversationId = null },
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
                     disabledContentColor = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
