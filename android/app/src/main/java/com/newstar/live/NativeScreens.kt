@@ -459,6 +459,9 @@ fun NativeProfileScreen(
                 IconButton(onClick = { editing = !editing }) {
                     Text("✎", style = MaterialTheme.typography.headlineSmall)
                 }
+                IconButton(onClick = onOpenSettings) {
+                    Text("⚙", style = MaterialTheme.typography.headlineSmall)
+                }
                 Box {
                     IconButton(onClick = { showMainMenu = true }) {
                         Text("⋮", style = MaterialTheme.typography.headlineMedium)
@@ -4593,7 +4596,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         } catch (_: Exception) { }
     }
 
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
         Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
         if (conversations.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -4628,22 +4631,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             }
         }
-        Text("Text help · Stories · Explanations · Ideas · Titles · Hashtags · Descriptions",
-            style = MaterialTheme.typography.bodySmall)
-        Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        if (providerSummary.isNotBlank()) {
-            Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Text tools", style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.Red)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Explain", color = androidx.compose.ui.graphics.Color.Red) })
-            AssistChip(onClick = { prompt = "मेरे विषय पर एक मौलिक कहानी लिखो: " }, label = { Text("Story", color = androidx.compose.ui.graphics.Color.Red) })
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "इस विषय के लिए आकर्षक title, description और hashtags लिखो: " }, label = { Text("Title & tags", color = androidx.compose.ui.graphics.Color.Red) })
-            AssistChip(onClick = { prompt = "इस विषय पर 10 नए content ideas दो: " }, label = { Text("Ideas", color = androidx.compose.ui.graphics.Color.Red) })
-        }
+        Spacer(Modifier.height(4.dp))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -4665,7 +4653,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             onValueChange = { if (it.length <= 6000) prompt = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("अपना सवाल या टेक्स्ट काम लिखें") },
-            placeholder = { Text("कहानी, जानकारी, title, hashtags, description या कोई सवाल…") },
+            placeholder = { Text("AI को अपना मैसेज लिखें…") },
             minLines = 2,
             maxLines = 5,
             enabled = !busy,
