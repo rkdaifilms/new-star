@@ -186,6 +186,7 @@ class NativeHelpCenterViewModel(
                     isLoading = false,
                     error = if (reply.historySaved) null else "जवाब मिल गया, लेकिन chat history सेव नहीं हुई।"
                 )
+                if (reply.historySaved) loadHistory(session)
             } catch (error: Exception) {
                 uiState = uiState.copy(
                     isLoading = false,
