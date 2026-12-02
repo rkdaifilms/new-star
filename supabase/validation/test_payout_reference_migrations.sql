@@ -53,4 +53,65 @@ begin
 end
 $$;
 
+
+-- Check constraints reject malformed route metadata and invalid amount bounds.
+do $
+begin
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method, settlement_currency
+        ) values ('NP', 'ESEWA', 'merchant_api', 'bank_transfer', 'NPR');
+        raise exception 'Uppercase provider unexpectedly passed validation';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method,
+            settlement_currency, minimum_amount_minor, maximum_amount_minor
+        ) values ('NP', 'esewa', 'merchant_api', 'bank_transfer', 'NPR', 500, 100);
+        raise exception 'Inverted amount range unexpectedly passed validation';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method, settlement_currency
+        ) values ('NP', 'esewa', 'merchant_api', 'bank_transfer', 'US1');
+        raise exception 'Malformed settlement currency unexpectedly passed validation';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        insert into private.country_currency_reference (
+            country_code, currency_code, currency_name, minor_unit
+        ) values ('NP', 'XYZ', 'Synthetic invalid currency', 5);
+        raise exception 'Out-of-range ISO minor unit unexpectedly passed validation';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        insert into private.country_currency_reference (
+            country_code, currency_code, currency_name
+        ) values ('XX', 'XXX', 'Unknown country');
+        raise exception 'Unknown country unexpectedly passed foreign-key validation';
+    exception when foreign_key_violation then
+        null;
+    end;
+
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method, settlement_currency
+        ) values ('NP', 'esewa', 'merchant_api', 'bank_transfer', 'NPR');
+        raise exception 'Duplicate route unexpectedly passed unique validation';
+    exception when unique_violation then
+        null;
+    end;
+end
+$;
+
 reset role;
