@@ -2071,7 +2071,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             if (!(creator.optBoolean("is_private") && !following && creatorId != session.userId)) {
                 if (visibleVideos.isEmpty()) {
                     item {
-                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।"
+                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
                     }
                 } else {
                     items(visibleVideos, key = { it.optString("id") }) { row ->
