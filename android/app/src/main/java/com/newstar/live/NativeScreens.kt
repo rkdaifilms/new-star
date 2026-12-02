@@ -460,9 +460,6 @@ fun NativeProfileScreen(
                 IconButton(onClick = { editing = !editing }) {
                     Text("✎", style = MaterialTheme.typography.headlineSmall)
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Text("⚙", style = MaterialTheme.typography.headlineSmall)
-                }
                 Box {
                     IconButton(onClick = { showMainMenu = true }) {
                         Text("⋮", style = MaterialTheme.typography.headlineMedium)
