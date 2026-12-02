@@ -2,6 +2,7 @@ package com.newstar.live
 
 import android.net.Uri
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.time.Instant
 
 /**
@@ -27,10 +28,13 @@ internal object NativePreferencesSync {
 
     fun validTextScale(source: JSONObject): String? {
         val raw = source.opt("textScale")?.toString() ?: return null
-        val value = raw.toDoubleOrNull()?.let { number ->
-            if (number % 1.0 == 0.0) number.toInt().toString() else number.toString()
-        } ?: raw
-        return value.takeIf { it in textScales }
+        val number = raw.toDoubleOrNull() ?: return null
+        if (!number.isFinite() || number !in 0.8..1.4) return null
+        return try {
+            BigDecimal(raw).stripTrailingZeros().toPlainString()
+        } catch (_: NumberFormatException) {
+            null
+        }
     }
 
     fun validBoolean(source: JSONObject, key: String): Boolean? {
