@@ -3932,7 +3932,7 @@ internal object NativeVideoUploader {
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "storage://videos/$storagePath")
-            put("video_provider", "supabase_storage"); put("provider_video_id", storagePath)
+            put("video_provider", "supabase"); put("provider_video_id", storagePath)
             put("provider_status", "ready"); put("processing_status", "published")
             put("caption", caption); put("tags", JSONArray(NativeVideoUploadPolicy.normalizeHashtags(hashtags)))
             put("category", category.trim().ifBlank { "General" })
@@ -3966,7 +3966,7 @@ internal object NativeVideoUploader {
             val insertedId = savedRows.optJSONObject(0)?.optString("id").orEmpty()
             val existingId = if (insertedId.isNotBlank()) insertedId else {
                 val existingRows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id&video_provider=eq.supabase_storage" +
+                    "/rest/v1/videos?select=id&video_provider=eq.supabase" +
                         "&provider_video_id=eq.${Uri.encode(storagePath)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     session
