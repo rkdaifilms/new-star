@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
   let body: { action?: string; room_title?: string; room_id?: string; room_type?: string; stream_mode?: string; seat_capacity?: number; message?: string; reaction?: string; invitee_id?: string; invite_id?: string; participant_id?: string; microphone_enabled?: boolean; camera_enabled?: boolean; target_user_id?: string; camera_allowed?: boolean; microphone_allowed?: boolean; moderator?: boolean; match_id?: string; session_id?: string; role?: string; session_description?: { type?: string; sdp?: string }; tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; location?: string }>; track_names?: string[] };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON." }, 400, headers); }
   const action = body.action;
-  const supportedActions = ["prepare", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "turn-ice-servers", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
+  const supportedActions = ["prepare", "prepare-sfu", "confirm", "stop", "live-chat-send", "live-chat-list", "live-react", "live-reaction-counts", "live-invite-create", "live-invites-list", "live-invite-respond", "live-participants-list", "live-seat-request", "live-seat-admit", "live-seat-remove", "live-seat-leave", "live-seat-media-state", "list-members", "set-member-permissions", "set-moderator", "remove-member", "pk-join-queue", "pk-status", "pk-leave-queue", "pk-finish", "turn-ice-servers", "sfu-health", "sfu-create-session", "sfu-publish", "sfu-subscribe", "sfu-unsubscribe", "sfu-renegotiate", "sfu-close", "sfu-list-pubs", "sfu-abandon"];
   if (action === "turn-ice-servers") {
     const turnKeyId = Deno.env.get("CLOUDFLARE_TURN_KEY_ID") || "";
     const turnApiToken = Deno.env.get("CLOUDFLARE_TURN_API_TOKEN") || "";
@@ -921,6 +921,37 @@ Deno.serve(async (req: Request) => {
         ? "SFU credentials are present. Native publisher and subscriber signaling endpoints are implemented; real-room playback still requires valid SFU credentials and end-to-end verification."
         : "Cloudflare Realtime SFU credentials are not configured. Existing Stream credentials are not interchangeable."
     }, 200, headers);
+  }
+
+  if (action === "prepare-sfu") {
+    const title = typeof body.room_title === "string" ? body.room_title.trim().slice(0, 120) : "";
+    if (!title) return json({ error: "Enter a Gaming LIVE room title." }, 400, headers);
+    const { data: existing, error: readError } = await admin.from("live_rooms")
+      .select("id,is_live").eq("creator_id", creatorId).maybeSingle();
+    if (readError) return json({ error: "Could not load your Gaming LIVE room." }, 500, headers);
+    if (existing?.is_live) return json({ error: "You already have an active LIVE room. End it before starting another." }, 409, headers);
+    const roomRecord = {
+      creator_id: creatorId,
+      room_title: title,
+      is_live: false,
+      stream_provider: "cloudflare_sfu",
+      stream_room_name: null,
+      stream_playback_url: null,
+      recording_status: "not_supported",
+      started_at: null,
+      ended_at: null,
+      stream_mode: "screen",
+      room_type: "gaming",
+      seat_capacity: 4,
+      moderation_status: "active",
+    };
+    const { data: room, error: saveError } = await admin.from("live_rooms")
+      .upsert(roomRecord, { onConflict: "creator_id" }).select("id").single();
+    if (saveError || !room) {
+      console.error("Could not save SFU Gaming LIVE room:", saveError?.message);
+      return json({ error: "Could not create the Gaming LIVE room." }, 500, headers);
+    }
+    return json({ ok: true, room_id: room.id, transport: "cloudflare_sfu" }, 200, headers);
   }
 
   if (!accountId || cloudflareTokens.length === 0) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
