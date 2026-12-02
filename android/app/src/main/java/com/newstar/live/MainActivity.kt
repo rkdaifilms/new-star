@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private var queuedGamingSession: NativeSession? = null
     private var queuedGamingTitle: String? = null
     private val oauthSession = mutableStateOf<NativeSession?>(null)
+    private val passwordRecoverySession = mutableStateOf<NativeSession?>(null)
     private val notificationCreatorId = mutableStateOf<String?>(null)
     private val notificationRowId = mutableStateOf<String?>(null)
     private val notificationType = mutableStateOf<String?>(null)
@@ -199,25 +200,34 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NewStarNativeTheme {
-                NativeApp(
-                    googleSession = oauthSession.value,
-                    notificationCreatorId = notificationCreatorId.value,
-                    notificationRowId = notificationRowId.value,
-                    notificationType = notificationType.value,
-                    openGamingSignal = openGamingSignal.intValue,
-                    onNotificationIntentHandled = {
-                        notificationCreatorId.value = null
-                        notificationRowId.value = null
-                        notificationType.value = null
-                    },
-                    sharedVideoId = sharedVideoId.value,
-                    onSharedVideoIntentHandled = { sharedVideoId.value = null },
-                    referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
-                    gamingRoomId = activeGamingRoomState.value,
-                    onStartGaming = ::prepareGaming,
-                    onStopGaming = ::stopGaming
-                )
+                val recoverySession = passwordRecoverySession.value
+                if (recoverySession != null) {
+                    NativePasswordRecoveryScreen(recoverySession) {
+                        passwordRecoverySession.value = null
+                        syncPendingReferral(recoverySession)
+                        oauthSession.value = recoverySession
+                    }
+                } else {
+                    NativeApp(
+                        googleSession = oauthSession.value,
+                        notificationCreatorId = notificationCreatorId.value,
+                        notificationRowId = notificationRowId.value,
+                        notificationType = notificationType.value,
+                        openGamingSignal = openGamingSignal.intValue,
+                        onNotificationIntentHandled = {
+                            notificationCreatorId.value = null
+                            notificationRowId.value = null
+                            notificationType.value = null
+                        },
+                        sharedVideoId = sharedVideoId.value,
+                        onSharedVideoIntentHandled = { sharedVideoId.value = null },
+                        referralId = referralId.value,
+                        onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                        gamingRoomId = activeGamingRoomState.value,
+                        onStartGaming = ::prepareGaming,
+                        onStopGaming = ::stopGaming
+                    )
+                }
             }
         }
     }
@@ -323,8 +333,12 @@ class MainActivity : ComponentActivity() {
             // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
-                syncPendingReferral(signedIn)
-                oauthSession.value = signedIn
+                if (pending.first == "password_recovery") {
+                    passwordRecoverySession.value = signedIn
+                } else {
+                    syncPendingReferral(signedIn)
+                    oauthSession.value = signedIn
+                }
             } catch (e: Exception) {
                 android.widget.Toast.makeText(this@MainActivity, e.message ?: "Google Login failed.", android.widget.Toast.LENGTH_LONG).show()
             }
