@@ -185,10 +185,14 @@ fun NativeAuthScreen(
                     scope.launch {
                         try {
                             if (step == "signup_otp") {
+                                // Confirm the email first, then require an explicit password login.
                                 NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
-                                // OTP confirms ownership; password login is a separate required step.
-                                val signedIn = NativeSupabase.signIn(context, email, password)
-                                onSignedIn(signedIn)
+                                password = ""
+                                confirmPassword = ""
+                                signup = false
+                                step = "form"
+                                otp = ""
+                                message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
                             } else {
                                 recoverySession = NativeSupabase.verifyEmailOtp(
                                     context, email, otp, "recovery", persistSession = true
