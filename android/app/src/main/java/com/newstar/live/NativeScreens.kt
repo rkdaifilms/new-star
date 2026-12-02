@@ -4715,6 +4715,21 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             val answer = response.optString("answer").trim()
                             require(answer.isNotBlank()) { "AI ने खाली जवाब दिया।" }
                             messages = messages + NativeAiMessage("assistant", answer)
+                            if (response.optBoolean("history_saved", false)) {
+                                try {
+                                    val rows = NativeSupabase.get(
+                                        "/rest/v1/new_star_ai_conversations?select=id,title&order=updated_at.desc&limit=20",
+                                        session
+                                    )
+                                    conversations = buildList {
+                                        for (i in 0 until rows.length()) {
+                                            val row = rows.optJSONObject(i) ?: continue
+                                            val id = row.optString("id")
+                                            if (id.isNotBlank()) add(NativeAiConversation(id, row.optString("title").ifBlank { "New conversation" }))
+                                        }
+                                    }
+                                } catch (_: Exception) { }
+                            }
                         } catch (e: Exception) {
                             error = e.message ?: "AI request असफल हुई।"
                             messages = messages.dropLast(1)
