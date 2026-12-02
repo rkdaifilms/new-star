@@ -4722,8 +4722,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
                 prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(6000)
             }
-            Button(
-                modifier = Modifier.weight(1f),
+            IconButton(
+                modifier = Modifier.size(48.dp),
                 enabled = !busy && prompt.isNotBlank(),
                 onClick = {
                     val text = prompt.trim()
@@ -4757,11 +4757,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         }
                     }
                 }
-            ) { Text(if (busy) "Working…" else "Send to AI") }
-            OutlinedButton(
-                enabled = !busy,
-                onClick = { messages = emptyList(); prompt = ""; error = ""; conversationId = null },
-            ) { Text("Clear") }
+            ) {
+                Text(if (busy) "…" else "➤", color = androidx.compose.ui.graphics.Color.Red, fontSize = 27.sp)
+            }
         }
     }
 }
