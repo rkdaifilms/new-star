@@ -179,10 +179,6 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "New Star AI Engine is text-only. Audio transcription is disabled." }, 410, headers);
   }
 
-  if (body?.action === "image") {
-    return json({ ok: false, error: "New Star AI Engine is text-only. Image generation is disabled." }, 410, headers);
-  }
-
   if (body?.action === "status") {
     const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
     const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY"));
