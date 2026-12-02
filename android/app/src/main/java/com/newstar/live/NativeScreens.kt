@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -779,13 +780,20 @@ fun NativeProfileScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         videoRow.forEach { item ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val thumb = item.optString("thumbnail_url").ifBlank { item.optString("video_url") }
+                                val providerId = item.optString("provider_video_id").ifBlank {
+                                    item.optString("video_url").takeIf { it.startsWith("cloudflare://") }
+                                        ?.removePrefix("cloudflare://").orEmpty()
+                                }
+                                val thumb = item.optString("thumbnail_url").takeIf { it.startsWith("https://") }
+                                    ?: providerId.takeIf { it.isNotBlank() }?.let {
+                                        "https://videodelivery.net/$it/thumbnails/thumbnail.jpg?time=1s&width=640"
+                                    }.orEmpty()
                                 Box(Modifier.fillMaxWidth().aspectRatio(
                                     if (item.optString("video_type").equals("short", true)) 9f / 16f else 16f / 9f
                                 ).clip(RoundedCornerShape(8.dp)).clickable {
                                     item.optString("id").takeIf { it.isNotBlank() }?.let(onOpenVideo)
                                 }) {
-                                    if (thumb.startsWith("https://")) {
+                                    if (thumb.isNotBlank()) {
                                         AsyncImage(model = thumb, contentDescription = item.optString("caption"),
                                             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     } else {
@@ -3500,8 +3508,19 @@ internal object NativeVideoUploader {
             .firstOrNull { it > 0 } ?: -1L
         require(size > 0) { "फ़ाइल का आकार पढ़ा नहीं जा सका। वीडियो को डिवाइस में सेव करके फिर चुनें।" }
         val retriever = MediaMetadataRetriever()
+        var localThumbnailBytes: ByteArray? = null
         val (durationSecondsExact, width, height) = try {
             retriever.setDataSource(context, uri)
+            val frame = runCatching {
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }.getOrNull()
+            if (frame != null) {
+                val output = ByteArrayOutputStream()
+                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                    localThumbnailBytes = output.toByteArray()
+                }
+                frame.recycle()
+            }
             Triple(
                 (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                     ?: throw IllegalArgumentException("वीडियो की अवधि पढ़ी नहीं जा सकी।")) / 1000.0,
@@ -3721,6 +3740,7 @@ internal object NativeVideoUploader {
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
+            put("thumbnail_url", thumbnailUrl)
             put("video_provider", "cloudflare"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
             put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
@@ -3769,7 +3789,20 @@ internal object NativeVideoUploader {
             NativeUploadDraftStore.save(context, session.userId, draft)
             existingId
         }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Cloudflare processing status जाँचा जा रहा है…") }
+        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
+        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
+            runCatching {
+                NativeSupabase.uploadPublicObject(
+                    "avatars",
+                    "${session.userId}/video-thumbnails/$streamId.jpg",
+                    bytes,
+                    "image/jpeg",
+                    session,
+                    upsert = true
+                )
+            }.getOrNull()
+        } ?: cloudflareThumbnailUrl
+        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Thumbnail और Cloudflare processing जाँची जा रही है…") }
         var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
         for (attempt in 0 until 6) {
             try {
