@@ -112,8 +112,11 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.Role == "publisher" && room.CreatorID != user.ID {
-		writeError(w, http.StatusForbidden, "only_room_creator_can_publish")
-		return
+		allowed, permissionErr := h.hasAdmittedPublisherRole(ctx, room.ID, user.ID)
+		if permissionErr != nil || !allowed {
+			writeError(w, http.StatusForbidden, "publisher_role_not_allowed")
+			return
+		}
 	}
 	if input.Role == "subscriber" && !room.IsLive {
 		writeError(w, http.StatusConflict, "live_not_started")
@@ -136,9 +139,13 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 		CanSubscribe:   &canSubscribe,
 		CanPublishData: &canPublishData,
 	}
+	if name == "" {
+		name = "New Star Creator"
+	}
 	token := auth.NewAccessToken(h.cfg.LiveKitAPIKey, h.cfg.LiveKitAPISecret).
 		AddGrant(grant).
 		SetIdentity(identity).
+		SetName(name).
 		SetValidFor(20 * time.Minute)
 	jwt, err := token.ToJWT()
 	if err != nil {
@@ -150,7 +157,6 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 64 {
 		name = name[:64]
 	}
-	_ = name // Display names remain profile-controlled by the app; identity is the verified Supabase user ID.
 
 	writeJSON(w, http.StatusOK, tokenResponse{
 		OK: true,
@@ -186,6 +192,41 @@ func (h *Handler) verifySupabaseUser(ctx context.Context, bearer string) (supaba
 		return supabaseUser{}, errors.New("supabase user ID missing")
 	}
 	return user, nil
+}
+
+func (h *Handler) hasAdmittedPublisherRole(ctx context.Context, roomID, userID string) (bool, error) {
+	endpoint := h.cfg.SupabaseURL + "/rest/v1/live_room_participants?room_id=eq." + url.QueryEscape(roomID) +
+		"&user_id=eq." + url.QueryEscape(userID) + "&status=eq.admitted&select=user_id,role&limit=1"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("apikey", h.cfg.SupabaseServiceKey)
+	req.Header.Set("Authorization", "Bearer "+h.cfg.SupabaseServiceKey)
+	response, err := h.client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("supabase participant query returned %d", response.StatusCode)
+	}
+	var participants []struct {
+		UserID string `json:"user_id"`
+		Role   string `json:"role"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&participants); err != nil {
+		return false, err
+	}
+	if len(participants) != 1 || participants[0].UserID != userID {
+		return false, nil
+	}
+	switch participants[0].Role {
+	case "host", "guest", "moderator":
+		return true, nil
+	default:
+		return false, nil
+	}
 }
 
 func (h *Handler) loadRoom(ctx context.Context, roomID string) (liveRoom, error) {
