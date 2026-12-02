@@ -768,7 +768,12 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Color.Transparent)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Start
+            ) {
                 TextButton(
                     onClick = {
                         page = when (page) {
@@ -778,8 +783,10 @@ private fun NativeApp(
                         }
                     },
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent
-                    )
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    elevation = null
                 ) { Text(if (isSettingsFlowPage) "← Back" else "← Home") }
                 Spacer(Modifier.weight(1f))
                 Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
