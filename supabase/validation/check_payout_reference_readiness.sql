@@ -48,6 +48,17 @@ begin
         raise exception 'Client role privileges unexpectedly granted on country_payout_provider_routes';
     end if;
 
+    if not has_table_privilege('service_role', 'private.country_currency_reference', 'select')
+       or not has_table_privilege('service_role', 'private.country_currency_reference', 'insert')
+       or not has_table_privilege('service_role', 'private.country_currency_reference', 'update')
+       or not has_table_privilege('service_role', 'private.country_currency_reference', 'delete')
+       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'select')
+       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'insert')
+       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'update')
+       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'delete') then
+        raise exception 'service_role is missing required privileges on payout reference tables';
+    end if;
+
     if exists (
         select 1
           from private.country_currency_reference c
