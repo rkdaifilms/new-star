@@ -69,24 +69,6 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 1600
   }
 }
 
-async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: string) {
-  const response = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "gpt-4o-mini",
-      messages: [{ role: "system", content: systemPrompt }, ...messages.map(m => ({ role: m.role, content: m.content }))],
-      temperature: 0.4,
-      max_tokens: 900
-    })
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(providerHttpError(response.status, data));
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new Error("EMPTY_RESPONSE");
-  return text;
-}
-
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
@@ -115,11 +97,10 @@ async function callOpenRouter(key: string, messages: ChatMessage[], systemPrompt
     headers: {
       "Authorization": `Bearer ${key}`,
       "Content-Type": "application/json",
-      "HTTP-Referer": "https://new-star-delta.vercel.app",
       "X-Title": "New Star Creator Hub"
     },
     body: JSON.stringify({
-      model: "openai/gpt-4o-mini",
+      model: "openrouter/free",
       messages: [
         { role: "system", content: systemPrompt },
         ...messages.map(m => ({ role: m.role, content: m.content }))
@@ -185,7 +166,6 @@ Deno.serve(async (req: Request) => {
   }
 
   if (body?.action === "status") {
-    const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY"));
     const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
     const openrouterConfigured = Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"));
     const selfHostedConfigured = Boolean(Deno.env.get("NEWSTAR_AI_API_URL")?.trim() && Deno.env.get("NEWSTAR_AI_SERVER_TOKEN")?.trim());
@@ -204,14 +184,13 @@ Deno.serve(async (req: Request) => {
       },
       providers: {
         newStarSelfHosted: { configured: selfHostedConfigured, enabledForChat: selfHostedConfigured },
-        openai: { configured: openaiConfigured, enabledForChat: openaiConfigured },
         gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured },
-        openrouter: { configured: openrouterConfigured, enabledForChat: false }
+        openrouter: { configured: openrouterConfigured, enabledForChat: openrouterConfigured, model: "openrouter/free" }
       },
       chatRotation: [
         ...(selfHostedConfigured ? ["newStarSelfHosted"] : []),
         ...(geminiConfigured ? ["gemini"] : []),
-        ...(openaiConfigured ? ["openai"] : [])
+        ...(openrouterConfigured ? ["openrouter"] : [])
       ]
     }, 200, headers);
   }
@@ -285,10 +264,10 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // OpenRouter is intentionally excluded from live chat rotation; Gemini and OpenAI are optional fallbacks.
+  // Free-only external fallback order: Gemini free tier, then OpenRouter's free-model router.
   const providers = [
     { name: "gemini", key: firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"), run: callGemini },
-    { name: "openai", key: firstSecret("OPENAI_API_KEY", "OPENAI_KEY"), run: callOpenAI }
+    { name: "openrouter", key: firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"), run: callOpenRouter }
   ].filter((p): p is { name: string; key: string; run: (key: string, messages: ChatMessage[], systemPrompt: string) => Promise<string> } => Boolean(p.key));
 
   if (providers.length === 0) {
