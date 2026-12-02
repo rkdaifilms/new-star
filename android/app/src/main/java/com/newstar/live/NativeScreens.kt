@@ -1208,7 +1208,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 if (followerProfiles.isEmpty()) {
                     Text("अभी कोई follower नहीं है।")
                 } else {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         followerProfiles.forEach { follower ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
