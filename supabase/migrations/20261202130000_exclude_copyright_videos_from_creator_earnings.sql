@@ -41,8 +41,13 @@ begin
   if private.is_video_copyright_monetization_blocked(v_video_id) then
     if tg_table_schema = 'public' and tg_table_name = 'creator_gift_earnings' then
       raise exception 'Gifts are disabled for this copyright-flagged video.';
+    elsif tg_table_schema = 'private' and tg_table_name = 'video_view_dedupe' then
+      -- Keep the dedupe row so the normal public view counter still works,
+      -- but make it ineligible for short-view monetization aggregation.
+      new.video_type := 'copyright_excluded';
+      return new;
     end if;
-    -- Skip only the monetization-view row. The watch session and video playback continue.
+    -- Suppress only creator watch-time credit. Playback and watch sessions continue.
     return null;
   end if;
 
@@ -62,6 +67,12 @@ create trigger guard_copyright_video_watch_daily
 before insert or update on private.creator_watch_daily
 for each row execute function private.guard_copyright_video_monetization_rows();
 
+alter table private.video_view_dedupe
+  drop constraint if exists video_view_dedupe_video_type_check;
+alter table private.video_view_dedupe
+  add constraint video_view_dedupe_video_type_check
+  check (video_type in ('short', 'long', 'copyright_excluded'));
+
 drop trigger if exists guard_copyright_video_view_dedupe on private.video_view_dedupe;
 create trigger guard_copyright_video_view_dedupe
 before insert or update on private.video_view_dedupe
@@ -78,8 +89,9 @@ where v.id = d.video_id
     or coalesce(v.copyright_scan_status, '') = 'match_found'
   );
 
-delete from private.video_view_dedupe d
-using public.videos v
+update private.video_view_dedupe d
+set video_type = 'copyright_excluded'
+from public.videos v
 where v.id = d.video_id
   and (
     coalesce(v.music_copyright_strike, false)
