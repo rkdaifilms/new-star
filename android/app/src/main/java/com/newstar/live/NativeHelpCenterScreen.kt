@@ -1,5 +1,6 @@
 package com.newstar.live
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,8 +43,11 @@ import org.json.JSONObject
 
 data class NativeHelpMessage(val role: String, val content: String)
 
+data class NativeHelpConversation(val id: String, val title: String)
+
 data class NativeHelpCenterUiState(
     val messages: List<NativeHelpMessage> = emptyList(),
+    val conversations: List<NativeHelpConversation> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null
 )
@@ -51,6 +55,38 @@ data class NativeHelpCenterUiState(
 data class NativeHelpReply(val answer: String, val conversationId: String?, val historySaved: Boolean)
 
 class NativeHelpCenterRepository {
+    suspend fun listConversations(session: NativeSession): List<NativeHelpConversation> {
+        val rows = NativeSupabase.get(
+            "/rest/v1/new_star_ai_conversations?select=id,title,updated_at&order=updated_at.desc&limit=30",
+            session
+        )
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val id = row.optString("id")
+                if (id.isNotBlank()) add(NativeHelpConversation(id, row.optString("title").ifBlank { "New conversation" }))
+            }
+        }
+    }
+
+    suspend fun loadConversation(session: NativeSession, id: String): List<NativeHelpMessage> {
+        val safeId = Uri.encode(id)
+        val rows = NativeSupabase.get(
+            "/rest/v1/new_star_ai_messages?select=role,content&conversation_id=eq.$safeId&order=created_at.asc&limit=40",
+            session
+        )
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val role = row.optString("role")
+                val content = row.optString("content")
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    add(NativeHelpMessage(role, content))
+                }
+            }
+        }
+    }
+
     suspend fun ask(session: NativeSession, messages: List<NativeHelpMessage>, conversationId: String?): NativeHelpReply {
         require(messages.isNotEmpty() && messages.size <= 10) { "Help message history अमान्य है।" }
         val payload = JSONArray()
@@ -88,6 +124,30 @@ class NativeHelpCenterViewModel(
     var uiState by mutableStateOf(NativeHelpCenterUiState())
         private set
     private var conversationId: String? = null
+
+    fun loadHistory(session: NativeSession) {
+        viewModelScope.launch {
+            try {
+                val history = repository.listConversations(session)
+                uiState = uiState.copy(conversations = history)
+            } catch (_: Exception) {
+                // Keep the chat usable if history is temporarily unavailable.
+            }
+        }
+    }
+
+    fun openConversation(session: NativeSession, id: String) {
+        if (uiState.isLoading) return
+        viewModelScope.launch {
+            try {
+                val messages = repository.loadConversation(session, id)
+                conversationId = id
+                uiState = uiState.copy(messages = messages.takeLast(10), error = null)
+            } catch (error: Exception) {
+                uiState = uiState.copy(error = error.message ?: "Chat history load नहीं हुई।")
+            }
+        }
+    }
 
     fun clearConversation() {
         if (!uiState.isLoading) {
@@ -143,6 +203,8 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     var draft by remember(session.userId) { mutableStateOf("") }
     val messageListState = rememberLazyListState()
 
+    LaunchedEffect(session.userId) { vm.loadHistory(session) }
+
     fun sendDraft() {
         val question = draft.trim()
         if (question.isNotBlank() && !state.isLoading) {
@@ -171,6 +233,18 @@ fun NativeHelpCenterScreen(session: NativeSession) {
             }
             TextButton(onClick = { vm.clearConversation(); draft = "" }, enabled = !state.isLoading) {
                 Text("New chat")
+            }
+        }
+        if (state.conversations.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.conversations.take(3).forEach { conversation ->
+                    TextButton(
+                        onClick = { vm.openConversation(session, conversation.id) },
+                        enabled = !state.isLoading
+                    ) {
+                        Text(conversation.title, maxLines = 1)
+                    }
+                }
             }
         }
         Card(
