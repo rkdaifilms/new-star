@@ -1,6 +1,6 @@
-# New Star AI Engine — self-hosted chat inference
+# New Star AI Engine — text-only assistant
 
-This is New Star's own authenticated inference API and model router. The default deployment runs an Ollama model locally, with a provider-neutral registry/router in front of it. No paid hosted AI API is required for text chat when the local model is running.
+This is New Star's authenticated, text-only assistant API. It is intentionally limited to chat, writing, explanations, research-style summaries, stories, scripts, ideas, titles, descriptions, captions, hashtags, content plans, translation, and coding help. It does not generate images, audio, or videos. The Android app uses the existing Supabase Edge Function as its gateway. A compact Ollama model can be hosted on a regular CPU Linux server; a GPU is not required for basic low-throughput testing, but a separate server is still required if you choose self-hosted inference. Alternatively, configure an external text provider secret in Supabase and skip the Ollama server.
 
 ## Architecture
 
@@ -10,6 +10,7 @@ This is New Star's own authenticated inference API and model router. The default
 - The API routes to the Ollama model container over the private Docker network.
 - Optional existing Gemini/OpenAI providers remain fallback only during rollout; remove their secrets when local inference has been verified and fallback is no longer wanted.
 - Prompts and model responses are not written to the usage log.
+- The runtime is text-only. No image, audio, or video generation workers are started.
 
 ## Included
 
@@ -18,7 +19,6 @@ This is New Star's own authenticated inference API and model router. The default
 - Ollama, OpenAI-compatible and custom JSON adapters.
 - Capability/language-aware model registry, bounded fallback, circuit breaker.
 - Authenticated server access, optional client API keys, rate limits and privacy-safe usage logs.
-- Persistent job queue and worker pool for future long-running generation tasks.
 - Unit and HTTP integration tests using local fake upstreams.
 
 ## Default local model
@@ -69,4 +69,4 @@ The GitHub Actions workflow runs these tests and validates the Compose configura
 
 ## Important capability boundary
 
-This first self-hosted runtime currently provides text chat inference. Speech transcription, speech generation, image generation, and 15-second video generation are separate model/runtime workloads and are not yet served by this Ollama chat container. They must be added as separate local model services and generation workers, with GPU and storage capacity assessed before enabling them. The queue/worker foundation is included, but those media-generation workers are not claimed as complete.
+New Star AI Engine is deliberately text-only. Image generation, audio generation/transcription, and video generation endpoints are disabled in the Supabase gateway. The Compose stack starts only Ollama, the one-time model download job, and the lightweight New Star API; no background media worker is started. The default Qwen 2.5 3B model is compact but response speed still depends on the CPU and RAM of the server hosting it. If no separate server is available, use a configured external text provider through Supabase Edge Function secrets instead; never place provider secrets in the Android APK.
