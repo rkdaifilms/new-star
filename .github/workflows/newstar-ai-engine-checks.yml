@@ -1,0 +1,41 @@
+name: New Star self-hosted AI checks
+
+on:
+  push:
+    branches:
+      - feat/newstar-selfhosted-live-sfu-2026-12-02
+    paths:
+      - "ai-engine/**"
+      - "supabase/functions/ai-gateway/**"
+      - ".github/workflows/newstar-ai-engine-checks.yml"
+  pull_request:
+    paths:
+      - "ai-engine/**"
+      - "supabase/functions/ai-gateway/**"
+      - ".github/workflows/newstar-ai-engine-checks.yml"
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile and test
+        run: |
+          python -m compileall -q ai-engine/ai_engine
+          python -m unittest discover -s ai-engine/tests -v
+      - name: Validate example model registry
+        run: python -m json.tool ai-engine/config/models.example.json >/dev/null
+
+  compose-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate AI Compose
+        working-directory: ai-engine
+        run: |
+          cp .env.example .env
+          cp config/models.example.json config/models.json
+          docker compose config --quiet
