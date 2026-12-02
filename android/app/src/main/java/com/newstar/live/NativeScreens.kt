@@ -4545,14 +4545,26 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             )
             if (!status.optBoolean("ok")) throw IllegalStateException(status.optString("error", "AI status unavailable"))
             val providers = status.optJSONObject("providers") ?: JSONObject()
-            val gemini = providers.optJSONObject("gemini")?.optBoolean("configured") == true
-            val openrouter = providers.optJSONObject("openrouter")?.optBoolean("configured") == true
+            val geminiStatus = providers.optJSONObject("gemini")
+            val openrouterStatus = providers.optJSONObject("openrouter")
+            val gemini = geminiStatus?.optBoolean("configured") == true &&
+                geminiStatus.optBoolean("enabledForChat")
+            val openrouter = openrouterStatus?.optBoolean("configured") == true &&
+                openrouterStatus.optBoolean("enabledForChat")
             val available = buildList {
-                if (gemini) add("Gemini free text")
-                if (openrouter) add("OpenRouter free text")
+                if (gemini) add("Gemini Free")
+                if (openrouter) add("OpenRouter Free")
             }
-            providerSummary = if (available.isEmpty()) "कोई text model अभी configured नहीं है।" else "Text models: ${available.joinToString(" · ")}"
-            providerStatus = if (available.isNotEmpty()) "New Star AI text gateway connected" else "AI text सेवा अभी तैयार नहीं है।"
+            providerSummary = if (available.isEmpty()) {
+                "Gateway जवाब दे रहा है, लेकिन कोई free text provider chat के लिए configured/enabled नहीं है।"
+            } else {
+                "Configured providers: ${available.joinToString(" · ")}. असली provider response Send दबाने पर जाँचा जाएगा।"
+            }
+            providerStatus = if (available.isNotEmpty()) {
+                "AI gateway reachable · provider configuration found"
+            } else {
+                "AI gateway reachable · provider setup incomplete"
+            }
         } catch (e: Exception) {
             providerStatus = "AI status जाँच नहीं हो सकी।"
             providerSummary = e.message ?: "कृपया बाद में फिर कोशिश करें।"
