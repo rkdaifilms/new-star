@@ -197,11 +197,13 @@ Deno.serve(async (req: Request) => {
         note: "Free-tier text providers only. Gemini is tried first; OpenRouter Free is the fallback. No paid provider is configured or called."
       },
       providers: {
-        gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured, model: "gemini-3.8-flash" },
+        gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured, model: "gemini-2.5-flash" },
+        openai: { configured: openaiConfigured, enabledForChat: openaiConfigured, model: "gpt-4o-mini" },
         openrouter: { configured: openrouterConfigured, enabledForChat: openrouterConfigured, model: "openrouter/free" }
       },
       chatRotation: [
         ...(geminiConfigured ? ["gemini"] : []),
+        ...(openaiConfigured ? ["openai"] : []),
         ...(openrouterConfigured ? ["openrouter"] : [])
       ]
     }, 200, headers);
@@ -260,7 +262,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const systemPrompt = body.mode === "help" ? NEW_STAR_HELP_SYSTEM_PROMPT : NEW_STAR_AI_SYSTEM_PROMPT;
-  // Free-only external fallback order: Gemini free tier, then OpenRouter's free-model router.
+  // Text-only creator assistant fallback order: Gemini, OpenAI, then OpenRouter.
   const providers = [
     { name: "gemini", key: firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"), run: callGemini },
     { name: "openai", key: firstSecret("OPENAI_API_KEY"), run: callOpenAI },
@@ -270,7 +272,7 @@ Deno.serve(async (req: Request) => {
   if (providers.length === 0) {
     return json({
       ok: false,
-      error: "No free AI provider is configured on the server yet.",
+      error: "No AI text provider is configured on the server yet.",
       code: "AI_PROVIDERS_NOT_CONFIGURED",
       attempted: []
     }, 503, headers);
