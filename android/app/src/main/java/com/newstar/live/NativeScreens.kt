@@ -4919,11 +4919,22 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (recording) {
-                    Button(onClick = { stopAndTranscribe() }, enabled = !busy) { Text("■ Stop recording") }
+                    Button(
+                        onClick = { stopAndTranscribe() },
+                        enabled = !busy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    ) { Text("■ Stop recording") }
                 } else {
                     OutlinedButton(
                         enabled = !busy && !speaking,
-                        onClick = { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }
+                        onClick = { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                            disabledContentColor = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
+                        )
                     ) { Text("🎙️ Speak") }
                 }
                 Text(if (recording) "Recording · max 60 sec" else "Voice input", style = MaterialTheme.typography.bodySmall)
