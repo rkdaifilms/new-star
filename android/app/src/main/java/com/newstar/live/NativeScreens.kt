@@ -30,7 +30,6 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.media.MediaPlayer
 import android.Manifest
-import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -4538,15 +4537,6 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
     var conversations by remember(session.userId) { mutableStateOf<List<NativeAiConversation>>(emptyList()) }
     val scope = rememberCoroutineScope()
-    var listening by remember { mutableStateOf(false) }
-    val speechInput = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        listening = false
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ")
-        }
-    }
-
     LaunchedEffect(session.userId) {
         providerStatus = "AI text सेवा की स्थिति जाँची जा रही है…"
         try {
@@ -4681,24 +4671,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             enabled = !busy,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                enabled = !busy && !listening,
-                onClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, currentAppLanguage())
-                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "बोलिए…")
-                    }
-                    try {
-                        listening = true
-                        speechInput.launch(intent)
-                    } catch (_: Exception) {
-                        listening = false
-                        error = "इस डिवाइस पर voice typing उपलब्ध नहीं है।"
-                    }
-                }
-            ) { Text(if (listening) "Listening…" else "🎙 बोलें") }
+            NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
+                prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(6000)
+            }
             Button(
                 modifier = Modifier.weight(1f),
                 enabled = !busy && prompt.isNotBlank(),
