@@ -198,8 +198,8 @@ class NativeVideoUploadWorker(
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
                 onProgress = { value ->
-                    latestProgress = value.coerceIn(0, 100)
-                    latestMessage = "वीडियो upload हो रहा है: $latestProgress%"
+                    latestProgress = value.coerceIn(0, 99)
+                    latestMessage = "वीडियो upload और Publish verification चल रहा है: $latestProgress%"
                     setProgress(workDataOf("progress" to latestProgress, "message" to latestMessage))
                     setForeground(
                         NativeVideoUploadWork.foregroundInfo(
