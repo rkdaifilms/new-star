@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -311,13 +312,15 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return
         if (uri.scheme != "com.newstar.live" || uri.host != "auth" || uri.path != "/callback") return
         val code = uri.getQueryParameter("code") ?: return
-        val state = uri.getQueryParameter("state") ?: return
         lifecycleScope.launch {
             val pending = NativeSessionStore.consumePendingOAuth(this@MainActivity)
-            if (pending == null || pending.first != state) {
-                android.widget.Toast.makeText(this@MainActivity, "Google Login state verification failed.", android.widget.Toast.LENGTH_LONG).show()
+            if (pending == null || pending.second.isBlank()) {
+                android.widget.Toast.makeText(this@MainActivity, "Google Login session verifier नहीं मिला। दोबारा Login करें।", android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
+            // Supabase owns and validates OAuth state during its provider callback.
+            // The app's independent UUID is not the provider state; PKCE verifier
+            // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
                 syncPendingReferral(signedIn)
@@ -2719,7 +2722,10 @@ private fun NativeHome(
                                 onExitLongFullscreen = { expandedLongVideoId = null },
                                 onOpenCreator = onOpenCreator,
                                 onVideoDeleted = { expandedLongVideoId = null; refresh++ },
-                                onVideoUpdated = { refresh++ }
+                                onVideoUpdated = { refresh++ },
+                                onNextVideo = if (page < visibleFeed.lastIndex) {
+                                    { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
+                                } else null
                             )
                         } else if (video.type.equals("long", true)) {
                             // YouTube-style landscape preview; tapping the player opens it edge-to-edge.
@@ -2740,7 +2746,10 @@ private fun NativeHome(
                                     onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                     onOpenCreator = onOpenCreator,
                                     onVideoDeleted = { refresh++ },
-                                    onVideoUpdated = { refresh++ }
+                                    onVideoUpdated = { refresh++ },
+                                    onNextVideo = if (page < visibleFeed.lastIndex) {
+                                        { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
+                                    } else null
                                 )
                             }
                         } else {
@@ -2800,6 +2809,7 @@ private fun NativeVideoCard(
     onOpenLongFullscreen: (() -> Unit)? = null,
     onExitLongFullscreen: (() -> Unit)? = null,
     showPlayerControls: Boolean = true,
+    onNextVideo: (() -> Unit)? = null,
     onOpenVideoFullscreen: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
@@ -3028,6 +3038,7 @@ private fun NativeVideoCard(
     var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
     var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
     var playbackPlaying by remember(video.id) { mutableStateOf(false) }
+    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(true) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3171,14 +3182,28 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                if (!immersive && onOpenVideoFullscreen != null) {
+                if (video.type.equals("long", true) && exoPlayer != null) {
+                    Box(
+                        Modifier.fillMaxSize().pointerInput(video.id, immersive) {
+                            androidx.compose.foundation.gestures.detectTapGestures(
+                                onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
+                                onDoubleTap = {
+                                    if (immersive) {
+                                        longPlayerControlsVisible = true
+                                        onExitLongFullscreen?.invoke()
+                                    } else {
+                                        longPlayerControlsVisible = true
+                                        onOpenLongFullscreen?.invoke()
+                                    }
+                                }
+                            )
+                        }
+                    )
+                } else if (!immersive && onOpenVideoFullscreen != null) {
                     Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
-                } else if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
-                    Box(Modifier.fillMaxSize().clickable {
-                        onOpenLongFullscreen()
-                    })
                 }
-                if (immersive && video.type.equals("long", true) && exoPlayer != null) {
+                if (immersive && longPlayerControlsVisible &&
+                    video.type.equals("long", true) && exoPlayer != null) {
                     val duration = playbackDuration
                     val elapsed = (duration * playbackProgress).toLong()
                     fun dockTime(ms: Long): String {
@@ -3207,6 +3232,12 @@ private fun NativeVideoCard(
                             })
                             IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE)) }) {
                                 Text("+10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (onNextVideo != null) {
+                                IconButton(onClick = onNextVideo) {
+                                    Text("⏭", color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.titleMedium)
+                                }
                             }
                             Text("${dockTime(elapsed)}/${dockTime(duration)}", color = androidx.compose.ui.graphics.Color.White,
                                 style = MaterialTheme.typography.labelSmall)
