@@ -46,6 +46,12 @@ begin
       -- but make it ineligible for short-view monetization aggregation.
       new.video_type := 'copyright_excluded';
       return new;
+    elsif tg_table_schema = 'private'
+      and tg_table_name = 'video_engagement_events'
+      and to_jsonb(new)->>'event_type' = 'watch' then
+      -- Watch events feed engagement scoring; do not record watch-credit signals
+      -- for copyright-excluded videos. Likes/comments/completions remain untouched.
+      return null;
     end if;
     -- Suppress only creator watch-time credit. Playback and watch sessions continue.
     return null;
@@ -65,6 +71,11 @@ for each row execute function private.guard_copyright_video_monetization_rows();
 drop trigger if exists guard_copyright_video_watch_daily on private.creator_watch_daily;
 create trigger guard_copyright_video_watch_daily
 before insert or update on private.creator_watch_daily
+for each row execute function private.guard_copyright_video_monetization_rows();
+
+drop trigger if exists guard_copyright_video_watch_engagement on private.video_engagement_events;
+create trigger guard_copyright_video_watch_engagement
+before insert on private.video_engagement_events
 for each row execute function private.guard_copyright_video_monetization_rows();
 
 alter table private.video_view_dedupe
