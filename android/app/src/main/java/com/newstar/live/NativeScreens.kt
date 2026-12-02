@@ -508,7 +508,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             val followerIds = (0 until followerRows.length()).mapNotNull { followerRows.optJSONObject(it)?.optString("follower_id")?.takeIf { value -> value.isNotBlank() } }.distinct()
             followerCount = followerRows.length()
             var followerOffset = followerRows.length()
-            while (followerRows.length() == 1000 && followerOffset < 100000) {
+            while (followerRows.length() == 1000) {
                 val page = NativeSupabase.get("/rest/v1/followers?select=follower_id&following_id=eq.$id&limit=1000&offset=$followerOffset", session)
                 followerCount += page.length()
                 if (page.length() < 1000) break
@@ -533,7 +533,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             followingCount = followingRows.length()
             var followingOffset = followingRows.length()
-            while (followingRows.length() == 1000 && followingOffset < 100000) {
+            while (followingRows.length() == 1000) {
                 val page = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000&offset=$followingOffset", session)
                 followingCount += page.length()
                 if (page.length() < 1000) break
