@@ -1721,6 +1721,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
+    val creatorProfileListState = rememberLazyListState()
     var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
@@ -1853,9 +1854,16 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        if (profile == null && error.isBlank()) CircularProgressIndicator()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        state = creatorProfileListState,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (profile == null && error.isBlank()) item { CircularProgressIndicator() }
         profile?.let { creator ->
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
             val extras = publicExtras
             val cover = extras?.optString("cover_url").orEmpty()
             if (cover.startsWith("https://")) {
@@ -2035,6 +2043,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     }
                 ) { Text("🎁 Send Gift") }
             }
+
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 Text(
                     if (followRequestPending) "आपकी Follow Request Pending है। चाहें तो Cancel Request दबाकर इसे वापस ले सकते हैं। Creator की मंज़ूरी के बाद ही वीडियो दिखेंगे।"
@@ -2047,7 +2056,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         FilterChip(
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
-                            label = { Text("$tab (${when (tab) {
+                            label = { Text("$tab (\${when (tab) {
                                 "Shorts" -> videos.count { it.optString("video_type").equals("short", true) }
                                 "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
                                 else -> videos.size
@@ -2055,39 +2064,45 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (visibleVideos.isEmpty()) {
-                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
-                    } else {
-                        visibleVideos.forEachIndexed { index, row ->
-                            val id = row.optString("id")
-                            val nativeVideo = NativeVideo(
-                                id = id,
-                                url = row.optString("url"),
-                                caption = row.optString("caption"),
-                                username = row.optString("username"),
-                                category = row.optString("category"),
-                                likes = row.optInt("likes_count"),
-                                views = row.optInt("views_count"),
-                                type = row.optString("video_type").ifBlank { "short" },
-                                userId = creatorId
-                            )
-                            NativeVideoCard(
-                                video = nativeVideo,
-                                session = session,
-                                isActive = expandedProfileVideo == null && index == 0,
-                                showPlayerControls = false,
-                                onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
-                            )
-                        }
+            }
+
+                }
+            }
+            if (!(creator.optBoolean("is_private") && !following && creatorId != session.userId)) {
+                if (visibleVideos.isEmpty()) {
+                    item {
+                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।"
+                    }
+                } else {
+                    items(visibleVideos, key = { it.optString("id") }) { row ->
+                        val id = row.optString("id")
+                        val nativeVideo = NativeVideo(
+                            id = id,
+                            url = row.optString("url"),
+                            caption = row.optString("caption"),
+                            username = row.optString("username"),
+                            category = row.optString("category"),
+                            likes = row.optInt("likes_count"),
+                            views = row.optInt("views_count"),
+                            type = row.optString("video_type").ifBlank { "short" },
+                            userId = creatorId
+                        )
+                        NativeVideoCard(
+                            video = nativeVideo,
+                            session = session,
+                            isActive = expandedProfileVideo == null &&
+                                creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
+                            showPlayerControls = false,
+                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
+                        )
                     }
                 }
             }
+
         }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
+    }
+
     }
     expandedProfileVideo?.let { selectedVideo ->
         androidx.compose.ui.window.Dialog(
