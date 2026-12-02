@@ -4549,14 +4549,18 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             if (!status.optBoolean("ok")) throw IllegalStateException(status.optString("error", "AI status unavailable"))
             val providers = status.optJSONObject("providers") ?: JSONObject()
             val geminiStatus = providers.optJSONObject("gemini")
+            val openaiStatus = providers.optJSONObject("openai")
             val openrouterStatus = providers.optJSONObject("openrouter")
             val gemini = geminiStatus?.optBoolean("configured") == true &&
                 geminiStatus.optBoolean("enabledForChat")
+            val openai = openaiStatus?.optBoolean("configured") == true &&
+                openaiStatus.optBoolean("enabledForChat")
             val openrouter = openrouterStatus?.optBoolean("configured") == true &&
                 openrouterStatus.optBoolean("enabledForChat")
             val available = buildList {
-                if (gemini) add("Gemini Free")
-                if (openrouter) add("OpenRouter Free")
+                if (gemini) add("Gemini")
+                if (openai) add("OpenAI")
+                if (openrouter) add("OpenRouter")
             }
             providerSummary = if (available.isEmpty()) {
                 "Gateway जवाब दे रहा है, लेकिन कोई free text provider chat के लिए configured/enabled नहीं है।"
