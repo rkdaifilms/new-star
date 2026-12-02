@@ -48,8 +48,10 @@ data class NativeHelpCenterUiState(
     val error: String? = null
 )
 
+data class NativeHelpReply(val answer: String, val conversationId: String?, val historySaved: Boolean)
+
 class NativeHelpCenterRepository {
-    suspend fun ask(session: NativeSession, messages: List<NativeHelpMessage>): String {
+    suspend fun ask(session: NativeSession, messages: List<NativeHelpMessage>, conversationId: String?): NativeHelpReply {
         require(messages.isNotEmpty() && messages.size <= 10) { "Help message history अमान्य है।" }
         val payload = JSONArray()
         messages.forEach { message ->
@@ -64,17 +66,19 @@ class NativeHelpCenterRepository {
         require(messages.last().role == "user") { "पहले अपना सवाल भेजें।" }
         require(messages.sumOf { it.content.length } <= 20_000) { "Conversation बहुत लंबी है। नया chat शुरू करें।" }
 
-        val response = NativeSupabase.invokeFunction(
-            "ai-gateway",
-            JSONObject().put("messages", payload).put("mode", "help"),
-            session
-        )
+        val requestBody = JSONObject().put("messages", payload).put("mode", "help")
+        conversationId?.let { requestBody.put("conversation_id", it) }
+        val response = NativeSupabase.invokeFunction("ai-gateway", requestBody, session)
         if (!response.optBoolean("ok")) {
             throw IllegalStateException(response.optString("error").ifBlank { "Help Center AI अभी उपलब्ध नहीं है।" })
         }
-        return response.optString("answer").trim().also {
-            require(it.isNotBlank()) { "Help Center AI ने खाली जवाब दिया।" }
-        }
+        val answer = response.optString("answer").trim()
+        require(answer.isNotBlank()) { "Help Center AI ने खाली जवाब दिया।" }
+        NativeHelpReply(
+            answer = answer,
+            conversationId = response.optString("conversation_id").takeIf { it.isNotBlank() && it != "null" },
+            historySaved = response.optBoolean("history_saved", false)
+        )
     }
 }
 
@@ -83,9 +87,13 @@ class NativeHelpCenterViewModel(
 ) : ViewModel() {
     var uiState by mutableStateOf(NativeHelpCenterUiState())
         private set
+    private var conversationId: String? = null
 
     fun clearConversation() {
-        if (!uiState.isLoading) uiState = NativeHelpCenterUiState()
+        if (!uiState.isLoading) {
+            conversationId = null
+            uiState = NativeHelpCenterUiState()
+        }
     }
 
     fun send(session: NativeSession, text: String) {
@@ -111,11 +119,12 @@ class NativeHelpCenterViewModel(
         uiState = uiState.copy(messages = history, isLoading = true, error = null)
         viewModelScope.launch {
             try {
-                val answer = repository.ask(session, history.takeLast(10))
+                val reply = repository.ask(session, history.takeLast(10), conversationId)
+                conversationId = reply.conversationId ?: conversationId
                 uiState = uiState.copy(
-                    messages = (history + NativeHelpMessage("assistant", answer)).takeLast(10),
+                    messages = (history + NativeHelpMessage("assistant", reply.answer)).takeLast(10),
                     isLoading = false,
-                    error = null
+                    error = if (reply.historySaved) null else "जवाब मिल गया, लेकिन chat history सेव नहीं हुई।"
                 )
             } catch (error: Exception) {
                 uiState = uiState.copy(
