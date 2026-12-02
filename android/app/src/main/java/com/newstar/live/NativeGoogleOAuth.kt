@@ -12,6 +12,26 @@ object NativeGoogleOAuth {
     private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
     private const val REDIRECT_URI = "com.newstar.live://auth/callback"
 
+    suspend fun requestPasswordRecovery(context: android.content.Context, email: String) {
+        require(email.trim().contains("@")) { "सही Email डालें।" }
+        val random = SecureRandom()
+        val verifierBytes = ByteArray(32).also(random::nextBytes)
+        val verifier = Base64.encodeToString(
+            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+        NativeSessionStore.savePendingOAuth(context, "password_recovery", verifier)
+        try {
+            NativeSupabase.sendPasswordRecovery(email, challenge)
+        } catch (error: Exception) {
+            NativeSessionStore.consumePendingOAuth(context)
+            throw error
+        }
+    }
+
     fun launch(activity: Activity) {
         val random = SecureRandom()
         val verifierBytes = ByteArray(32).also(random::nextBytes)
