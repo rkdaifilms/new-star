@@ -126,84 +126,192 @@ fun NativeAuthScreen(
     val context = LocalContext.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
     var signup by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf("form") }
+    var recoverySession by remember { mutableStateOf<NativeSession?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+
+    if (step == "recovery_password" && recoverySession != null) {
+        NativePasswordRecoveryScreen(recoverySession!!) {
+            val verifiedSession = recoverySession!!
+            recoverySession = null
+            onSignedIn(verifiedSession)
+        }
+        return
+    }
+
+    val otpStep = step == "signup_otp" || step == "recovery_otp"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
-        Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
-        if (!referrerId.isNullOrBlank()) {
+        Text(
+            when (step) {
+                "signup_otp" -> "Email OTP सत्यापित करें"
+                "recovery_otp" -> "Password Reset OTP"
+                else -> if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें"
+            },
+            style = MaterialTheme.typography.titleMedium
+        )
+        if (!referrerId.isNullOrBlank() && step == "form") {
             Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
         }
         Spacer(Modifier.height(18.dp))
-        OutlinedTextField(
-            value = email, onValueChange = { email = it.trimStart() },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Email address") },
-            singleLine = true, enabled = !busy
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("Password (कम से कम 6 अक्षर)") },
-            singleLine = true, enabled = !busy
-        )
-        if (!signup) {
-            TextButton(
-                enabled = !busy && email.contains("@"),
+
+        if (otpStep) {
+            Text("6 अंकों का कोड $email पर भेजा गया है। अपना Email inbox देखें।")
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = otp,
+                onValueChange = { otp = it.filter(Char::isDigit).take(6) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("6-digit OTP") },
+                singleLine = true,
+                enabled = !busy
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                enabled = !busy && otp.length == 6,
+                modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     busy = true
                     message = ""
                     scope.launch {
                         try {
-                            NativeGoogleOAuth.requestPasswordRecovery(context, email)
-                            message = "अगर इस Email पर New Star अकाउंट है, तो पासवर्ड रीसेट लिंक भेज दिया गया है। Email खोलकर लिंक पर टैप करें।"
+                            if (step == "signup_otp") {
+                                NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
+                                // OTP confirms ownership; password login is a separate required step.
+                                val signedIn = NativeSupabase.signIn(context, email, password)
+                                onSignedIn(signedIn)
+                            } else {
+                                recoverySession = NativeSupabase.verifyEmailOtp(
+                                    context, email, otp, "recovery", persistSession = true
+                                )
+                                step = "recovery_password"
+                            }
                         } catch (e: Exception) {
-                            message = e.message ?: "Password reset email नहीं भेजा जा सका।"
+                            message = e.message ?: "OTP सत्यापित नहीं हुआ। नया कोड मँगाकर फिर कोशिश करें।"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            ) { Text(if (busy) "जाँच हो रही है…" else "Verify OTP") }
+
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            if (step == "signup_otp") NativeSupabase.sendSignupOtp(email)
+                            else NativeSupabase.sendPasswordRecovery(email)
+                            message = "नया OTP भेज दिया गया है। Inbox और Spam folder जाँचें।"
+                        } catch (e: Exception) {
+                            message = e.message ?: "अभी OTP दोबारा नहीं भेजा जा सका।"
                         } finally { busy = false }
                     }
                 }
-            ) { Text("Forgot Password? / Google अकाउंट का Password सेट करें") }
-        }
-        Spacer(Modifier.height(8.dp))
-        Button(
-            enabled = !busy && email.contains("@") && password.length >= 6,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                busy = true
+            ) { Text("Resend OTP") }
+            TextButton(enabled = !busy, onClick = {
+                step = "form"
+                otp = ""
                 message = ""
-                scope.launch {
-                    try {
-                        if (signup) {
-                            val result = NativeGoogleOAuth.signUpCreator(context, email.trim(), password, referrerId)
-                            if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
-                            val access = result.optString("access_token")
-                            if (access.isBlank()) message = "Account बन गया। Verification Email खोलकर पुष्टि करें, फिर Login करें।"
-                            else {
-                                val user = result.optJSONObject("user") ?: JSONObject()
-                                val session = NativeSession(access, result.optString("refresh_token"),
-                                    System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
-                                    user.optString("id"), user.optString("email", email.trim()))
-                                NativeSessionStore.save(context, session)
-                                onSignedIn(session)
-                            }
-                        } else onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                    } catch (e: Exception) {
-                        message = e.message ?: if (signup) "Account नहीं बन सका।" else "Login नहीं हो सका।"
-                    } finally { busy = false }
-                }
+            }) { Text("← वापस जाएँ") }
+        } else {
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it.trimStart() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Email address") },
+                singleLine = true,
+                enabled = !busy
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (signup) "Password (कम से कम 8 अक्षर)" else "Password") },
+                singleLine = true,
+                enabled = !busy
+            )
+            if (signup) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Confirm Password") },
+                    singleLine = true,
+                    enabled = !busy
+                )
+            } else {
+                TextButton(
+                    enabled = !busy && email.contains("@"),
+                    onClick = {
+                        busy = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                NativeSupabase.sendPasswordRecovery(email.trim())
+                                step = "recovery_otp"
+                                otp = ""
+                                message = "अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
+                            } catch (e: Exception) {
+                                message = e.message ?: "Password reset OTP नहीं भेजा जा सका।"
+                            } finally { busy = false }
+                        }
+                    }
+                ) { Text("Forgot Password? / Google अकाउंट का Password सेट करें") }
             }
-        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login with Email") }
-        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-            Text(if (signup) "पहले से अकाउंट है? Login करें" else "नया अकाउंट बनाएँ")
+            Spacer(Modifier.height(8.dp))
+            Button(
+                enabled = !busy && email.contains("@") &&
+                    if (signup) password.length >= 8 && password == confirmPassword else password.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            if (signup) {
+                                val result = NativeSupabase.signUp(email.trim(), password, referrerId)
+                                if (result.optString("access_token").isNotBlank()) {
+                                    message = "Email OTP verification बंद है। Supabase में Email confirmation चालू करके 6-digit OTP template सेट करना होगा।"
+                                } else {
+                                    step = "signup_otp"
+                                    otp = ""
+                                    message = "OTP भेज दिया गया है। Verify करने के बाद Password से Login होगा।"
+                                }
+                            } else {
+                                onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
+                            }
+                        } catch (e: Exception) {
+                            message = e.message ?: if (signup) "Account नहीं बन सका।" else "Login नहीं हो सका।"
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login with Email") }
+            TextButton(onClick = {
+                signup = !signup
+                message = ""
+                confirmPassword = ""
+            }, enabled = !busy) {
+                Text(if (signup) "पहले से अकाउंट है? Login करें" else "नया अकाउंट बनाएँ")
+            }
+            OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Continue with Google")
+            }
         }
-        OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Continue with Google")
-        }
+
         if (message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(message, color = MaterialTheme.colorScheme.secondary)
