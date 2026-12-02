@@ -1745,7 +1745,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val creatorProfileListState = rememberLazyListState()
-    var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var profileWatchVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
@@ -2114,11 +2113,11 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         NativeVideoCard(
                             video = nativeVideo,
                             session = session,
-                            isActive = profileWatchVideo == null && expandedProfileVideo == null &&
+                            isActive = profileWatchVideo == null &&
                                 creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
                             profileShortOverlay = nativeVideo.type.equals("short", true),
-                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo },
+                            onOpenVideoFullscreen = { profileWatchVideo = nativeVideo },
                             onOpenWatch = { profileWatchVideo = nativeVideo }
                         )
                     }
