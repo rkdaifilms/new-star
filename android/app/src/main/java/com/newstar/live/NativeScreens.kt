@@ -70,6 +70,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -779,13 +780,20 @@ fun NativeProfileScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         videoRow.forEach { item ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                val thumb = item.optString("thumbnail_url").ifBlank { item.optString("video_url") }
+                                val providerId = item.optString("provider_video_id").ifBlank {
+                                    item.optString("video_url").takeIf { it.startsWith("cloudflare://") }
+                                        ?.removePrefix("cloudflare://").orEmpty()
+                                }
+                                val thumb = item.optString("thumbnail_url").takeIf { it.startsWith("https://") }
+                                    ?: providerId.takeIf { it.isNotBlank() }?.let {
+                                        "https://videodelivery.net/$it/thumbnails/thumbnail.jpg?time=1s&width=640"
+                                    }.orEmpty()
                                 Box(Modifier.fillMaxWidth().aspectRatio(
                                     if (item.optString("video_type").equals("short", true)) 9f / 16f else 16f / 9f
                                 ).clip(RoundedCornerShape(8.dp)).clickable {
                                     item.optString("id").takeIf { it.isNotBlank() }?.let(onOpenVideo)
                                 }) {
-                                    if (thumb.startsWith("https://")) {
+                                    if (thumb.isNotBlank()) {
                                         AsyncImage(model = thumb, contentDescription = item.optString("caption"),
                                             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                     } else {
@@ -1050,6 +1058,16 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val inboxFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        disabledTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        cursorColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
+        focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB71C1C)
+    )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             voicePlayer?.release()
@@ -1626,7 +1644,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             onValueChange = { peerSearch = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Creator का नाम या @username खोजें") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         if (creatorResults.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1695,7 +1714,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         Text("Selected creator: " + (peerProfiles[peer]?.optString("full_name").orEmpty()
             .ifBlank { peerProfiles[peer]?.optString("username").orEmpty().ifBlank { peer } }))
         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text("Message") }, minLines = 2)
+            label = { Text("Message") }, minLines = 2, colors = inboxFieldColors)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(
@@ -1748,7 +1767,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             } },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("External HTTPS link (optional)") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         Text("Private attachments Supabase Storage में upload होते हैं और केवल chat के सदस्यों को उपलब्ध रहते हैं। अधिकतम 20 MB।",
             style = MaterialTheme.typography.labelSmall)
@@ -3488,8 +3508,19 @@ internal object NativeVideoUploader {
             .firstOrNull { it > 0 } ?: -1L
         require(size > 0) { "फ़ाइल का आकार पढ़ा नहीं जा सका। वीडियो को डिवाइस में सेव करके फिर चुनें।" }
         val retriever = MediaMetadataRetriever()
+        var localThumbnailBytes: ByteArray? = null
         val (durationSecondsExact, width, height) = try {
             retriever.setDataSource(context, uri)
+            val frame = runCatching {
+                retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }.getOrNull()
+            if (frame != null) {
+                val output = ByteArrayOutputStream()
+                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                    localThumbnailBytes = output.toByteArray()
+                }
+                frame.recycle()
+            }
             Triple(
                 (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                     ?: throw IllegalArgumentException("वीडियो की अवधि पढ़ी नहीं जा सकी।")) / 1000.0,
@@ -3707,8 +3738,22 @@ internal object NativeVideoUploader {
         require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
         require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
+        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
+        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
+            runCatching {
+                NativeSupabase.uploadPublicObject(
+                    "avatars",
+                    "${session.userId}/video-thumbnails/$streamId.jpg",
+                    bytes,
+                    "image/jpeg",
+                    session,
+                    upsert = true
+                )
+            }.getOrNull()
+        } ?: cloudflareThumbnailUrl
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
+            put("thumbnail_url", thumbnailUrl)
             put("video_provider", "cloudflare"); put("provider_video_id", streamId)
             put("provider_status", "processing"); put("processing_status", "processing")
             put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
@@ -3757,7 +3802,7 @@ internal object NativeVideoUploader {
             NativeUploadDraftStore.save(context, session.userId, draft)
             existingId
         }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Cloudflare processing status जाँचा जा रहा है…") }
+        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Thumbnail और Cloudflare processing जाँची जा रही है…") }
         var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
         for (attempt in 0 until 6) {
             try {
@@ -4536,8 +4581,40 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
+    var historyLoading by remember(session.userId) { mutableStateOf(true) }
     val messageListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.userId) {
+        // Restore the latest saved conversation when this screen is reopened.
+        try {
+            val conversations = NativeSupabase.get(
+                "/rest/v1/new_star_ai_conversations?select=id&user_id=eq.${Uri.encode(session.userId)}&order=updated_at.desc&limit=1",
+                session
+            )
+            val latestId = conversations.optJSONObject(0)?.optString("id")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            if (latestId != null) {
+                conversationId = latestId
+                val rows = NativeSupabase.get(
+                    "/rest/v1/new_star_ai_messages?select=role,content&conversation_id=eq.${Uri.encode(latestId)}&user_id=eq.${Uri.encode(session.userId)}&order=created_at.asc&limit=80",
+                    session
+                )
+                messages = (0 until rows.length()).mapNotNull { index ->
+                    rows.optJSONObject(index)?.let { row ->
+                        val role = row.optString("role")
+                        val content = row.optString("content")
+                        if (role in setOf("user", "assistant") && content.isNotBlank()) {
+                            NativeAiMessage(role, content)
+                        } else null
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            error = "पुरानी AI चैट लोड नहीं हो सकी: ${e.message ?: "कृपया दोबारा कोशिश करें।"}"
+        } finally {
+            historyLoading = false
+        }
+    }
     LaunchedEffect(session.userId) {
         providerStatus = "AI text सेवा की स्थिति जाँची जा रही है…"
         try {
@@ -4578,23 +4655,42 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         }
     }
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.content, messages.size) {
         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
         Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
         Spacer(Modifier.height(4.dp))
+        if (historyLoading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = messageListState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (messages.isEmpty() && !historyLoading) {
+                item {
+                    Text(
+                        "यहाँ आपकी AI बातचीत दिखाई देगी। कोई सवाल लिखें या “एक कहानी लिखो” कहें।",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+                    )
+                }
+            }
             items(messages.size) { index ->
                 val item = messages[index]
-                Card(Modifier.fillMaxWidth()) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (item.role == "user")
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (item.role == "user") "You" else "New Star AI",
+                        Text(if (item.role == "user") "You · Sent" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
                         Text(item.content, color = MaterialTheme.colorScheme.onSurface)
                     }
@@ -4626,8 +4722,8 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
                 prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(6000)
             }
-            Button(
-                modifier = Modifier.weight(1f),
+            IconButton(
+                modifier = Modifier.size(48.dp),
                 enabled = !busy && prompt.isNotBlank(),
                 onClick = {
                     val text = prompt.trim()
@@ -4661,11 +4757,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         }
                     }
                 }
-            ) { Text(if (busy) "Working…" else "Send to AI") }
-            OutlinedButton(
-                enabled = !busy,
-                onClick = { messages = emptyList(); prompt = ""; error = ""; conversationId = null },
-            ) { Text("Clear") }
+            ) {
+                Text(if (busy) "…" else "➤", color = androidx.compose.ui.graphics.Color.Red, fontSize = 27.sp)
+            }
         }
     }
 }

@@ -59,7 +59,7 @@ function normalizeGeminiContents(messages: ChatMessage[]) {
   return contents;
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 16000) {
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 9000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -90,15 +90,14 @@ async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: st
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
-  const latestPrompt = messages[messages.length - 1]?.content || "";
-  const needsCurrentInfo = /\b(today|current|latest|now|near me|nearby|location|address|weather|open now|price|news|this week)\b|आज|अभी|ताज़ा|नज़दीक|पास में|लोकेशन|पता|मौसम|खुला है|कीमत|समाचार|इस हफ्ते|अभी कहाँ/i.test(latestPrompt);
+  // Ground every Creator Studio AI turn with Google Search as requested.
+  const needsCurrentInfo = true;
   const requestBody: Record<string, unknown> = {
     contents,
     systemInstruction: { parts: [{ text: systemPrompt }] },
     generationConfig: { temperature: 0.4, maxOutputTokens: 1800 }
   };
-  // Gemini 2.5 Flash Google Search grounding is enabled only for time-sensitive
-  // and place/location questions; other writing requests remain ordinary chat.
+  // Gemini 2.5 Flash Google Search grounding is enabled on every turn.
   if (needsCurrentInfo) requestBody.tools = [{ google_search: {} }];
   const response = await fetchWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
@@ -107,7 +106,7 @@ async function callGemini(key: string, messages: ChatMessage[], systemPrompt: st
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify(requestBody)
     },
-    needsCurrentInfo ? 25000 : 16000
+    needsCurrentInfo ? 14000 : 9000
   );
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(providerHttpError(response.status, data));
