@@ -5,6 +5,11 @@ val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSW
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 
+// Optional AdMob IDs are injected at build time; leave blank until Play Store release.
+fun buildConfigString(name: String): String =
+    providers.environmentVariable(name).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+
+
 android {
     namespace = "com.newstar.live"
     compileSdk = 35
@@ -50,7 +55,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    defaultConfig {
+        buildConfigField("String", "ADMOB_APP_ID", "\"\${buildConfigString("ADMOB_APP_ID")}\"")
+        buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_BANNER_AD_UNIT_ID")}\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID")}\"")
+        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_REWARDED_AD_UNIT_ID")}\"")
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
