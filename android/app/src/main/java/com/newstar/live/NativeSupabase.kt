@@ -353,16 +353,56 @@ object NativeSupabase {
     }
 
 
-    suspend fun sendPasswordRecovery(email: String, codeChallenge: String) = withContext(Dispatchers.IO) {
-        val redirect = Uri.encode("com.newstar.live://auth/callback")
+    /**
+     * Sends Supabase's six-digit signup confirmation code.
+     * The project's Magic Link email template must render {{ .Token }}.
+     */
+    suspend fun sendSignupOtp(email: String) = withContext(Dispatchers.IO) {
         request(
             "POST",
-            "/auth/v1/recover?redirect_to=$redirect",
-            JSONObject()
-                .put("email", email.trim())
-                .put("code_challenge", codeChallenge)
-                .put("code_challenge_method", "s256")
+            "/auth/v1/resend",
+            JSONObject().put("type", "signup").put("email", email.trim())
         )
+    }
+
+    suspend fun sendPasswordRecovery(email: String, codeChallenge: String? = null) = withContext(Dispatchers.IO) {
+        // Recovery OTP is sent only for an existing account; no user is created here.
+        request(
+            "POST",
+            "/auth/v1/recover",
+            JSONObject().put("email", email.trim())
+        )
+    }
+
+    /**
+     * Verifies a six-digit email OTP. Signup sessions are deliberately not persisted:
+     * after verification the creator must still enter their password to sign in.
+     * Recovery sessions are persisted so the password can be updated securely.
+     */
+    suspend fun verifyEmailOtp(
+        context: Context,
+        email: String,
+        token: String,
+        type: String,
+        persistSession: Boolean = false
+    ): NativeSession = withContext(Dispatchers.IO) {
+        require(type == "signup" || type == "recovery") { "OTP का प्रकार अमान्य है।" }
+        require(token.matches(Regex("[0-9]{6}"))) { "6 अंकों का सही OTP डालें।" }
+        val result = JSONObject(request(
+            "POST",
+            "/auth/v1/verify",
+            JSONObject().put("type", type).put("email", email.trim()).put("token", token)
+        ))
+        val user = result.getJSONObject("user")
+        val session = NativeSession(
+            result.getString("access_token"),
+            result.getString("refresh_token"),
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+            user.getString("id"),
+            user.optString("email", email.trim())
+        )
+        if (persistSession) NativeSessionStore.save(context, session)
+        session
     }
 
     suspend fun signIn(context: Context, email: String, password: String): NativeSession =
