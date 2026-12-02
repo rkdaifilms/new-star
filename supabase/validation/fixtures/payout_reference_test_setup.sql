@@ -14,6 +14,8 @@ begin
 end
 $$;
 
+create schema private authorization postgres;
+
 create table public.country_catalog (
     iso2 character(2) primary key
 );
