@@ -32,7 +32,8 @@ create index if not exists country_currency_reference_currency_idx
 
 alter table private.country_currency_reference enable row level security;
 revoke all on table private.country_currency_reference from public, anon, authenticated;
--- Currency reference history should not be hard-deleted by the application service role.
+-- Start from no service-role table privileges, then grant only required operations.
+revoke all on table private.country_currency_reference from service_role;
 grant select, insert, update on table private.country_currency_reference to service_role;
 
 comment on table private.country_currency_reference is
