@@ -210,6 +210,9 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var followerCount by remember { mutableIntStateOf(0) }
     var followingCount by remember { mutableIntStateOf(0) }
     var totalVideoCount by remember { mutableIntStateOf(0) }
+    var profileVideosOffset by remember { mutableIntStateOf(0) }
+    var profileVideosHasMore by remember { mutableStateOf(false) }
+    var profileVideosLoadingMore by remember { mutableStateOf(false) }
     var showFollowers by remember { mutableStateOf(false) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
@@ -261,6 +264,40 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
         }
     }
     val scope = rememberCoroutineScope()
+    suspend fun loadMoreOwnProfileVideos() {
+        if (profileVideosLoadingMore || !profileVideosHasMore) return
+        profileVideosLoadingMore = true
+        try {
+            val id = Uri.encode(session.userId)
+            val rows = NativeSupabase.getRange(
+                "/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc",
+                session, profileVideosOffset, profileVideosOffset + 99
+            )
+            val nextRows = (0 until rows.length()).mapNotNull { index ->
+                rows.optJSONObject(index)?.let { JSONObject(it.toString()) }
+            }
+            val ids = JSONArray()
+            nextRows.forEach { ids.put(it.optString("id")) }
+            val urls = if (ids.length() > 0) {
+                val result = NativeSupabase.invokeFunction("video-url", JSONObject().put("video_ids", ids), session)
+                if (!result.optBoolean("ok")) throw IllegalStateException(
+                    result.optString("error", "Profile video playback URL resolve नहीं हुआ।")
+                )
+                result.optJSONObject("urls") ?: JSONObject()
+            } else JSONObject()
+            nextRows.forEach { row ->
+                val url = urls.optString(row.optString("id"))
+                row.put("playback_url", url.takeIf { it.startsWith("https://") }.orEmpty())
+            }
+            videos = videos + nextRows
+            profileVideosOffset += nextRows.size
+            profileVideosHasMore = nextRows.size == 100
+        } catch (e: Exception) {
+            error = e.message ?: "अगले वीडियो लोड नहीं हुए।"
+        } finally {
+            profileVideosLoadingMore = false
+        }
+    }
     val videoManager: NativeProfileVideoManagementViewModel =
         viewModel(key = "profile-video-management-${session.userId}")
     val videoManagerState = videoManager.uiState
@@ -427,10 +464,15 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.getRange(
+                "/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc",
+                session, 0, 99
+            )
             val profileVideoRows = (0 until videoRows.length()).mapNotNull { index ->
                 videoRows.optJSONObject(index)?.let { JSONObject(it.toString()) }
             }
+            profileVideosOffset = profileVideoRows.size
+            profileVideosHasMore = profileVideoRows.size == 100
             val profileVideoIds = JSONArray()
             profileVideoRows.forEach { profileVideoIds.put(it.optString("id")) }
             val resolvedProfileVideoUrls = if (profileVideoIds.length() > 0) {
@@ -939,6 +981,19 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     }
                 }
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
+                if (profileVideosHasMore) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !profileVideosLoadingMore,
+                        onClick = { scope.launch { loadMoreOwnProfileVideos() } }
+                    ) {
+                        if (profileVideosLoadingMore) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("और वीडियो लोड हो रहे हैं…")
+                        } else Text("Load more videos")
+                    }
+                }
             }
         }
     }
