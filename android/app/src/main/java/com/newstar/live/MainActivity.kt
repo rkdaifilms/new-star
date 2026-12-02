@@ -1746,6 +1746,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val creatorProfileListState = rememberLazyListState()
     var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
+    var profileWatchVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
     var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
@@ -2117,7 +2118,8 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                                 creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
                             profileShortOverlay = nativeVideo.type.equals("short", true),
-                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
+                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo },
+                            onOpenWatch = { profileWatchVideo = nativeVideo }
                         )
                     }
                 }
@@ -2126,23 +2128,23 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
     }
-    expandedProfileVideo?.let { selectedVideo ->
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { expandedProfileVideo = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-                NativeVideoCard(
-                    video = selectedVideo,
-                    session = session,
-                    isActive = true,
-                    immersive = true,
-                    fullScreenShorts = true,
-                    onExitFullScreenShorts = { expandedProfileVideo = null },
-                    onExitLongFullscreen = { expandedProfileVideo = null }
+    profileWatchVideo?.let { selectedVideo ->
+        NativeWatchScreen(
+            video = selectedVideo,
+            recommendations = videos.mapNotNull { row ->
+                val id = row.optString("id")
+                val url = row.optString("url")
+                if (id.isBlank() || url.isBlank()) null else NativeVideo(
+                    id, url, row.optString("caption"), row.optString("username"),
+                    row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
+                    row.optString("video_type").ifBlank { "short" }, creatorId
                 )
-            }
-        }
+            }.filterNot { it.id == selectedVideo.id },
+            session = session,
+            onClose = { profileWatchVideo = null },
+            onOpenCreator = null,
+            sameCreatorOnly = true
+        )
     }
     if (giftDialogOpen) {
         val giftOptions = listOf(
@@ -2365,6 +2367,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2387,6 +2390,7 @@ private fun NativeHome(
                 }
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", session, 0)
                 "Long videos" -> NativeFeed.load(category, "long", session, 0)
+                "All videos" -> NativeFeed.load(category, session = session, offset = 0)
                 "Discover", "For You" -> NativeFeed.load(category, session = session, offset = 0)
                 else -> NativeFeed.load(category, session = session, offset = 0)
             }
@@ -2417,6 +2421,7 @@ private fun NativeHome(
             val nextPage = when (feedMode) {
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", current, feed.size)
                 "Long videos" -> NativeFeed.load(category, "long", current, feed.size)
+                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size)
                 "Following", "Friends" -> current?.let { NativeFeed.loadFollowing(it, feed.size) } ?: emptyList()
                 else -> NativeFeed.load(category, session = current, offset = feed.size)
             }
@@ -2677,17 +2682,17 @@ private fun NativeHome(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
+                items(listOf("For You", "All videos", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
                     name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
                 }) { name ->
-                    val isFeedTab = name in listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
+                    val isFeedTab = name in listOf("For You", "All videos", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
                     val selected = if (isFeedTab) feedMode == name else category == name
                     Column(
                         modifier = Modifier
                             .clickable {
                                 if (name == "LIVE") onNavigate("Live")
                                 else if (isFeedTab) feedMode = name
-                                else category = name
+                                else { category = name; feedMode = "All videos" }
                             }
                             .padding(horizontal = 2.dp, vertical = 3.dp),
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
@@ -2743,6 +2748,7 @@ private fun NativeHome(
                                 immersive = true,
                                 onExitLongFullscreen = { expandedLongVideoId = null },
                                 onOpenCreator = onOpenCreator,
+                                onOpenWatch = { watchVideo = video },
                                 onVideoDeleted = { expandedLongVideoId = null; refresh++ },
                                 onVideoUpdated = { refresh++ },
                                 onNextVideo = if (page < visibleFeed.lastIndex) {
@@ -2767,6 +2773,7 @@ private fun NativeHome(
                                     immersive = false,
                                     onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                     onOpenCreator = onOpenCreator,
+                                    onOpenWatch = { watchVideo = video },
                                     onVideoDeleted = { refresh++ },
                                     onVideoUpdated = { refresh++ },
                                     onNextVideo = if (page < visibleFeed.lastIndex) {
@@ -2783,6 +2790,7 @@ private fun NativeHome(
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator,
+                                onOpenWatch = { watchVideo = video },
                                 onVideoDeleted = { refresh++ },
                                 onVideoUpdated = { refresh++ }
                             )
@@ -2817,6 +2825,16 @@ private fun NativeHome(
             }
         }
     }
+    watchVideo?.let { selected ->
+        NativeWatchScreen(
+            video = selected,
+            recommendations = visibleFeed.filterNot { it.id == selected.id },
+            session = session,
+            onClose = { watchVideo = null },
+            onOpenCreator = onOpenCreator,
+            sameCreatorOnly = false
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -2834,6 +2852,7 @@ private fun NativeVideoCard(
     profileShortOverlay: Boolean = false,
     onNextVideo: (() -> Unit)? = null,
     onOpenVideoFullscreen: (() -> Unit)? = null,
+    onOpenWatch: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3676,6 +3695,9 @@ private fun NativeVideoCard(
                     if (video.caption.isNotBlank()) {
                         Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
                     }
+                    if (onOpenWatch != null) TextButton(onClick = onOpenWatch) {
+                        Text("▶ Watch", color = androidx.compose.ui.graphics.Color.White)
+                    }
                     if (likeError != null) Text(likeError.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
                         style = MaterialTheme.typography.labelSmall)
                     if (followLabel.isNotBlank()) {
@@ -3750,6 +3772,7 @@ private fun NativeVideoCard(
                     )
                     Spacer(Modifier.height(10.dp))
                 }
+                if (onOpenWatch != null) TextButton(onClick = onOpenWatch) { Text("▶ Watch with recommendations") }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Row(
                         modifier = Modifier.weight(1f)
@@ -4728,6 +4751,95 @@ private fun NativeVideoCard(
     }
 }
 
+
+@Composable
+private fun NativeWatchScreen(
+    video: NativeVideo,
+    recommendations: List<NativeVideo>,
+    session: NativeSession?,
+    onClose: () -> Unit,
+    onOpenCreator: ((String) -> Unit)? = null,
+    sameCreatorOnly: Boolean
+) {
+    var selected by remember(video.id) { mutableStateOf(video) }
+    var expanded by remember(selected.id) { mutableStateOf(false) }
+    val related = remember(selected.id, recommendations, sameCreatorOnly) {
+        recommendations.filterNot { it.id == selected.id }
+            .let { rows -> if (sameCreatorOnly) rows.filter { it.userId == selected.userId } else rows }
+    }
+    androidx.activity.compose.BackHandler(enabled = true) {
+        if (expanded) expanded = false else onClose()
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onClose) { Text("‹ Back") }
+                Text("Watch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (expanded) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black)) {
+                    NativeVideoCard(
+                        video = selected, session = session, isActive = true, immersive = true,
+                        fullScreenShorts = true,
+                        onExitFullScreenShorts = { expanded = false },
+                        onExitLongFullscreen = { expanded = false },
+                        onOpenCreator = onOpenCreator
+                    )
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    item(key = "current-${selected.id}") {
+                        NativeVideoCard(
+                            video = selected, session = session, isActive = true, immersive = false,
+                            onOpenLongFullscreen = { expanded = true },
+                            onOpenCreator = onOpenCreator
+                        )
+                        Text(selected.caption.ifBlank { "New Star video" },
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("@${selected.username} · ${selected.category}",
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                            style = MaterialTheme.typography.bodySmall)
+                        Text(if (sameCreatorOnly) "More videos from this creator" else "More videos",
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    items(related, key = { "related-${it.id}" }) { item ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selected = item; expanded = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(width = 128.dp, height = 76.dp).clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Text(if (item.type.equals("short", true)) "▶ SHORT" else "▶ VIDEO")
+                            }
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(item.caption.ifBlank { "New Star video" }, maxLines = 2,
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("@${item.username}", style = MaterialTheme.typography.labelSmall)
+                                Text(item.category, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    if (related.isEmpty()) item { Text("अभी और वीडियो उपलब्ध नहीं हैं।", Modifier.padding(16.dp)) }
+                }
+            }
+        }
+    }
+}
+
 private object NativeFeed {
     private suspend fun blockedCreatorIds(session: NativeSession?): Set<String> {
         if (session == null) return emptySet()
@@ -4791,7 +4903,7 @@ private object NativeFeed {
         // Shorts and Long videos must be strictly separated at the database query.
         // The recommendation RPC can return mixed types, so typed tabs use the
         // direct, paginated REST query with video_type=eq.<type>.
-        if (videoType.isNullOrBlank()) {
+        if (videoType.isNullOrBlank() && category == "All") {
             try {
                 val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
                     ?: throw IllegalStateException("Feed response invalid.")
@@ -4808,7 +4920,8 @@ private object NativeFeed {
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
                 "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}" +
-                (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}")
+                (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}") +
+                (if (category == "All") "" else "&category=eq.${Uri.encode(category)}")
             try {
                 val direct = NativeSupabase.get(
                     "/rest/v1/videos?select=$fields$filters&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
