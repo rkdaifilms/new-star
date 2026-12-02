@@ -4123,6 +4123,25 @@ fun NativeWalletScreen(session: NativeSession) {
                 Text("Gross: $giftGross Coins")
                 Text("Your recorded net: $giftNet Coins")
                 Text("Platform fee: $giftFee Coins")
+                Text(
+                    "ये Gift आँकड़े Coins में हैं, नकद कमाई नहीं। इन्हें अपने-आप withdrawable cash में नहीं बदला जाता।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Ad monetization earnings", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Verified ad-revenue ledger अभी Wallet से जुड़ा नहीं है। इसलिए कोई अनुमानित ad cash balance नहीं दिखाया जा रहा।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Withdrawable cash: Not available yet", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Cash withdrawal तभी उपलब्ध होगा जब source earnings, country payout route और provider payment तीनों server पर verified हों।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
         Text("Published Coin Packages", style = MaterialTheme.typography.titleLarge)
