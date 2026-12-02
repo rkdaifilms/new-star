@@ -4806,11 +4806,30 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             label = { Text("अपना सवाल या image prompt लिखें") },
             minLines = 2,
             maxLines = 5,
-            enabled = !busy && !recording
+            enabled = !busy && !recording,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
+                unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
+                disabledTextColor = androidx.compose.ui.graphics.Color(0xFF607D8B),
+                focusedContainerColor = androidx.compose.ui.graphics.Color.White,
+                unfocusedContainerColor = androidx.compose.ui.graphics.Color.White,
+                disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFF5F5F5),
+                cursorColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF78909C),
+                focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFF455A64)
+            )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                    contentColor = androidx.compose.ui.graphics.Color.White,
+                    disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFBDBDBD),
+                    disabledContentColor = androidx.compose.ui.graphics.Color(0xFF424242)
+                ),
                 enabled = !busy && !recording && prompt.isNotBlank(),
                 onClick = {
                     val text = prompt.trim()
@@ -4842,6 +4861,10 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             ) { Text(if (busy) "Working…" else "Ask AI") }
             OutlinedButton(
                 modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                    disabledContentColor = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
+                ),
                 enabled = !busy && !recording && prompt.isNotBlank(),
                 onClick = {
                     val text = prompt.trim()
