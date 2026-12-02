@@ -75,6 +75,6 @@ The initial strict-name mismatch list had 31 rows. The full 249-row pass found t
 
 ## Decision
 
-The strict-name mismatch blocker is resolved as a documented crosswalk. **Do not seed currency rows automatically yet.** The remaining pre-seed review must reconcile all 249 catalog entries against List One, ensure fund rows are excluded, preserve all legitimate multiple-currency rows, and review any no-universal-currency entries. Provider-specific checkout and payout availability must be audited separately.
+The strict-name mismatch blocker is resolved with 38 explicit country-name aliases, and the full 249-row catalog reconciliation is recorded in `docs/ISO_4217_FULL_COUNTRY_RECONCILIATION.md`. **Do not seed currency rows automatically yet.** Review the seven multiple-currency cases, the three no-universal-currency entries, effective dates, and source freshness. Fund rows remain excluded. Provider-specific checkout and payout availability must be audited separately.
 
 No database writes were made. No provider routes were enabled. No live payment, coin purchase, withdrawal, or transfer behavior was changed.
