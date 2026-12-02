@@ -2056,7 +2056,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         FilterChip(
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
-                            label = { Text("$tab (\${when (tab) {
+                            label = { Text("$tab (${when (tab) {
                                 "Shorts" -> videos.count { it.optString("video_type").equals("short", true) }
                                 "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
                                 else -> videos.size
@@ -2101,8 +2101,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
 
         }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
-    }
-
     }
     expandedProfileVideo?.let { selectedVideo ->
         androidx.compose.ui.window.Dialog(
