@@ -3054,7 +3054,7 @@ private fun NativeVideoCard(
     var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
     var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
     var playbackPlaying by remember(video.id) { mutableStateOf(false) }
-    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(true) }
+    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(false) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3135,9 +3135,8 @@ private fun NativeVideoCard(
             playerError = error.localizedMessage ?: "वीडियो प्लेयर शुरू नहीं हो सका।"
         }
     }
-    LaunchedEffect(exoPlayer, immersive, video.type) {
+    LaunchedEffect(exoPlayer) {
         val player = exoPlayer ?: return@LaunchedEffect
-        if (!video.type.equals("long", true)) return@LaunchedEffect
         while (true) {
             val duration = player.duration.takeIf { it > 0L } ?: 0L
             playbackDuration = duration
@@ -3198,28 +3197,25 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                if (video.type.equals("long", true) && exoPlayer != null) {
+                if (exoPlayer != null) {
+                    // One tap reveals compact controls on both Shorts and Long videos.
+                    // Only Long videos use double-tap to enter/exit landscape fullscreen.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(video.id, immersive) {
+                        Modifier.fillMaxSize().pointerInput(video.id, immersive, video.type) {
                             detectTapGestures(
                                 onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
                                 onDoubleTap = {
-                                    if (immersive) {
+                                    if (video.type.equals("long", true)) {
                                         longPlayerControlsVisible = true
-                                        onExitLongFullscreen?.invoke()
-                                    } else {
-                                        longPlayerControlsVisible = true
-                                        onOpenLongFullscreen?.invoke()
+                                        if (immersive) onExitLongFullscreen?.invoke()
+                                        else onOpenLongFullscreen?.invoke()
                                     }
                                 }
                             )
                         }
                     )
-                } else if (!immersive && onOpenVideoFullscreen != null) {
-                    Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
                 }
-                if (immersive && longPlayerControlsVisible &&
-                    video.type.equals("long", true) && exoPlayer != null) {
+                if (longPlayerControlsVisible && exoPlayer != null) {
                     val duration = playbackDuration
                     val elapsed = (duration * playbackProgress).toLong()
                     fun dockTime(ms: Long): String {
@@ -3228,35 +3224,72 @@ private fun NativeVideoCard(
                     }
                     Surface(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(14.dp)
+                            .fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.fillMaxWidth().height(38.dp)
+                                .padding(horizontal = 5.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }) {
-                                Text(if (playbackPlaying) "Ⅱ" else "▶", color = androidx.compose.ui.graphics.Color.White)
+                            Box(
+                                Modifier.size(30.dp).clip(CircleShape)
+                                    .clickable {
+                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                        playbackPlaying = exoPlayer.isPlaying
+                                    },
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                Text(if (playbackPlaying) "Ⅱ" else "▶",
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.titleSmall)
                             }
-                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }) {
-                                Text("−10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
-                            }
-                            Slider(modifier = Modifier.weight(1f), value = playbackProgress, onValueChange = { value ->
-                                playbackProgress = value
-                                if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
-                            })
-                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE)) }) {
-                                Text("+10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (onNextVideo != null) {
-                                IconButton(onClick = onNextVideo) {
-                                    Text("⏭", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.titleMedium)
+                            if (video.type.equals("long", true)) {
+                                Box(
+                                    Modifier.size(width = 32.dp, height = 30.dp)
+                                        .clickable {
+                                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                        },
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Text("−10", color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.labelSmall)
                                 }
                             }
-                            Text("${dockTime(elapsed)}/${dockTime(duration)}", color = androidx.compose.ui.graphics.Color.White,
+                            Slider(
+                                modifier = Modifier.weight(1f).padding(horizontal = 3.dp),
+                                value = playbackProgress.coerceIn(0f, 1f),
+                                onValueChange = { value ->
+                                    playbackProgress = value
+                                    if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
+                                }
+                            )
+                            if (video.type.equals("long", true)) {
+                                Box(
+                                    Modifier.size(width = 32.dp, height = 30.dp)
+                                        .clickable {
+                                            exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L)
+                                                .coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE))
+                                        },
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Text("+10", color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text("${dockTime(elapsed)}",
+                                color = androidx.compose.ui.graphics.Color.White,
                                 style = MaterialTheme.typography.labelSmall)
+                            if (onNextVideo != null) {
+                                Box(
+                                    Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onNextVideo),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Text("⏭", color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
                         }
                     }
                 }
