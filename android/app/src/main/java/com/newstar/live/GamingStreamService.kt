@@ -17,8 +17,6 @@ import androidx.core.content.ContextCompat
 import android.content.pm.ServiceInfo
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,7 +33,6 @@ class GamingStreamService : Service() {
     private var includeMic = false
     private var texture: SurfaceTextureHelper? = null
     private var audioDeviceModule: JavaAudioDeviceModule? = null
-    private var whipResource: String? = null
     private val stopped = AtomicBoolean(false)
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -80,17 +77,21 @@ class GamingStreamService : Service() {
         return START_NOT_STICKY
     }
 
+    private var sfuSessionId: String? = null
+    private var sfuRoomId: String? = null
+    private var sfuSession: NativeSession? = null
+    private var sfuTrackMids = org.json.JSONArray()
+
     private fun startStreaming(intent: Intent) {
         val resultCode = intent.getIntExtra(RESULT_CODE, 0)
         @Suppress("DEPRECATION")
         val permissionData = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(RESULT_DATA, Intent::class.java) else intent.getParcelableExtra(RESULT_DATA)
-        val whipUrl = intent.getStringExtra(WHIP_URL) ?: error("Missing WHIP endpoint.")
-        val endpoint = java.net.URI(whipUrl)
-        require(endpoint.scheme.equals("https", ignoreCase = true) && !endpoint.host.isNullOrBlank() &&
-            endpoint.userInfo == null && endpoint.fragment == null) {
-            "Cloudflare WHIP endpoint must be a valid HTTPS URL."
-        }
+        val roomId = intent.getStringExtra(ROOM_ID)?.takeIf { it.isNotBlank() }
+            ?: error("Gaming LIVE room ID missing.")
         require(resultCode == android.app.Activity.RESULT_OK && permissionData != null) { "Screen permission was not granted." }
+        val session = NativeSessionStore.load(this) ?: error("Login session expired. Sign in again before starting Gaming LIVE.")
+        sfuRoomId = roomId
+        sfuSession = session
 
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(applicationContext).createInitializationOptions())
         egl = EglBase.create()
@@ -102,14 +103,13 @@ class GamingStreamService : Service() {
             factoryBuilder.setAudioDeviceModule(audioDeviceModule!!)
         }
         factory = factoryBuilder.createPeerConnectionFactory()
-
         texture = SurfaceTextureHelper.create("NewStarScreenCapture", egl!!.eglBaseContext)
         source = factory!!.createVideoSource(false)
         capturer = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
             override fun onStop() { emit("error", "Android screen sharing was stopped."); stopStreaming() }
         })
         capturer!!.initialize(texture!!, applicationContext, source!!.capturerObserver)
-        capturer!!.startCapture(1920, 1080, 30)
+        capturer!!.startCapture(1280, 720, 24)
         track = factory!!.createVideoTrack("newstar-screen", source)
         if (includeMic) {
             audioSource = factory!!.createAudioSource(MediaConstraints())
@@ -117,12 +117,19 @@ class GamingStreamService : Service() {
             audioTrack!!.setEnabled(true)
         }
 
+        val sfuId = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            NativeLiveRepository.createSfuSession(roomId, "publisher", session)
+        }
+        sfuSessionId = sfuId
+        val iceServers = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            NativeLiveRepository.toPeerConnectionIceServers(NativeLiveRepository.getTurnIceServers(session))
+        }
         val connected = CountDownLatch(1)
         val observer = object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 if (state == PeerConnection.IceConnectionState.CONNECTED || state == PeerConnection.IceConnectionState.COMPLETED) connected.countDown()
-                if (state == PeerConnection.IceConnectionState.FAILED) emit("error", "WebRTC network connection failed.")
+                if (state == PeerConnection.IceConnectionState.FAILED) emit("error", "Cloudflare SFU network connection failed.")
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
@@ -134,45 +141,39 @@ class GamingStreamService : Service() {
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {}
         }
-        val iceServerPayload = runCatching {
-            org.json.JSONArray(intent.getStringExtra(TURN_ICE_SERVERS) ?: "[]")
-        }.getOrElse { org.json.JSONArray() }
-        val iceServers = NativeLiveRepository.toPeerConnectionIceServers(iceServerPayload)
         peer = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), observer)
-            ?: error("Could not create WebRTC connection.")
-        peer!!.addTrack(track, listOf("newstar-screen"))
-        audioTrack?.let { peer!!.addTrack(it, listOf("newstar-screen")) }
-
+            ?: error("Could not create Cloudflare SFU peer connection.")
+        val videoTransceiver = peer!!.addTransceiver(
+            track, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY)
+        ) ?: error("Could not create Gaming screen media track.")
+        val audioTransceiver = audioTrack?.let {
+            peer!!.addTransceiver(it, RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY))
+        }
         val offer = createOffer(peer!!)
         setDescription(peer!!, offer, true)
         awaitIceGathering(peer!!)
-        val localSdp = peer!!.localDescription?.description ?: error("WebRTC offer is empty.")
-        val connection = URL(whipUrl).openConnection() as HttpURLConnection
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("Content-Type", "application/sdp")
-        connection.setRequestProperty("Accept", "application/sdp")
-        connection.outputStream.use { it.write(localSdp.toByteArray(Charsets.UTF_8)) }
-        val status = connection.responseCode
-        if (status !in 200..299) {
-            val detail = runCatching { connection.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
-            error("Cloudflare WHIP rejected the stream (" + status + "): " + detail.take(160))
+        val localSdp = peer!!.localDescription?.description ?: error("Gaming LIVE SDP offer is empty.")
+        val tracks = org.json.JSONArray().put(org.json.JSONObject()
+            .put("location", "local").put("trackName", "camera")
+            .put("mid", videoTransceiver.mid ?: error("Gaming screen media MID missing.")))
+        audioTransceiver?.let {
+            tracks.put(org.json.JSONObject().put("location", "local").put("trackName", "microphone")
+                .put("mid", it.mid ?: error("Gaming microphone media MID missing.")))
         }
-        val answer = connection.inputStream.bufferedReader().use { it.readText() }
-        whipResource = connection.getHeaderField("Location")?.let { URL(URL(whipUrl), it).toString() }
-        connection.disconnect()
-        require(answer.isNotBlank()) { "Cloudflare returned an empty SDP answer." }
-        setDescription(peer!!, SessionDescription(SessionDescription.Type.ANSWER, answer), false)
-        emit("connecting", "Cloudflare accepted the screen stream; checking media connection.")
-        if (!connected.await(20, TimeUnit.SECONDS)) error("Cloudflare accepted WHIP, but the WebRTC media connection did not become active.")
-        emit(
-            "connected",
-            if (includeMic) "Gaming screen and microphone are connected to Cloudflare."
-            else "Gaming screen connected to Cloudflare. Microphone is off.",
-            whipResource ?: ""
-        )
+        val response = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            NativeLiveRepository.publishSfuTracks(roomId, sfuId, localSdp, tracks, session)
+        }
+        val answer = response.optJSONObject("sessionDescription") ?: error("Cloudflare SFU did not return an SDP answer.")
+        val answerSdp = answer.optString("sdp")
+        require(answer.optString("type") == "answer" && answerSdp.isNotBlank()) { "Cloudflare SFU returned an invalid SDP answer." }
+        setDescription(peer!!, SessionDescription(SessionDescription.Type.ANSWER, answerSdp), false)
+        sfuTrackMids = org.json.JSONArray().apply {
+            for (i in 0 until tracks.length()) put(org.json.JSONObject().put("mid", tracks.getJSONObject(i).getString("mid")))
+        }
+        emit("connecting", "Cloudflare SFU accepted the Gaming LIVE tracks; checking media connection.")
+        if (!connected.await(25, TimeUnit.SECONDS)) error("Cloudflare SFU accepted the Gaming LIVE offer, but media did not connect.")
+        emit("connected", if (includeMic) "Gaming screen and microphone are connected to New Star LIVE."
+            else "Gaming screen connected to New Star LIVE. Microphone is off.")
     }
 
     private fun createOffer(pc: PeerConnection): SessionDescription {
@@ -211,12 +212,25 @@ class GamingStreamService : Service() {
 
     private fun stopStreaming() {
         if (!stopped.compareAndSet(false, true)) return
-        runCatching {
-            whipResource?.let {
-                val c = URL(it).openConnection() as HttpURLConnection
-                c.requestMethod = "DELETE"; c.connectTimeout = 5000; c.readTimeout = 5000
-                c.responseCode; c.disconnect()
-            }
+        val roomId = sfuRoomId
+        val sessionId = sfuSessionId
+        val session = sfuSession
+        val mids = sfuTrackMids
+        if (roomId != null && sessionId != null && session != null) {
+            Thread {
+                runCatching {
+                    kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                        if (mids.length() > 0) NativeLiveRepository.closeSfuSession(roomId, sessionId, mids, session)
+                        else NativeLiveRepository.abandonSfuSession(roomId, sessionId, session)
+                    }
+                }.onFailure {
+                    runCatching {
+                        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                            NativeLiveRepository.abandonSfuSession(roomId, sessionId, session)
+                        }
+                    }
+                }
+            }.start()
         }
         runCatching { capturer?.stopCapture() }
         runCatching { peer?.close() }
@@ -266,9 +280,8 @@ class GamingStreamService : Service() {
         const val STATUS = "com.newstar.live.STATUS"
         const val RESULT_CODE = "result_code"
         const val RESULT_DATA = "result_data"
-        const val WHIP_URL = "whip_url"
+        const val ROOM_ID = "room_id"
         const val INCLUDE_MIC = "include_mic"
-        const val TURN_ICE_SERVERS = "turn_ice_servers"
         private const val CHANNEL = "newstar_gaming_live"
         private const val NOTIFICATION_ID = 7041
     }
