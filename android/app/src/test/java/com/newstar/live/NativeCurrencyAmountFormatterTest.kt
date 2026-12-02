@@ -7,6 +7,7 @@ class NativeCurrencyAmountFormatterTest {
     @Test
     fun formatsTwoDigitCurrencyFromMinorUnits() {
         assertEquals("USD 10.50", formatNativeMinorAmount(1050L, "USD"))
+        assertEquals("USD 10.50", formatNativeMinorAmount(1050L, " usd "))
     }
 
     @Test
@@ -28,6 +29,10 @@ class NativeCurrencyAmountFormatterTest {
         assertEquals(
             "Currency unavailable · 1050 minor units",
             formatNativeMinorAmount(1050L, "NOT_A_CURRENCY")
+        )
+        assertEquals(
+            "Currency unavailable · 1050 minor units",
+            formatNativeMinorAmount(1050L, "XXX")
         )
     }
 
