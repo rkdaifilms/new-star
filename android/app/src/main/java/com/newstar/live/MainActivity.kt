@@ -2285,9 +2285,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
                             label = { Text(tab) }
-                                "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
-                                else -> videos.size
-                            }})") }
                         )
                     }
                 }
