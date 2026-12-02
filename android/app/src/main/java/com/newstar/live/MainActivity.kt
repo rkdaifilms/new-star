@@ -2390,7 +2390,7 @@ private fun NativeHome(
                 }
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", session, 0)
                 "Long videos" -> NativeFeed.load(category, "long", session, 0)
-                "All videos" -> NativeFeed.load(category, session = session, offset = 0)
+                "All videos" -> NativeFeed.load(category, session = session, offset = 0, allVideos = true)
                 "Discover", "For You" -> NativeFeed.load(category, session = session, offset = 0)
                 else -> NativeFeed.load(category, session = session, offset = 0)
             }
@@ -2421,7 +2421,7 @@ private fun NativeHome(
             val nextPage = when (feedMode) {
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", current, feed.size)
                 "Long videos" -> NativeFeed.load(category, "long", current, feed.size)
-                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size)
+                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size, allVideos = true)
                 "Following", "Friends" -> current?.let { NativeFeed.loadFollowing(it, feed.size) } ?: emptyList()
                 else -> NativeFeed.load(category, session = current, offset = feed.size)
             }
@@ -4920,7 +4920,8 @@ private object NativeFeed {
         category: String,
         videoType: String? = null,
         session: NativeSession? = null,
-        offset: Int = 0
+        offset: Int = 0,
+        allVideos: Boolean = false
     ): List<NativeVideo> = withContext(Dispatchers.IO) {
         val safeOffset = offset.coerceAtLeast(0)
         val args = JSONObject().put("p_limit", PAGE_SIZE).put("p_offset", safeOffset)
@@ -4932,7 +4933,7 @@ private object NativeFeed {
         // Shorts and Long videos must be strictly separated at the database query.
         // The recommendation RPC can return mixed types, so typed tabs use the
         // direct, paginated REST query with video_type=eq.<type>.
-        if (videoType.isNullOrBlank() && category == "All") {
+        if (videoType.isNullOrBlank() && category == "All" && !allVideos) {
             try {
                 val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
                     ?: throw IllegalStateException("Feed response invalid.")
