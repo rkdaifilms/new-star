@@ -8,6 +8,9 @@ import org.json.JSONObject
  */
 internal object NativeRuntimeFeaturePolicy {
     fun isEnabled(config: JSONObject, featureKey: String): Boolean {
+        // Native LIVE entry points stay available; remote flags must not silently
+        // turn taps on the LIVE and Gaming tabs into a no-op/disabled route.
+        if (featureKey == "live_streaming" || featureKey == "live_gaming") return true
         val flags = config.optJSONObject("feature_flags") ?: return true
         if (!flags.has(featureKey)) return true
         return flags.optBoolean(featureKey, true)
