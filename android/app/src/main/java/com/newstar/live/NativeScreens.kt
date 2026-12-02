@@ -216,9 +216,12 @@ private fun NativeProfileVideoThumbnail(
         frame = withContext(Dispatchers.IO) {
             if (!playbackUrl.startsWith("https://")) return@withContext null
             runCatching {
-                MediaMetadataRetriever().use { retriever ->
+                val retriever = MediaMetadataRetriever()
+                try {
                     retriever.setDataSource(playbackUrl, emptyMap())
                     retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally {
+                    retriever.release()
                 }
             }.getOrNull()
         }
@@ -1032,12 +1035,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     IconButton(onClick = { editing = true }) { Text("✎", style = MaterialTheme.typography.titleLarge) }
                 }
             }
-            Text("आपकी वीडियो पोस्ट: $totalVideoCount")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
-                    FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
-                }
-            }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -1177,15 +1174,6 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text("यह वीडियो अभी तैयार नहीं है।", color = androidx.compose.ui.graphics.Color.White)
                             }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-                        shape = CircleShape,
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
-                    ) {
-                        TextButton(onClick = { selectedProfileVideoId = null }) {
-                            Text("‹ Back to profile", color = androidx.compose.ui.graphics.Color.White)
                         }
                     }
                 }
