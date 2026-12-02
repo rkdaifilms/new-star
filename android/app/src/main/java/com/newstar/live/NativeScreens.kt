@@ -4594,7 +4594,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     }
 
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall)
+        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
         if (conversations.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 conversations.take(3).forEach { conversation ->
@@ -4624,7 +4624,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             }
                         },
                         enabled = !busy
-                    ) { Text(conversation.title, maxLines = 1) }
+                    ) { Text(conversation.title, maxLines = 1, color = androidx.compose.ui.graphics.Color.Red) }
                 }
             }
         }
