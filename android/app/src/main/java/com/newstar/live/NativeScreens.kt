@@ -4519,6 +4519,7 @@ fun NativeWalletScreen(session: NativeSession) {
 
 
 private data class NativeAiMessage(val role: String, val content: String)
+private data class NativeAiConversation(val id: String, val title: String)
 
 @Composable
 fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
@@ -4534,6 +4535,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
+    var conversations by remember(session.userId) { mutableStateOf<List<NativeAiConversation>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(session.userId) {
@@ -4572,8 +4574,57 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         }
     }
 
+    LaunchedEffect(session.userId) {
+        try {
+            val rows = NativeSupabase.get(
+                "/rest/v1/new_star_ai_conversations?select=id,title&order=updated_at.desc&limit=20",
+                session
+            )
+            conversations = buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val id = row.optString("id")
+                    if (id.isNotBlank()) add(NativeAiConversation(id, row.optString("title").ifBlank { "New conversation" }))
+                }
+            }
+        } catch (_: Exception) { }
+    }
+
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall)
+        if (conversations.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                conversations.take(3).forEach { conversation ->
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val rows = NativeSupabase.get(
+                                        "/rest/v1/new_star_ai_messages?select=role,content&conversation_id=eq.${Uri.encode(conversation.id)}&order=created_at.asc&limit=40",
+                                        session
+                                    )
+                                    messages = buildList {
+                                        for (i in 0 until rows.length()) {
+                                            val row = rows.optJSONObject(i) ?: continue
+                                            val role = row.optString("role")
+                                            val content = row.optString("content")
+                                            if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                                                add(NativeAiMessage(role, content))
+                                            }
+                                        }
+                                    }.takeLast(40)
+                                    conversationId = conversation.id
+                                    error = ""
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Chat history load नहीं हुई।"
+                                }
+                            }
+                        },
+                        enabled = !busy
+                    ) { Text(conversation.title, maxLines = 1) }
+                }
+            }
+        }
         Text("Text help · Stories · Search-style answers · Ideas · Titles · Hashtags · Descriptions",
             style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
