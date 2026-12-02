@@ -193,8 +193,8 @@ Deno.serve(async (req: Request) => {
       engine: {
         name: "New Star AI Engine",
         apiLayer: "active",
-        mode: "free-tier-text-only",
-        note: "Free-tier text providers only. Gemini is tried first; OpenRouter Free is the fallback. No paid provider is configured or called."
+        mode: "text-chat-provider-fallback",
+        note: "Text chat fallback order: Gemini, OpenAI, then OpenRouter. Media generation and transcription are not enabled in this deployment."
       },
       providers: {
         gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured, model: "gemini-2.5-flash" },
