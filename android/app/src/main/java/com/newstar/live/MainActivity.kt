@@ -73,8 +73,6 @@ data class NativeVideo(
 class MainActivity : ComponentActivity() {
     private var pendingGamingSession: NativeSession? = null
     private var pendingGamingRoomId: String? = null
-    private var pendingGamingWhip: String? = null
-    private var pendingGamingIceServers: String? = null
     private var activeGamingRoomId: String? = null
     private val activeGamingRoomState = mutableStateOf<String?>(null)
     private var activeGamingSession: NativeSession? = null
@@ -101,21 +99,16 @@ class MainActivity : ComponentActivity() {
     private val screenPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val session = pendingGamingSession
         val roomId = pendingGamingRoomId
-        val whip = pendingGamingWhip
-        val iceServers = pendingGamingIceServers
         pendingGamingSession = null
         pendingGamingRoomId = null
-        pendingGamingWhip = null
-        pendingGamingIceServers = null
-        if (result.resultCode == Activity.RESULT_OK && result.data != null && session != null && roomId != null && whip != null) {
+        if (result.resultCode == Activity.RESULT_OK && result.data != null && session != null && roomId != null) {
             val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val intent = Intent(this, GamingStreamService::class.java).apply {
                 action = GamingStreamService.START
                 putExtra(GamingStreamService.RESULT_CODE, result.resultCode)
                 putExtra(GamingStreamService.RESULT_DATA, result.data)
-                putExtra(GamingStreamService.WHIP_URL, whip)
+                putExtra(GamingStreamService.ROOM_ID, roomId)
                 putExtra(GamingStreamService.INCLUDE_MIC, micGranted)
-                putExtra(GamingStreamService.TURN_ICE_SERVERS, iceServers)
             }
             ContextCompat.startForegroundService(this, intent)
         } else if (session != null && roomId != null) {
@@ -336,11 +329,9 @@ class MainActivity : ComponentActivity() {
     private fun createGamingRoom(session: NativeSession, title: String, micGranted: Boolean) {
         lifecycleScope.launch {
             try {
-                // Fetch short-lived ICE credentials before creating the room, so a network/configuration
-                // error cannot leave an unstarted LIVE room behind.
-                val iceServers = NativeLiveRepository.getTurnIceServers(session).toString()
+                // Gaming LIVE uses Cloudflare Realtime SFU and must not depend on a Stream Live Input.
                 val response = NativeSupabase.invokeFunction("cloudflare-live", JSONObject()
-                    .put("action", "prepare")
+                    .put("action", "prepare-sfu")
                     .put("room_title", title)
                     .put("room_type", "gaming")
                     .put("seat_capacity", 4), session)
@@ -348,9 +339,6 @@ class MainActivity : ComponentActivity() {
                 val roomId = response.getString("room_id")
                 pendingGamingSession = session
                 pendingGamingRoomId = roomId
-                pendingGamingWhip = response.getString("whip_url")
-                // TURN credentials are short-lived and generated server-side; never store the TURN key in the app.
-                pendingGamingIceServers = iceServers
                 activeGamingRoomId = roomId
                 activeGamingRoomState.value = roomId
                 activeGamingSession = session
