@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -2405,6 +2407,30 @@ private fun NativeHome(
     androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
         expandedLongVideoId = null
     }
+    // Landscape + edge-to-edge playback for expanded long videos. The Activity
+    // handles orientation changes without recreation (see AndroidManifest).
+    DisposableEffect(expandedLongVideoId) {
+        val activity = context as? Activity
+        val window = activity?.window
+        if (expandedLongVideoId != null && activity != null) {
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            window?.let {
+                WindowCompat.getInsetsController(it, it.decorView).apply {
+                    systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        } else if (activity != null) {
+            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+        }
+        onDispose {
+            if (activity != null) {
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -3066,16 +3092,19 @@ private fun NativeVideoCard(
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
                             useController = !immersive
-                            // Shorts fill the portrait viewport; landscape videos retain their
-                            // full 16:9 frame without being squeezed into a tiny portrait window.
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            // Shorts fill the portrait viewport; expanded landscape videos
+                            // retain their complete 16:9 frame without cropping.
+                            resizeMode = if (immersive && !video.type.equals("long", true))
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = !immersive
-                            // Always fit the complete encoded frame. ZOOM crops
-                            // portrait shorts and was hiding the top/bottom content.
-                            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            // Fill the portrait Shorts viewport; fit long videos in landscape.
+                            view.resizeMode = if (immersive && !video.type.equals("long", true))
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
                     )
                 } else {
@@ -3220,16 +3249,32 @@ private fun NativeVideoCard(
                 ) {
                     if (video.userId.isNotBlank()) {
                         Box(Modifier.size(50.dp)) {
-                            AsyncImage(
-                                model = creatorAvatarUrl.takeIf { it.isNotBlank() },
-                                contentDescription = "Open creator profile",
-                                modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
-                                    .size(44.dp).clip(CircleShape)
-                                    .clickable(enabled = onOpenCreator != null) {
-                                        onOpenCreator?.invoke(video.userId)
-                                    },
-                                contentScale = ContentScale.Crop
-                            )
+                            if (creatorAvatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = creatorAvatarUrl,
+                                    contentDescription = "Open creator profile",
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
+                                        .size(44.dp).clip(CircleShape)
+                                        .clickable(enabled = onOpenCreator != null) {
+                                            onOpenCreator?.invoke(video.userId)
+                                        },
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
+                                        .size(44.dp).clickable(enabled = onOpenCreator != null) {
+                                            onOpenCreator?.invoke(video.userId)
+                                        },
+                                    shape = CircleShape,
+                                    color = androidx.compose.ui.graphics.Color.DarkGray
+                                ) {
+                                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Text("👤", color = androidx.compose.ui.graphics.Color.White,
+                                            style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
                             if (session != null && session.userId != video.userId && followLabel != "Following") {
                                 Surface(
                                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
@@ -3362,6 +3407,41 @@ private fun NativeVideoCard(
                             }
                         }
                     ) { Text("🎁") }
+                    TextButton(
+                        enabled = !downloadBusy,
+                        onClick = {
+                            if (offlineSaved) {
+                                try {
+                                    NativeOfflineDownloads.remove(context, video.id)
+                                    offlineSaved = false
+                                    Toast.makeText(context, "Offline copy हटाई जा रही है।", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, e.message ?: "Offline copy नहीं हट सकी।", Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                downloadBusy = true
+                                try {
+                                    NativeOfflineDownloads.enqueue(context, video.id, video.url)
+                                    downloadRequested = true
+                                    Toast.makeText(context, "वीडियो डाउनलोड शुरू हुआ। Progress notification में देखें।", Toast.LENGTH_LONG).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, e.message ?: "Download शुरू नहीं हुआ।", Toast.LENGTH_LONG).show()
+                                } finally {
+                                    downloadBusy = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            when {
+                                downloadBusy -> "…"
+                                offlineSaved -> "✓"
+                                downloadRequested -> "↓"
+                                else -> "⬇"
+                            },
+                            color = androidx.compose.ui.graphics.Color.White
+                        )
+                    }
                     TextButton(
                         onClick = {
                             try {
