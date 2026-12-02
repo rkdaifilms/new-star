@@ -2357,7 +2357,7 @@ private fun deleteNativeEditorTemp(context: Context, uri: Uri?) {
 }
 
 @Composable
-fun NativeUploadScreen(session: NativeSession) {
+fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
@@ -2381,6 +2381,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var status by remember { mutableStateOf("60 सेकंड तक Shorts और 10 मिनट तक Long Video चुनें।") }
     var uploading by remember { mutableStateOf(false) }
     var hasRecoverableUpload by remember { mutableStateOf(false) }
+    var uploadSuccessHandled by remember { mutableStateOf(false) }
     val uploadWorkName = remember(session.userId) { NativeVideoUploadWork.uniqueName(session.userId) }
     val uploadWorkInfos by WorkManager.getInstance(context)
         .getWorkInfosForUniqueWorkLiveData(uploadWorkName)
@@ -2416,10 +2417,15 @@ fun NativeUploadScreen(session: NativeSession) {
                     uploading = false
                     progress = 100
                     hasRecoverableUpload = false
-                    status = info.outputData.getString("message") ?: "वीडियो upload पूरा हुआ।"
+                    status = "वीडियो प्रकाशित हो गया है।"
+                    val completedDraft = NativeUploadDraftStore.load(context, session.userId)
                     NativeUploadDraftStore.clear(context, session.userId)
                     deleteNativeEditorTemp(context, selected)
                     selected = null
+                    if (completedDraft != null && !uploadSuccessHandled) {
+                        uploadSuccessHandled = true
+                        onPublished()
+                    }
                 }
                 WorkInfo.State.FAILED -> {
                     uploading = false
@@ -3294,8 +3300,10 @@ fun NativeUploadScreen(session: NativeSession) {
             FilterChip(selected = audienceType == "kids", onClick = { audienceType = "kids" }, enabled = !uploading, label = { Text("Made for kids") })
         }
         Text("11. Publish · सभी जानकारी जाँचने के बाद Publish दबाएँ।", style = MaterialTheme.typography.titleSmall)
-        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-        Text("$progress%")
+        if (uploading) {
+            LinearProgressIndicator(progress = { progress.coerceIn(0, 99) / 100f }, modifier = Modifier.fillMaxWidth())
+            Text("${progress.coerceIn(0, 99)}%")
+        }
         Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
             val links = listOf("Video Link" to videoLink, "Social Media Link" to socialMediaLink, "Affiliate Link" to affiliateLink)
@@ -3341,12 +3349,13 @@ fun NativeUploadScreen(session: NativeSession) {
                 uploading = true
                 hasRecoverableUpload = true
                 progress = 0
+                uploadSuccessHandled = false
                 status = "Background upload शुरू हो गया। App की दूसरी screen खोलने पर भी upload जारी रहेगा।"
             } catch (error: Exception) {
                 uploading = false
                 status = error.message ?: "Background upload शुरू नहीं हो सका।"
             }
-        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Resume Upload" else "10. Publish Video") }
+        }) { Text(if (uploading) "Uploading in background…" else if (hasRecoverableUpload) "Retry Publish" else "10. Publish Video") }
         if (activeUploadWork != null) {
             TextButton(onClick = { NativeVideoUploadWork.cancel(context, session.userId) }) {
                 Text("Cancel background upload")
@@ -3362,7 +3371,20 @@ fun NativeUploadScreen(session: NativeSession) {
                 status = "Saved upload हटाया गया। आप नया वीडियो चुन सकते हैं।"
             }) { Text("Discard saved upload") }
         }
-        Text(status, color = if (status.contains("असफल") || status.contains("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        if (!uploading && hasRecoverableUpload && status.isNotBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+            ) {
+                Text(
+                    status,
+                    modifier = Modifier.padding(12.dp),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        } else if (uploading) {
+            Text(status, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
