@@ -46,7 +46,8 @@ alter table private.country_payout_provider_routes enable row level security;
 
 -- Provider and country routing is internal configuration. Never expose it to app clients.
 revoke all on table private.country_payout_provider_routes from public, anon, authenticated;
--- Keep the internal registry non-destructive even for the application service role.
+-- Start from no service-role table privileges, then grant only required operations.
+revoke all on table private.country_payout_provider_routes from service_role;
 grant select, insert, update on table private.country_payout_provider_routes to service_role;
 
 comment on table private.country_payout_provider_routes is
