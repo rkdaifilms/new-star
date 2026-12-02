@@ -717,7 +717,19 @@ Deno.serve(async (req: Request) => {
     if (!sfuConfigured) return json({ error: "Cloudflare Realtime SFU credentials are not configured on the server." }, 503, headers);
     try {
       const roomId = String(body.room_id || "");
-      const room = await sfuRoom(roomId);
+      let room: any;
+      try {
+        room = await sfuRoom(roomId);
+      } catch (roomError) {
+        // The host must negotiate the first SFU publication before the app marks the room live.
+        // Permit only that creator's pending room for the initial publisher setup.
+        if (action !== "sfu-create-session" && action !== "sfu-publish") throw roomError;
+        const { data: pendingRoom, error: pendingError } = await admin.from("live_rooms")
+          .select("id,creator_id,is_live,room_type,stream_mode")
+          .eq("id", roomId).eq("creator_id", creatorId).eq("is_live", false).maybeSingle();
+        if (pendingError || !pendingRoom) throw roomError;
+        room = pendingRoom;
+      }
       const isHost = room.creator_id === creatorId;
       const member = isHost ? null : await sfuMember(roomId, creatorId);
       const admitted = member?.status === "admitted";
