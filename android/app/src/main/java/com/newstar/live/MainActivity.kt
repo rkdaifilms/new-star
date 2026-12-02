@@ -2266,6 +2266,7 @@ private fun NativeHome(
     runtimeConfig: JSONObject = JSONObject()
 ) {
     val feedContext = LocalContext.current.applicationContext
+    val activityContext = LocalContext.current as? Activity
     var category by remember { mutableStateOf("All") }
     var feedMode by remember { mutableStateOf("For You") }
     var search by remember { mutableStateOf("") }
@@ -2410,7 +2411,7 @@ private fun NativeHome(
     // Landscape + edge-to-edge playback for expanded long videos. The Activity
     // handles orientation changes without recreation (see AndroidManifest).
     DisposableEffect(expandedLongVideoId) {
-        val activity = context as? Activity
+        val activity = activityContext
         val window = activity?.window
         if (expandedLongVideoId != null && activity != null) {
             activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
