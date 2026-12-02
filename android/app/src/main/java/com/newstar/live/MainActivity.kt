@@ -2116,6 +2116,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             isActive = expandedProfileVideo == null &&
                                 creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
+                            profileShortOverlay = nativeVideo.type.equals("short", true),
                             onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
                         )
                     }
@@ -2830,6 +2831,7 @@ private fun NativeVideoCard(
     onOpenLongFullscreen: (() -> Unit)? = null,
     onExitLongFullscreen: (() -> Unit)? = null,
     showPlayerControls: Boolean = true,
+    profileShortOverlay: Boolean = false,
     onNextVideo: (() -> Unit)? = null,
     onOpenVideoFullscreen: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
@@ -3398,8 +3400,8 @@ private fun NativeVideoCard(
                     }
                 }
             }
-            if (immersive) {
-                if (fullScreenShorts && onExitFullScreenShorts != null) {
+            if (immersive || profileShortOverlay) {
+                if (immersive && fullScreenShorts && onExitFullScreenShorts != null) {
                     Surface(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
                         shape = RoundedCornerShape(20.dp),
@@ -3425,7 +3427,11 @@ private fun NativeVideoCard(
                 // real actions on top of the video instead of below a clipped player.
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = if (fullScreenShorts || onExitLongFullscreen != null) 24.dp else 92.dp),
+                        .padding(
+                            end = 8.dp,
+                            bottom = if (profileShortOverlay && !immersive) 8.dp
+                                else if (fullScreenShorts || onExitLongFullscreen != null) 24.dp else 92.dp
+                        ),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3724,7 +3730,7 @@ private fun NativeVideoCard(
                         modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            if (!immersive) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            if (!immersive && !profileShortOverlay) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (video.caption.isNotBlank()) {
                     Text(
                         video.caption,
