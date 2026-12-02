@@ -3644,6 +3644,17 @@ private fun NativeVideoCard(
                             }
                         }
                     ) { Text("↗") }
+                    TextButton(
+                        onClick = {
+                            try {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("New Star video", shareUrl))
+                                Toast.makeText(context, "Video link कॉपी हो गया।", Toast.LENGTH_SHORT).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.message ?: "Link कॉपी नहीं हुआ।", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ) { Text("🔗", color = androidx.compose.ui.graphics.Color.White) }
                 }
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
