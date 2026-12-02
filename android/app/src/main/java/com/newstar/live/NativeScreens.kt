@@ -3738,6 +3738,19 @@ internal object NativeVideoUploader {
         require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
         require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
         require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
+        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
+        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
+            runCatching {
+                NativeSupabase.uploadPublicObject(
+                    "avatars",
+                    "${session.userId}/video-thumbnails/$streamId.jpg",
+                    bytes,
+                    "image/jpeg",
+                    session,
+                    upsert = true
+                )
+            }.getOrNull()
+        } ?: cloudflareThumbnailUrl
         val row = JSONObject().apply {
             put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
             put("thumbnail_url", thumbnailUrl)
@@ -3789,19 +3802,6 @@ internal object NativeVideoUploader {
             NativeUploadDraftStore.save(context, session.userId, draft)
             existingId
         }
-        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
-        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
-            runCatching {
-                NativeSupabase.uploadPublicObject(
-                    "avatars",
-                    "${session.userId}/video-thumbnails/$streamId.jpg",
-                    bytes,
-                    "image/jpeg",
-                    session,
-                    upsert = true
-                )
-            }.getOrNull()
-        } ?: cloudflareThumbnailUrl
         withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Thumbnail और Cloudflare processing जाँची जा रही है…") }
         var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
         for (attempt in 0 until 6) {
