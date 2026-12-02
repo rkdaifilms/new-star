@@ -936,6 +936,12 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "prepare-sfu") {
+    if (!sfuConfigured) {
+      return json({
+        error: "Cloudflare Realtime SFU is not configured. Add CLOUDFLARE_SFU_APP_ID and CLOUDFLARE_SFU_APP_SECRET in Supabase Edge Function secrets before starting Gaming LIVE.",
+        required_secrets: ["CLOUDFLARE_SFU_APP_ID", "CLOUDFLARE_SFU_APP_SECRET"],
+      }, 503, headers);
+    }
     const title = typeof body.room_title === "string" ? body.room_title.trim().slice(0, 120) : "";
     if (!title) return json({ error: "Enter a Gaming LIVE room title." }, 400, headers);
     const { data: existing, error: readError } = await admin.from("live_rooms")
