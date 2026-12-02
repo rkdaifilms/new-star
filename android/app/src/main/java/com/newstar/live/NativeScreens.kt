@@ -4202,14 +4202,17 @@ fun NativeWalletScreen(session: NativeSession) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(order.optString("provider").ifBlank { "Payment order" })
-                        val orderCurrency = order.optString("currency").ifBlank { "USD" }.uppercase()
-                        val orderFractionDigits = runCatching {
-                            java.util.Currency.getInstance(orderCurrency).defaultFractionDigits
-                        }.getOrDefault(2).coerceAtLeast(0)
-                        val orderAmount = java.math.BigDecimal.valueOf(
-                            order.optLong("amount_minor"), orderFractionDigits
-                        ).setScale(orderFractionDigits, java.math.RoundingMode.HALF_UP).toPlainString()
-                        Text("$orderCurrency $orderAmount")
+                        val currency = runCatching {
+                            java.util.Currency.getInstance(order.optString("currency").uppercase())
+                        }.getOrNull()
+                        val orderAmount = if (currency != null && currency.defaultFractionDigits >= 0) {
+                            java.math.BigDecimal.valueOf(
+                                order.optLong("amount_minor"), currency.defaultFractionDigits
+                            ).setScale(currency.defaultFractionDigits, java.math.RoundingMode.HALF_UP).toPlainString()
+                        } else {
+                            "${order.optLong("amount_minor")} minor units"
+                        }
+                        Text(if (currency != null) "${currency.currencyCode} $orderAmount" else "Currency unavailable · $orderAmount")
                         Text("Status: " + order.optString("status"))
                         Text(order.optString("created_at"), style = MaterialTheme.typography.labelSmall)
                     }
