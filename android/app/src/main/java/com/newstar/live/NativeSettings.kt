@@ -291,10 +291,22 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Text("Text size")
         Box {
             OutlinedButton(onClick = { scaleMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(when (textScale) { "0.9" -> "Small"; "1.1" -> "Large"; "1.2" -> "Extra large"; "1.25" -> "Largest"; else -> "Default" })
+                Text(when (textScale) {
+                    "0.8" -> "Extra small"; "0.9" -> "Small"; "1.1" -> "Large"
+                    "1.2" -> "Extra large"; "1.3" -> "Very large"; "1.4" -> "Largest"
+                    else -> "Default"
+                })
             }
             DropdownMenu(expanded = scaleMenu, onDismissRequest = { scaleMenu = false }) {
-                listOf("0.9" to "Small", "1" to "Default", "1.1" to "Large", "1.2" to "Extra large", "1.25" to "Largest").forEach {
+                listOf(
+                    "0.8" to "Extra small",
+                    "0.9" to "Small",
+                    "1" to "Default",
+                    "1.1" to "Large",
+                    "1.2" to "Extra large",
+                    "1.3" to "Very large",
+                    "1.4" to "Largest"
+                ).forEach {
                     DropdownMenuItem(text = { Text(it.second) }, onClick = { textScale = it.first; scaleMenu = false; localSave() })
                 }
             }
