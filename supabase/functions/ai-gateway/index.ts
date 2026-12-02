@@ -1,21 +1,21 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const ALLOWED_ORIGINS = new Set([
-  "https://new-star-nepal.netlify.app",
-  "https://new-star-delta.vercel.app",
-  "https://new-star-rkdaifilms-8858.vercel.app"
-]);
+// Native Android calls do not send a browser Origin header. No web origins
+// are allow-listed because this gateway is intended for the native app.
+const ALLOWED_ORIGINS = new Set<string>();
 
 function corsHeaders(origin: string) {
-  const allowedOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-nepal.netlify.app";
-  return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Content-Type": "application/json",
     "Vary": "Origin"
   };
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 function json(data: unknown, status: number, headers: Record<string, string>) {
