@@ -10,7 +10,7 @@ import java.util.UUID
 
 object NativeGoogleOAuth {
     private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_PAGE = "https://new-star-delta.vercel.app/profile.html"
+    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
 
     fun launch(activity: Activity) {
         val random = SecureRandom()
@@ -25,10 +25,7 @@ object NativeGoogleOAuth {
         val state = UUID.randomUUID().toString()
         NativeSessionStore.savePendingOAuth(activity, state, verifier)
 
-        val redirect = Uri.parse(REDIRECT_PAGE).buildUpon()
-            .appendQueryParameter("native_oauth", "1")
-            .appendQueryParameter("oauth_state", state)
-            .build()
+        val redirect = Uri.parse(REDIRECT_URI)
         val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
             .appendQueryParameter("provider", "google")
             .appendQueryParameter("redirect_to", redirect.toString())
