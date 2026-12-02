@@ -4634,7 +4634,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         Spacer(Modifier.height(8.dp))
         Text("Text tools", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Search / Explain") })
+            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Explain") })
             AssistChip(onClick = { prompt = "मेरे विषय पर एक मौलिक कहानी लिखो: " }, label = { Text("Story") })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
