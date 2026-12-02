@@ -130,7 +130,10 @@ fun NativeAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
         Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(10.dp))
         Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
@@ -138,10 +141,35 @@ fun NativeAuthScreen(
             Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
         }
         Spacer(Modifier.height(18.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
+        OutlinedTextField(
+            value = email, onValueChange = { email = it.trimStart() },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Email address") },
+            singleLine = true, enabled = !busy
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
-        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Password (कम से कम 6 अक्षर)") },
+            singleLine = true, enabled = !busy
+        )
+        if (!signup) {
+            TextButton(
+                enabled = !busy && email.contains("@"),
+                onClick = {
+                    busy = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            NativeGoogleOAuth.requestPasswordRecovery(context, email)
+                            message = "अगर इस Email पर New Star अकाउंट है, तो पासवर्ड रीसेट लिंक भेज दिया गया है। Email खोलकर लिंक पर टैप करें।"
+                        } catch (e: Exception) {
+                            message = e.message ?: "Password reset email नहीं भेजा जा सका।"
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text("Forgot Password? / Google अकाउंट का Password सेट करें") }
+        }
+        Spacer(Modifier.height(8.dp))
         Button(
             enabled = !busy && email.contains("@") && password.length >= 6,
             modifier = Modifier.fillMaxWidth(),
@@ -154,7 +182,7 @@ fun NativeAuthScreen(
                             val result = NativeSupabase.signUp(email.trim(), password, referrerId)
                             if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
                             val access = result.optString("access_token")
-                            if (access.isBlank()) message = "Account बन गया। Email confirmation के बाद Login करें।"
+                            if (access.isBlank()) message = "Account बन गया। Verification Email खोलकर पुष्टि करें, फिर Login करें।"
                             else {
                                 val user = result.optJSONObject("user") ?: JSONObject()
                                 val session = NativeSession(access, result.optString("refresh_token"),
@@ -164,18 +192,76 @@ fun NativeAuthScreen(
                                 onSignedIn(session)
                             }
                         } else onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                    } catch (e: Exception) { message = e.message ?: "Login नहीं हो सका।" }
-                    finally { busy = false }
+                    } catch (e: Exception) {
+                        message = e.message ?: if (signup) "Account नहीं बन सका।" else "Login नहीं हो सका।"
+                    } finally { busy = false }
                 }
             }
-        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login") }
+        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login with Email") }
         TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-            Text(if (signup) "पहले से अकाउंट है? Login" else "नया अकाउंट बनाएँ")
+            Text(if (signup) "पहले से अकाउंट है? Login करें" else "नया अकाउंट बनाएँ")
         }
         OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text("Continue with Google")
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
+@Composable
+fun NativePasswordRecoveryScreen(
+    session: NativeSession,
+    onPasswordSaved: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("New Star", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(12.dp))
+        Text("नया Password सेट करें", style = MaterialTheme.typography.titleLarge)
+        Text("Password सेट होने के बाद आप Google या Email + Password, दोनों से Login कर सकेंगे।")
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("New Password") },
+            singleLine = true, enabled = !busy
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = confirm, onValueChange = { confirm = it },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Confirm Password") },
+            singleLine = true, enabled = !busy
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy && password.length >= 8 && password == confirm,
+            onClick = {
+                busy = true
+                message = ""
+                scope.launch {
+                    try {
+                        NativeSupabase.updateAuthUser(JSONObject().put("password", password), session)
+                        onPasswordSaved()
+                    } catch (e: Exception) {
+                        message = e.message ?: "Password अपडेट नहीं हुआ।"
+                    } finally { busy = false }
+                }
+            }
+        ) { Text(if (busy) "सेव हो रहा है…" else "Save Password") }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(message, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
