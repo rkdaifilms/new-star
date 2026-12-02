@@ -163,7 +163,7 @@ Deno.serve(async (req: Request) => {
       });
       if (completed.error) return json({ ok: false, retry: true, error: "Could not save inconclusive ACRCloud result" }, 503);
       return json({ ...(completed.data && typeof completed.data === "object" ? completed.data : { ok: true }),
-        provider: "acrcloud", status: "inconclusive", video_private: true, note: reason });
+        provider: "acrcloud", status: "inconclusive", video_private: false, note: reason });
     };
     let noMatchCount = 0;
     const matches: Record<string, unknown>[] = [];
@@ -173,11 +173,11 @@ Deno.serve(async (req: Request) => {
         if (identified.kind === "match" && identified.match) matches.push(identified.match);
         else if (identified.kind === "no_match") noMatchCount++;
         else return await completeInconclusive(
-          "ACRCloud could not return a conclusive identification result; keep the video private",
+          "ACRCloud could not return a conclusive identification result; leave publication unchanged and request rights review",
           identified.providerCode,
         );
       } catch {
-        return await completeInconclusive("ACRCloud identification request failed; keep the video private");
+        return await completeInconclusive("ACRCloud identification request failed; leave publication unchanged and request rights review");
       }
     }
 
@@ -195,7 +195,7 @@ Deno.serve(async (req: Request) => {
         ? "ACRCloud returned no reference match for both samples. This is not legal copyright clearance."
         : status === "match_found"
           ? "A reference recording was identified. The video is published with a copyright review badge; monetization is excluded pending rights review. A fingerprint match alone is not a legal claim."
-          : "The result was inconclusive. The video remains private.",
+          : "The result was inconclusive. The video remains published; publication state is unchanged and rights review is needed.",
     });
   }
 
