@@ -1721,7 +1721,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
-    val creatorVideoListState = rememberLazyListState()
     var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
@@ -1854,7 +1853,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (profile == null && error.isBlank()) CircularProgressIndicator()
         profile?.let { creator ->
             val extras = publicExtras
@@ -2056,34 +2055,34 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    state = creatorVideoListState,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(visibleVideos, key = { it.optString("id") }) { row ->
-                        val id = row.optString("id")
-                        val nativeVideo = NativeVideo(
-                            id = id,
-                            url = row.optString("url"),
-                            caption = row.optString("caption"),
-                            username = row.optString("username"),
-                            category = row.optString("category"),
-                            likes = row.optInt("likes_count"),
-                            views = row.optInt("views_count"),
-                            type = row.optString("video_type").ifBlank { "short" },
-                            userId = creatorId
-                        )
-                        NativeVideoCard(
-                            video = nativeVideo,
-                            session = session,
-                            isActive = expandedProfileVideo == null && visibleVideos.indexOf(row) == creatorVideoListState.firstVisibleItemIndex,
-                            showPlayerControls = false,
-                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
-                        )
-                    }
-                    if (visibleVideos.isEmpty()) item {
+                    if (visibleVideos.isEmpty()) {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
+                    } else {
+                        visibleVideos.forEachIndexed { index, row ->
+                            val id = row.optString("id")
+                            val nativeVideo = NativeVideo(
+                                id = id,
+                                url = row.optString("url"),
+                                caption = row.optString("caption"),
+                                username = row.optString("username"),
+                                category = row.optString("category"),
+                                likes = row.optInt("likes_count"),
+                                views = row.optInt("views_count"),
+                                type = row.optString("video_type").ifBlank { "short" },
+                                userId = creatorId
+                            )
+                            NativeVideoCard(
+                                video = nativeVideo,
+                                session = session,
+                                isActive = expandedProfileVideo == null && index == 0,
+                                showPlayerControls = false,
+                                onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
+                            )
+                        }
                     }
                 }
             }
