@@ -4090,7 +4090,7 @@ fun NativeWalletScreen(session: NativeSession) {
 
             try {
                 val packageRows = NativeSupabase.get(
-                    "/rest/v1/coin_packages?select=id,code,coins,bonus_coins,amount_minor,currency,country_code,channel,active&active=eq.true&order=amount_minor.asc",
+                    "/rest/v1/coin_packages?select=id,code,coins,bonus_coins,amount_minor,currency,country_code,channel,active&active=eq.true&channel=eq.android&order=amount_minor.asc",
                     session
                 )
                 packages = (0 until packageRows.length()).mapNotNull { packageRows.optJSONObject(it) }
