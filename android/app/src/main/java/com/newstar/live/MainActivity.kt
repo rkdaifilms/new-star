@@ -26,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -2326,6 +2327,7 @@ private fun NativeHome(
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
+    val scope = rememberCoroutineScope()
     var category by remember { mutableStateOf("All") }
     var feedMode by remember { mutableStateOf("For You") }
     var search by remember { mutableStateOf("") }
@@ -3199,7 +3201,7 @@ private fun NativeVideoCard(
                 if (video.type.equals("long", true) && exoPlayer != null) {
                     Box(
                         Modifier.fillMaxSize().pointerInput(video.id, immersive) {
-                            androidx.compose.foundation.gestures.detectTapGestures(
+                            detectTapGestures(
                                 onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
                                 onDoubleTap = {
                                     if (immersive) {
