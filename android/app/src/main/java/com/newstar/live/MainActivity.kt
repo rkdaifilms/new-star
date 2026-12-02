@@ -1921,7 +1921,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     total += page.length()
                     if (page.length() < 1000) break
                     offset += 1000
-                    if (offset >= 100_000) break
                 }
                 return total
             }
