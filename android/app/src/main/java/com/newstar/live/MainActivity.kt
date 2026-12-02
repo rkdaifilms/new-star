@@ -4788,24 +4788,30 @@ private object NativeFeed {
         var sourceRows = emptyList<JSONObject>()
         var rpcFailure: Exception? = null
 
-        try {
-            val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
-                ?: throw IllegalStateException("Feed response invalid.")
-            sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
-        } catch (error: Exception) {
-            rpcFailure = error
+        // Shorts and Long videos must be strictly separated at the database query.
+        // The recommendation RPC can return mixed types, so typed tabs use the
+        // direct, paginated REST query with video_type=eq.<type>.
+        if (videoType.isNullOrBlank()) {
+            try {
+                val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
+                    ?: throw IllegalStateException("Feed response invalid.")
+                sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
+            } catch (error: Exception) {
+                rpcFailure = error
+            }
         }
 
-        // Match the web feed's recovery path: a failed or empty recommendation RPC
-        // falls back to published, public, all-audience videos instead of blanking Home.
-        if (sourceRows.isEmpty()) {
+        // A typed tab always uses a server-side type filter. The same direct query
+        // remains the recovery path for an unavailable or empty recommendation RPC.
+        if (videoType.isNotBlank() || sourceRows.isEmpty()) {
             val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
-                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
+                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}" +
+                (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}")
             try {
                 val direct = NativeSupabase.get(
-                    "/rest/v1/videos?select=$fields$filters&order=created_at.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+                    "/rest/v1/videos?select=$fields$filters&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
                     session
                 )
                 sourceRows = (0 until direct.length()).mapNotNull { direct.optJSONObject(it) }
@@ -4813,7 +4819,7 @@ private object NativeFeed {
                         val matchesCategory = category == "All" ||
                             row.optString("category").equals(category, ignoreCase = true)
                         val type = row.optString("video_type").ifBlank { "short" }
-                        val matchesType = videoType == null || type.equals(videoType, ignoreCase = true)
+                        val matchesType = videoType.isNullOrBlank() || type.equals(videoType, ignoreCase = true)
                         matchesCategory && matchesType
                     }
             } catch (directError: Exception) {
