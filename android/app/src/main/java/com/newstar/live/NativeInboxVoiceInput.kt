@@ -48,7 +48,8 @@ internal fun NativeInboxVoiceInputButton(
         if (available) SpeechRecognizer.createSpeechRecognizer(context) else null
     }
 
-    val startRecognition: () -> Unit = {
+    lateinit var startRecognition: () -> Unit
+    startRecognition = {
         val engine = recognizer
         if (!sessionActive) {
             listening = false
