@@ -2506,9 +2506,12 @@ private fun NativeHome(
 
     Scaffold(
         topBar = {
-            if (!shortsFullScreen) {
             TopAppBar(
                 title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent
+                ),
                 actions = {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2554,7 +2557,6 @@ private fun NativeHome(
                     }
                 }
             )
-            }
         },
         bottomBar = {
             NavigationBar {
@@ -2674,7 +2676,6 @@ private fun NativeHome(
             } else {
             // One compact, transparent horizontal selector keeps more vertical
             // room for the video. Feed tabs and categories share the same swipe row.
-            if (!shortsFullScreen) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
@@ -2717,7 +2718,6 @@ private fun NativeHome(
                         )
                     }
                 }
-            }
             }
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
@@ -3422,28 +3422,6 @@ private fun NativeVideoCard(
                 }
             }
             if (immersive || profileShortOverlay) {
-                if (immersive && fullScreenShorts && onExitFullScreenShorts != null) {
-                    Surface(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        TextButton(onClick = onExitFullScreenShorts) {
-                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                    }
-                }
-                if (!fullScreenShorts && video.type.equals("long", true) && onExitLongFullscreen != null) {
-                    Surface(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        TextButton(onClick = onExitLongFullscreen) {
-                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                    }
-                }
                 // Shorts-style overlay: keep the video edge-to-edge and place
                 // real actions on top of the video instead of below a clipped player.
                 Column(
