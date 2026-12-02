@@ -230,39 +230,24 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                 var createdPublisher: NativeLivePublisher? = null
                 try {
                     val prepared = NativeSupabase.invokeFunction("cloudflare-live", org.json.JSONObject()
-                        .put("action", "prepare").put("room_title", title.trim())
+                        .put("action", "prepare-sfu").put("room_title", title.trim())
                         .put("room_type", "live").put("seat_capacity", seats), session)
-                    if (!prepared.optBoolean("ok")) throw IllegalStateException(prepared.optString("error", "LIVE room तैयार नहीं हुआ।"))
+                    if (!prepared.optBoolean("ok")) throw IllegalStateException(
+                        prepared.optString("error", "Cloudflare Realtime LIVE room तैयार नहीं हुआ।")
+                    )
                     preparedRoom = prepared.getString("room_id")
-                    val sfuHealth = NativeLiveRepository.getSfuHealth(session)
-                    val useSfu = sfuHealth.optBoolean("configured")
-                    if (useSfu) {
-                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
-                        createdPublisher = sfuPublisher
-                        val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
-                            org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
-                                .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
-                        if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        roomId = preparedRoom
-                        publisher = sfuPublisher
-                        micEnabled = microphoneGranted
-                        cameraEnabled = true
-                        notice = if (microphoneGranted) "आप Cloudflare Realtime SFU पर LIVE हैं। Camera और microphone publish हो रहे हैं।"
-                            else "आप Cloudflare Realtime SFU पर LIVE हैं। केवल camera publish हो रहा है।"
-                    } else {
-                        val whipPublisher = NativeWhipPublisher.start(context, prepared.getString("whip_url"), microphoneGranted)
-                        createdPublisher = whipPublisher
-                        val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
-                            org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
-                                .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
-                        if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        roomId = preparedRoom
-                        publisher = whipPublisher
-                        micEnabled = microphoneGranted
-                        cameraEnabled = true
-                        notice = if (microphoneGranted) "आप Cloudflare Stream WHIP पर LIVE हैं। Camera और microphone broadcast हो रहे हैं।"
-                            else "आप LIVE हैं। Microphone permission नहीं मिली, इसलिए केवल camera broadcast हो रहा है।"
-                    }
+                    val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
+                    createdPublisher = sfuPublisher
+                    val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
+                        org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
+                            .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
+                    if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
+                    roomId = preparedRoom
+                    publisher = sfuPublisher
+                    micEnabled = microphoneGranted
+                    cameraEnabled = true
+                    notice = if (microphoneGranted) "आप Cloudflare Realtime SFU पर LIVE हैं। Camera और microphone publish हो रहे हैं।"
+                        else "आप Cloudflare Realtime SFU पर LIVE हैं। केवल camera publish हो रहा है।"
                 } catch (e: Exception) {
                     runCatching { createdPublisher?.stop() }
                     preparedRoom?.let { id ->
