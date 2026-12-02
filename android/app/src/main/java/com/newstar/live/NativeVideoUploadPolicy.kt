@@ -27,6 +27,14 @@ object NativeVideoUploadPolicy {
         return if (durationSeconds <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
     }
 
+    fun videoTypeForFormat(durationSeconds: Double, aspectRatioSetting: String): String {
+        require(aspectRatioSetting == "9:16" || aspectRatioSetting == "16:9") {
+            "Video format must be 9:16 or 16:9."
+        }
+        val durationType = videoTypeForDuration(durationSeconds)
+        return if (durationType == "long" || aspectRatioSetting == "16:9") "long" else "short"
+    }
+
     fun normalizeHashtags(raw: String): List<String> {
         return Regex("""#?([\p{L}\p{N}][\p{L}\p{M}\p{N}_]{0,49})""")
             .findAll(raw)
