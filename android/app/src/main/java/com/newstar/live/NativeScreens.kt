@@ -4625,7 +4625,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             }
         }
-        Text("Text help · Stories · Search-style answers · Ideas · Titles · Hashtags · Descriptions",
+        Text("Text help · Stories · Explanations · Ideas · Titles · Hashtags · Descriptions",
             style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         if (providerSummary.isNotBlank()) {
