@@ -49,8 +49,14 @@ begin
     end if;
 
     if has_table_privilege('service_role', 'private.country_currency_reference', 'delete')
-       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'delete') then
-        raise exception 'service_role unexpectedly has hard-delete privileges on payout reference tables';
+       or has_table_privilege('service_role', 'private.country_currency_reference', 'truncate')
+       or has_table_privilege('service_role', 'private.country_currency_reference', 'references')
+       or has_table_privilege('service_role', 'private.country_currency_reference', 'trigger')
+       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'delete')
+       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'truncate')
+       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'references')
+       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'trigger') then
+        raise exception 'service_role has an unexpected destructive or administrative privilege on payout reference tables';
     end if;
 
     if not has_table_privilege('service_role', 'private.country_currency_reference', 'select')
