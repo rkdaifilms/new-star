@@ -186,7 +186,7 @@ internal fun NativeLiveCameraPreview(
 internal fun NativeLiveHostControls(session: NativeSession) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var title by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var title by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("New Star LIVE") }
     var seats by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(1) }
     var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var notice by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
