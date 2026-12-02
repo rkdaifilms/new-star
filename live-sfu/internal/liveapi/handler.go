@@ -127,6 +127,10 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	name := strings.TrimSpace(input.ParticipantName)
+	if len(name) > 64 {
+		name = name[:64]
+	}
 	roomName := "newstar-" + strings.ToLower(room.ID)
 	identity := user.ID
 	canPublish := input.Role == "publisher"
@@ -151,11 +155,6 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "token_generation_failed")
 		return
-	}
-
-	name := strings.TrimSpace(input.ParticipantName)
-	if len(name) > 64 {
-		name = name[:64]
 	}
 
 	writeJSON(w, http.StatusOK, tokenResponse{
