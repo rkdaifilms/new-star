@@ -207,8 +207,10 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var followerProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followingProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var followerCount by remember { mutableIntStateOf(0) }
     var followingCount by remember { mutableIntStateOf(0) }
+    var showFollowing by remember { mutableStateOf(false) }
     var totalVideoCount by remember { mutableIntStateOf(0) }
     var profileVideosOffset by remember { mutableIntStateOf(0) }
     var profileVideosHasMore by remember { mutableStateOf(false) }
@@ -517,6 +519,17 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                 (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
             }
             val followingRows = NativeSupabase.get("/rest/v1/followers?select=following_id&follower_id=eq.$id&limit=1000", session)
+            val followingIds = (0 until followingRows.length()).mapNotNull {
+                followingRows.optJSONObject(it)?.optString("following_id")?.takeIf { value -> value.isNotBlank() }
+            }.distinct()
+            followingProfiles = if (followingIds.isEmpty()) emptyList() else {
+                val idsFilter = Uri.encode("(" + followingIds.joinToString(",") + ")")
+                val rows = NativeSupabase.get(
+                    "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url&user_id=in.$idsFilter&limit=1000",
+                    session
+                )
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            }
             followingCount = followingRows.length()
             var followingOffset = followingRows.length()
             while (followingRows.length() == 1000 && followingOffset < 100000) {
@@ -615,7 +628,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                         Text(followerCount.toString(), style = MaterialTheme.typography.titleMedium)
                         Text("Followers", style = MaterialTheme.typography.bodySmall)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { showFollowing = true }) {
                         Text(followingCount.toString(), style = MaterialTheme.typography.titleMedium)
                         Text("Following", style = MaterialTheme.typography.bodySmall)
                     }
@@ -1141,6 +1155,51 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
         )
     }
+    if (showFollowing) {
+        AlertDialog(
+            onDismissRequest = { showFollowing = false },
+            title = { Text("Following · $followingCount") },
+            text = {
+                if (followingProfiles.isEmpty()) {
+                    Text("आप अभी किसी को follow नहीं कर रहे हैं।")
+                } else {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        followingProfiles.forEach { creator ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val photo = creator.optString("avatar_url")
+                                if (photo.isNotBlank() && photo != "null") {
+                                    AsyncImage(
+                                        model = photo,
+                                        contentDescription = "Creator photo",
+                                        modifier = Modifier.size(40.dp).clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center
+                                    ) { Text(creator.optString("username").take(1).uppercase()) }
+                                }
+                                Column {
+                                    Text(creator.optString("full_name").ifBlank { creator.optString("username") })
+                                    Text("@${creator.optString("username")}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFollowing = false }) { Text("Close") }
+            }
+        )
+    }
+
     if (showFollowers) {
         AlertDialog(
             onDismissRequest = { showFollowers = false },
