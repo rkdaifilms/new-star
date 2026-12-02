@@ -2853,6 +2853,7 @@ private fun NativeVideoCard(
     onNextVideo: (() -> Unit)? = null,
     onOpenVideoFullscreen: (() -> Unit)? = null,
     onOpenWatch: (() -> Unit)? = null,
+    watchCompact: Boolean = false,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3192,7 +3193,9 @@ private fun NativeVideoCard(
                 modifier = if (immersive) {
                     Modifier.fillMaxSize()
                 } else {
-                    Modifier.fillMaxWidth().aspectRatio(if (video.type.equals("long", true)) 16f / 9f else videoAspectRatio)
+                    Modifier.fillMaxWidth().aspectRatio(
+                        if (watchCompact || video.type.equals("long", true)) 16f / 9f else videoAspectRatio
+                    )
                 }
             ) {
                 if (exoPlayer != null) {
@@ -4823,26 +4826,20 @@ private fun NativeWatchScreen(
                     )
                 }
             } else {
+                // Keep the active player pinned above the scrolling recommendations.
+                NativeVideoCard(
+                    video = selected, session = session, isActive = true, immersive = false,
+                    watchCompact = true,
+                    onOpenLongFullscreen = { expanded = true },
+                    onOpenCreator = onOpenCreator
+                )
+                Text(if (sameCreatorOnly) "More videos from this creator" else "More videos",
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 LazyColumn(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    item(key = "current-${selected.id}") {
-                        NativeVideoCard(
-                            video = selected, session = session, isActive = true, immersive = false,
-                            onOpenLongFullscreen = { expanded = true },
-                            onOpenCreator = onOpenCreator
-                        )
-                        Text(selected.caption.ifBlank { "New Star video" },
-                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("@${selected.username} · ${selected.category}",
-                            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                            style = MaterialTheme.typography.bodySmall)
-                        Text(if (sameCreatorOnly) "More videos from this creator" else "More videos",
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
                     items(related, key = { "related-${it.id}" }) { item ->
                         Row(
                             Modifier.fillMaxWidth().clickable { selected = item; expanded = false }
