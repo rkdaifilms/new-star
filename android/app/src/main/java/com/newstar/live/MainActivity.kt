@@ -786,9 +786,21 @@ private fun NativeApp(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface
                     ),
-                ) { Text(if (isSettingsFlowPage) "← Back" else "← Home") }
+                ) {
+                    Text(
+                        if (isSettingsFlowPage) "← Back" else "← Home",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                Text(
+                    page,
+                    modifier = Modifier.padding(12.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    fontWeight = FontWeight.Bold
+                )
             }
             when (page) {
                 "Settings" -> NativeSettingsScreen(
