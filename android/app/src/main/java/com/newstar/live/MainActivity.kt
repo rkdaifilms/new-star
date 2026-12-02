@@ -2400,7 +2400,7 @@ private fun NativeHome(
 
     var expandedLongVideoId by remember { mutableStateOf<String?>(null) }
     val currentFeedVideo = visibleFeed.getOrNull(feedPagerState.currentPage)
-    val currentVideoIsShort = currentFeedVideo?.type?.equals("long", true) == false
+    val currentVideoIsShort = currentFeedVideo?.type?.equals("short", true) == true
     val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null
     androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
         expandedLongVideoId = null
@@ -2427,7 +2427,7 @@ private fun NativeHome(
                                 listOf(
                                     "My Profile" to "Profile",
                                     "Settings" to "Settings",
-                                    "Creator Studio AI" to "Creator AI",
+                                    "AI Engine" to "Creator AI",
                                     "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload",
                                     "Inbox / Messages" to "Inbox",
@@ -2737,8 +2737,8 @@ private fun NativeVideoCard(
 ) {
     val context = LocalContext.current
     val shareUrl = remember(video.id) {
-        Uri.Builder().scheme("https").authority("new-star-delta.vercel.app")
-            .appendQueryParameter("video", video.id).build().toString()
+        Uri.Builder().scheme("com.newstar.live").authority("video")
+            .appendPath(video.id).build().toString()
     }
     var liked by remember(video.id, session?.userId) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableIntStateOf(video.likes) }
