@@ -345,6 +345,18 @@ object NativeSupabase {
         }
 
 
+    suspend fun sendPasswordRecovery(email: String, codeChallenge: String) = withContext(Dispatchers.IO) {
+        val redirect = Uri.encode("com.newstar.live://auth/callback")
+        request(
+            "POST",
+            "/auth/v1/recover?redirect_to=$redirect",
+            JSONObject()
+                .put("email", email.trim())
+                .put("code_challenge", codeChallenge)
+                .put("code_challenge_method", "s256")
+        )
+    }
+
     suspend fun signIn(context: Context, email: String, password: String): NativeSession =
         withContext(Dispatchers.IO) {
             val result = JSONObject(request(
