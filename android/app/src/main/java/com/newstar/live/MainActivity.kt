@@ -3217,6 +3217,60 @@ private fun NativeVideoCard(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (video.userId.isNotBlank()) {
+                        Box(Modifier.size(50.dp)) {
+                            AsyncImage(
+                                model = creatorAvatarUrl.takeIf { it.isNotBlank() },
+                                contentDescription = "Open creator profile",
+                                modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
+                                    .size(44.dp).clip(CircleShape)
+                                    .clickable(enabled = onOpenCreator != null) {
+                                        onOpenCreator?.invoke(video.userId)
+                                    },
+                                contentScale = ContentScale.Crop
+                            )
+                            if (session != null && session.userId != video.userId && followLabel != "Following") {
+                                Surface(
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                                        .size(22.dp)
+                                        .clickable(enabled = !followBusy && followLabel != "Requested") {
+                                            val current = session
+                                            followBusy = true
+                                            followError = null
+                                            scope.launch {
+                                                try {
+                                                    when (followLabel) {
+                                                        "Request Follow" -> {
+                                                            NativeSupabase.post("/rest/v1/follow_requests",
+                                                                JSONObject().put("requester_id", current.userId)
+                                                                    .put("target_user_id", video.userId).put("status", "pending"), current)
+                                                            followLabel = "Requested"
+                                                        }
+                                                        "Following" -> Unit
+                                                        else -> {
+                                                            NativeSupabase.post("/rest/v1/followers",
+                                                                JSONObject().put("follower_id", current.userId)
+                                                                    .put("following_id", video.userId), current)
+                                                            followLabel = "Following"
+                                                        }
+                                                    }
+                                                } catch (e: Exception) {
+                                                    followError = e.message ?: "Follow update नहीं हुआ।"
+                                                } finally { followBusy = false }
+                                            }
+                                        },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ) {
+                                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "…" else "+",
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Box(
                         modifier = Modifier.combinedClickable(
                             onClick = {
