@@ -261,6 +261,20 @@ internal fun NativeLiveHostControls(session: NativeSession) {
     }
 
 
+    androidx.compose.runtime.LaunchedEffect(session.userId) {
+        sfuBusy = true
+        try {
+            val health = NativeLiveRepository.getSfuHealth(session)
+            sfuConfigured = health.optBoolean("configured")
+            sfuMessage = health.optString("message", "SFU status प्राप्त हुआ।")
+        } catch (e: Exception) {
+            sfuConfigured = null
+            sfuMessage = e.message ?: "SFU status जाँचा नहीं जा सका।"
+        } finally {
+            sfuBusy = false
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(roomId) {
         val activeRoom = roomId ?: return@LaunchedEffect
         while (true) {
@@ -336,6 +350,33 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                         )
                     }
                 }
+                androidx.compose.material3.Text(
+                    when (sfuConfigured) {
+                        true -> "Cloudflare Realtime SFU तैयार है।"
+                        false -> "Cloudflare Realtime SFU credentials server पर configured नहीं हैं।"
+                        null -> sfuMessage
+                    },
+                    color = if (sfuConfigured == false) androidx.compose.material3.MaterialTheme.colorScheme.error
+                        else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                )
+                androidx.compose.material3.OutlinedButton(
+                    enabled = !sfuBusy,
+                    onClick = {
+                        sfuBusy = true
+                        scope.launch {
+                            try {
+                                val health = NativeLiveRepository.getSfuHealth(session)
+                                sfuConfigured = health.optBoolean("configured")
+                                sfuMessage = health.optString("message", "SFU status प्राप्त हुआ।")
+                            } catch (e: Exception) {
+                                sfuConfigured = null
+                                sfuMessage = e.message ?: "SFU status जाँचा नहीं जा सका।"
+                            } finally { sfuBusy = false }
+                        }
+                    },
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                ) { androidx.compose.material3.Text(if (sfuBusy) "Checking SFU…" else "Check LIVE server") }
                 androidx.compose.material3.Button(
                     enabled = !busy && title.isNotBlank(),
                     onClick = {
