@@ -110,7 +110,7 @@ class NativeHelpCenterRepository {
         }
         val answer = response.optString("answer").trim()
         require(answer.isNotBlank()) { "Help Center AI ने खाली जवाब दिया।" }
-        NativeHelpReply(
+        return NativeHelpReply(
             answer = answer,
             conversationId = response.optString("conversation_id").takeIf { it.isNotBlank() && it != "null" },
             historySaved = response.optBoolean("history_saved", false)
