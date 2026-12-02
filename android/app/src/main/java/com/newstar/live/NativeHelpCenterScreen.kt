@@ -22,6 +22,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -312,23 +316,50 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 }
             }
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { if (it.length <= 8000) draft = it },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Account या app support के बारे में पूछें") },
-            minLines = 2,
-            maxLines = 4,
-            enabled = !state.isLoading,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { sendDraft() })
-        )
-        Button(
-            onClick = { sendDraft() },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !state.isLoading && draft.isNotBlank()
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Text(if (state.isLoading) "Please wait…" else "Send to Help Center")
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 8000) draft = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("Account या app support के बारे में पूछें") },
+                minLines = 2,
+                maxLines = 4,
+                enabled = !state.isLoading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { sendDraft() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color(0xFFD50000),
+                    unfocusedTextColor = Color(0xFFD50000),
+                    disabledTextColor = Color(0xFFD50000),
+                    cursorColor = Color(0xFFD50000),
+                    focusedLabelColor = Color(0xFFD50000),
+                    unfocusedLabelColor = Color(0xFFB71C1C),
+                    focusedBorderColor = Color(0xFFD50000),
+                    unfocusedBorderColor = Color(0xFFB71C1C)
+                )
+            )
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                NativeInboxVoiceInputButton(enabled = !state.isLoading) { spoken ->
+                    draft = listOf(draft.trim(), spoken.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                        .take(8000)
+                }
+                IconButton(
+                    onClick = { sendDraft() },
+                    enabled = !state.isLoading && draft.isNotBlank()
+                ) {
+                    Text(
+                        if (state.isLoading) "…" else "➤",
+                        color = Color(0xFFD50000),
+                        fontSize = 27.sp
+                    )
+                }
+            }
         }
     }
 }
