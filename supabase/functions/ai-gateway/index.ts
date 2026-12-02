@@ -90,23 +90,40 @@ async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: st
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
+  const latestPrompt = messages[messages.length - 1]?.content || "";
+  const needsCurrentInfo = /\b(today|current|latest|now|near me|nearby|location|address|weather|open now|price|news|this week)\b|आज|अभी|ताज़ा|नज़दीक|पास में|लोकेशन|पता|मौसम|खुला है|कीमत|समाचार|इस हफ्ते|अभी कहाँ/i.test(latestPrompt);
+  const requestBody: Record<string, unknown> = {
+    contents,
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
+  };
+  // Gemini 2.5 Flash Google Search grounding is enabled only for time-sensitive
+  // and place/location questions; other writing requests remain ordinary chat.
+  if (needsCurrentInfo) requestBody.tools = [{ google_search: {} }];
   const response = await fetchWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
     {
       method: "POST",
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents,
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: { temperature: 0.4, maxOutputTokens: 900 }
-      })
-    }
+      body: JSON.stringify(requestBody)
+    },
+    needsCurrentInfo ? 25000 : 16000
   );
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(providerHttpError(response.status, data));
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("");
-  if (typeof text !== "string" || !text.trim()) throw new Error("EMPTY_RESPONSE");
-  return text;
+  const candidate = data?.candidates?.[0];
+  const answer = candidate?.content?.parts?.map((p: any) => p.text || "").join("");
+  if (typeof answer !== "string" || !answer.trim()) throw new Error("EMPTY_RESPONSE");
+  const groundingChunks = candidate?.groundingMetadata?.groundingChunks || [];
+  const sources = groundingChunks
+    .map((chunk: any) => chunk?.web)
+    .filter((web: any) => typeof web?.uri === "string" && /^https:\/\//i.test(web.uri))
+    .slice(0, 5);
+  if (!sources.length) return answer;
+  const uniqueSources = [...new Map(sources.map((source: any) => [source.uri, source])).values()];
+  return answer + "\n\nSources:\n" + uniqueSources.map((source: any) =>
+    "- " + String(source.title || "Source").slice(0, 120) + ": " + source.uri
+  ).join("\n");
 }
 
 async function callOpenRouter(key: string, messages: ChatMessage[], systemPrompt: string) {
