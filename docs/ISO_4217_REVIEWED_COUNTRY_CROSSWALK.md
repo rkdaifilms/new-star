@@ -48,9 +48,25 @@
 | US | United States | UNITED STATES OF AMERICA (THE) | USD — US Dollar | 840 | 2 | No |
 | VA | Holy See | HOLY SEE (THE) | EUR — Euro | 978 | 2 | No |
 
+## Additional aliases confirmed during the full 249-row reconciliation
+
+The full catalog pass identified seven further country-name variants that also require an explicit ISO alpha-2 crosswalk. They are included here to make this a complete audit artifact.
+
+| Catalog ISO2 | Country catalog name | SIX List One entity name | Currency |
+|---|---|---|---|
+| BO | Bolivia, Plurinational State of | BOLIVIA (PLURINATIONAL STATE OF) | BOB — Boliviano |
+| FM | Micronesia, Federated States of | MICRONESIA (FEDERATED STATES OF) | USD — US Dollar |
+| IR | Iran, Islamic Republic of | IRAN (ISLAMIC REPUBLIC OF) | IRR — Iranian Rial |
+| TW | Taiwan, Province of China | TAIWAN (PROVINCE OF CHINA) | TWD — New Taiwan Dollar |
+| VE | Venezuela, Bolivarian Republic of | VENEZUELA (BOLIVARIAN REPUBLIC OF) | VES and VED — listed ordinary rows |
+| VG | Virgin Islands, British | VIRGIN ISLANDS (BRITISH) | USD — US Dollar |
+| VI | Virgin Islands, U.S. | VIRGIN ISLANDS (U.S.) | USD — US Dollar |
+
+The initial strict-name mismatch list had 31 rows. The full 249-row pass found these seven additional aliases, so the complete reviewed crosswalk now contains **38 explicit name mappings**.
+
 ## Review notes
 
-- **31/31** previously unmatched catalog names now have an explicit alpha-2-to-SIX-entity crosswalk in this document.
+- **38** explicit country-name aliases are now documented across the initial and additional crosswalk sections.
 - The two Congo entries are kept distinct: `CD → CDF` and `CG → XAF`.
 - The two Korea entries are kept distinct: `KP → KPW` and `KR → KRW`.
 - Niger (`NE`) is matched to `NIGER (THE) → XOF`, not Nigeria.
