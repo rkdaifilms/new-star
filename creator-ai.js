@@ -40,11 +40,29 @@ async function sendMessage(){const text=prompt.value.trim();if(!text||busy)retur
 send.addEventListener("click",sendMessage);
 prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage();}});
 document.querySelectorAll("[data-starter]").forEach(btn=>btn.addEventListener("click",()=>{prompt.value=btn.dataset.starter;prompt.focus();}));
-async function startRecording(){if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){voiceStatus.textContent="इस browser में audio recording उपलब्ध नहीं है। आप लिखकर भेज सकते हैं।";return;}try{stream=await navigator.mediaDevices.getUserMedia({audio:true});const options=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"].map(mimeType=>({mimeType}));const supported=options.find(o=>MediaRecorder.isTypeSupported(o.mimeType));recorder=new MediaRecorder(stream,supported||{});chunks=[];recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};recorder.onstop=async()=>{recording=false;stopVoice.hidden=true;voice.disabled=false;voice.textContent="🎙️";voice.setAttribute("aria-label","माइक से बोलें");stream?.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});if(blob.size>7*1024*1024){voiceStatus.textContent="Recording is too large. Please record a shorter message.";if(pendingSendAfterTranscription){pendingSendAfterTranscription=false;send.disabled=false;}return;}voiceStatus.textContent="Detecting spoken language and transcribing…";try{const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(blob);});const result=await invoke({action:"transcribe",audio:base64,mimeType:blob.type||"audio/webm"});lastLanguage=result.language||lastLanguage;prompt.value=result.transcript||"";voiceStatus.textContent=result.transcript?"आवाज़ टेक्स्ट में बदल गई। "+(pendingSendAfterTranscription?"अब AI को भेज रहे हैं…":"जाँचकर नीचे Send दबाएँ।"):"कोई आवाज़ समझ नहीं आई। फिर बोलकर कोशिश करें।";prompt.focus();if(pendingSendAfterTranscription){pendingSendAfterTranscription=false;if(prompt.value.trim())await sendMessage();else send.disabled=false;}}catch(e){voiceStatus.textContent=e.message||"Voice transcription failed. You can type instead.";if(pendingSendAfterTranscription){pendingSendAfterTranscription=false;send.disabled=false;}}};
-recorder.start();recording=true;voice.textContent="■";voice.setAttribute("aria-label","रिकॉर्डिंग रोकें");stopVoice.hidden=false;voiceStatus.textContent="आपकी आवाज़ रिकॉर्ड हो रही है… भेजें दबाते ही रिकॉर्डिंग रुकेगी और ट्रांसक्रिप्शन AI को भेजा जाएगा। माइक दोबारा दबाकर भी रोक सकते हैं।";}catch(e){voiceStatus.textContent=e.name==="NotAllowedError"?"Microphone permission denied. Allow microphone access in browser settings.":(e.message||"Could not start microphone.");}}
-voice.addEventListener("click",()=>{if(recording){if(recorder?.state!=="inactive")recorder.stop();return;}startRecording();});\nstopVoice.addEventListener("click",()=>{if(recording&&recorder?.state!=="inactive")recorder.stop();});
-send.addEventListener("click",()=>{if(recording&&recorder?.state!=="inactive"){pendingSendAfterTranscription=true;send.disabled=true;voiceStatus.textContent="Recording stopped. Transcribing your message before sending…";recorder.stop();}});
-document.querySelectorAll("[data-starter]").forEach(btn=>btn.addEventListener("keydown",()=>{}));
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let speechRecognizer=null,recording=false;
+if(SpeechRecognition){
+  speechRecognizer=new SpeechRecognition();
+  speechRecognizer.continuous=false;
+  speechRecognizer.interimResults=false;
+  speechRecognizer.maxAlternatives=1;
+  speechRecognizer.onstart=()=>{recording=true;voice.textContent="■";stopVoice.hidden=false;voiceStatus.textContent="आपकी आवाज़ सुनी जा रही है…";};
+  speechRecognizer.onresult=event=>{
+    const transcript=event.results?.[0]?.[0]?.transcript?.trim()||"";
+    if(transcript){prompt.value=[prompt.value.trim(),transcript].filter(Boolean).join(" ");voiceStatus.textContent="आवाज़ टेक्स्ट में बदल गई। जाँचकर Send दबाएँ।";prompt.focus();}
+    else voiceStatus.textContent="आवाज़ समझ नहीं आई। फिर कोशिश करें।";
+  };
+  speechRecognizer.onerror=event=>{recording=false;stopVoice.hidden=true;voice.textContent="🎙️";voiceStatus.textContent=event.error==="not-allowed"?"Microphone permission denied.": "Voice typing पूरी नहीं हुई। फिर कोशिश करें।";};
+  speechRecognizer.onend=()=>{recording=false;stopVoice.hidden=true;voice.textContent="🎙️";};
+}
+function startRecording(){
+  if(!speechRecognizer){voiceStatus.textContent="इस browser में voice typing उपलब्ध नहीं है।";return;}
+  try{speechRecognizer.lang=selectedAppLanguage();speechRecognizer.start();}
+  catch(_){voiceStatus.textContent="Voice service व्यस्त है। थोड़ी देर बाद कोशिश करें।";}
+}
+voice.addEventListener("click",()=>{if(recording){speechRecognizer?.stop();return;}startRecording();});
+stopVoice.addEventListener("click",()=>{if(recording)speechRecognizer?.stop();});
 (async()=>{try{await session();const ready=await invoke({action:"status"});const textReady=Boolean(ready.providers?.gemini||ready.providers?.openai||ready.providers?.openrouter);status.textContent="";notice.textContent=textReady?"AI तैयार है। आप लिखकर या माइक से पूछ सकते हैं।":"AI सेवा अभी तैयार नहीं है। कृपया बाद में फिर कोशिश करें।"; }catch(e){status.textContent="";notice.textContent="AI सेवा अभी उपलब्ध नहीं है। कृपया थोड़ी देर बाद फिर कोशिश करें।";}if("speechSynthesis"in window)speechSynthesis.onvoiceschanged=()=>{};})();
-window.addEventListener("pagehide",()=>{if(recording&&recorder?.state!=="inactive")recorder.stop();stream?.getTracks().forEach(t=>t.stop());});
+window.addEventListener("pagehide",()=>{if(recording)speechRecognizer?.stop();});
 })();
