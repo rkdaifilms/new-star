@@ -17,7 +17,7 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class NativeGamingUiState(
-    val title: String = "",
+    val title: String = "New Star Gaming LIVE",
     val preparing: Boolean = false,
     val streaming: Boolean = false,
     val micAvailable: Boolean = false,
