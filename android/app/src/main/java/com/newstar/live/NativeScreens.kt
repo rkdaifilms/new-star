@@ -4747,7 +4747,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (item.role == "user") "You" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
-                        Text(item.content)
+                        Text(item.content, color = androidx.compose.ui.graphics.Color(0xFF263238))
                         if (item.role == "assistant") {
                             TextButton(
                                 enabled = !speaking && !busy,
