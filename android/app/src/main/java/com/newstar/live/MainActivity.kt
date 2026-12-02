@@ -2400,7 +2400,7 @@ private fun NativeHome(
     var expandedLongVideoId by remember { mutableStateOf<String?>(null) }
     val currentFeedVideo = visibleFeed.getOrNull(feedPagerState.currentPage)
     val currentVideoIsShort = currentFeedVideo?.type?.equals("long", true) == false
-    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort
+    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null
     androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
         expandedLongVideoId = null
     }
@@ -3213,7 +3213,7 @@ private fun NativeVideoCard(
                 // real actions on top of the video instead of below a clipped player.
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = if (fullScreenShorts) 24.dp else 92.dp),
+                        .padding(end = 8.dp, bottom = if (fullScreenShorts || onExitLongFullscreen != null) 24.dp else 92.dp),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
