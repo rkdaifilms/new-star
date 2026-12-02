@@ -219,6 +219,27 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Too many requests. Please wait one minute and try again." }, 429, headers);
   }
 
+  const requestedConversationId = typeof body.conversation_id === "string" ? body.conversation_id.trim() : "";
+  const validConversationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (requestedConversationId && !validConversationId.test(requestedConversationId)) {
+    return json({ ok: false, error: "Conversation ID is invalid." }, 400, headers);
+  }
+  let conversationId = requestedConversationId || crypto.randomUUID();
+  if (requestedConversationId) {
+    const { data: ownedConversation, error: ownershipError } = await admin
+      .from("new_star_ai_conversations")
+      .select("id")
+      .eq("id", requestedConversationId)
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    if (ownershipError) {
+      return json({ ok: false, error: "Conversation history could not be checked." }, 503, headers);
+    }
+    if (!ownedConversation) {
+      return json({ ok: false, error: "Conversation not found for this account." }, 404, headers);
+    }
+  }
+
   const systemPrompt = body.mode === "help" ? NEW_STAR_HELP_SYSTEM_PROMPT : NEW_STAR_AI_SYSTEM_PROMPT;
   // Free-only external fallback order: Gemini free tier, then OpenRouter's free-model router.
   const providers = [
@@ -239,7 +260,29 @@ Deno.serve(async (req: Request) => {
   for (const provider of providers) {
     try {
       const answer = await provider.run(provider.key, messages, systemPrompt);
-      return json({ ok: true, provider: provider.name, answer }, 200, headers);
+      const latestUserMessage = messages[messages.length - 1].content;
+      const { error: conversationError } = await admin
+        .from("new_star_ai_conversations")
+        .upsert({
+          id: conversationId,
+          user_id: userData.user.id,
+          title: latestUserMessage.slice(0, 100),
+          updated_at: new Date().toISOString()
+        }, { onConflict: "id" });
+      let historySaved = !conversationError;
+      if (!conversationError) {
+        const { error: messageError } = await admin
+          .from("new_star_ai_messages")
+          .insert([
+            { conversation_id: conversationId, user_id: userData.user.id, role: "user", content: latestUserMessage, provider: provider.name },
+            { conversation_id: conversationId, user_id: userData.user.id, role: "assistant", content: answer, provider: provider.name }
+          ]);
+        historySaved = !messageError;
+        if (messageError) console.error("AI history message save failed:", messageError.code || "DB_ERROR");
+      } else {
+        console.error("AI history conversation save failed:", conversationError.code || "DB_ERROR");
+      }
+      return json({ ok: true, provider: provider.name, answer, conversation_id: conversationId, history_saved: historySaved }, 200, headers);
     } catch (error) {
       // Never log prompts, provider responses, or API keys.
       failedProviders.push(`${provider.name}:${error instanceof Error ? error.message : "UNKNOWN"}`);
