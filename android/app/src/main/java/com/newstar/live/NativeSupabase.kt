@@ -365,7 +365,7 @@ object NativeSupabase {
         )
     }
 
-    suspend fun sendPasswordRecovery(email: String, codeChallenge: String? = null) = withContext(Dispatchers.IO) {
+    suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
         // Recovery OTP is sent only for an existing account; no user is created here.
         request(
             "POST",
