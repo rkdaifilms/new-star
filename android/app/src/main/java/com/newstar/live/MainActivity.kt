@@ -1720,6 +1720,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
+    val creatorVideoListState = rememberLazyListState()
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
     var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
@@ -2057,9 +2058,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = creatorVideoListState,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(visibleVideos) { row ->
+                    items(visibleVideos, key = { it.optString("id") }) { row ->
                         val id = row.optString("id")
                         val nativeVideo = NativeVideo(
                             id = id,
@@ -2072,7 +2074,12 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             type = row.optString("video_type").ifBlank { "short" },
                             userId = creatorId
                         )
-                        NativeVideoCard(nativeVideo, session)
+                        NativeVideoCard(
+                            video = nativeVideo,
+                            session = session,
+                            isActive = visibleVideos.indexOf(row) == creatorVideoListState.firstVisibleItemIndex,
+                            showPlayerControls = false
+                        )
                     }
                     if (visibleVideos.isEmpty()) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
@@ -2251,6 +2258,7 @@ private fun NativeSharedVideoScreen(
                         video = item,
                         session = session,
                         isActive = itemIndex == videoListState.firstVisibleItemIndex,
+                        showPlayerControls = false,
                         onOpenCreator = if (session != null) onOpenCreator else null
                     )
                 }
@@ -2761,6 +2769,7 @@ private fun NativeVideoCard(
     onExitFullScreenShorts: (() -> Unit)? = null,
     onOpenLongFullscreen: (() -> Unit)? = null,
     onExitLongFullscreen: (() -> Unit)? = null,
+    showPlayerControls: Boolean = true,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3107,7 +3116,7 @@ private fun NativeVideoCard(
                         factory = { ctx -> PlayerView(ctx).apply {
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
-                            useController = !immersive && !video.type.equals("long", true)
+                            useController = showPlayerControls && !immersive && !video.type.equals("long", true)
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
                             resizeMode = if (immersive && !video.type.equals("long", true))
@@ -3116,7 +3125,7 @@ private fun NativeVideoCard(
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
-                            view.useController = !immersive && !video.type.equals("long", true)
+                            view.useController = showPlayerControls && !immersive && !video.type.equals("long", true)
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
                             view.resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
