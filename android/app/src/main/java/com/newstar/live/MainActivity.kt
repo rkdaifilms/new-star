@@ -973,7 +973,7 @@ private fun NativeLiveDiscoveryScreen(session: NativeSession) {
                 val playback = room.optString("stream_playback_url")
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(room.optString("room_title").ifBlank { "New Star Live" },
+                        Text(room.optString("room_title").ifBlank { "New Star LIVE" },
                             style = MaterialTheme.typography.titleLarge)
                         val creator = creatorProfiles[room.optString("creator_id")]
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -2667,8 +2667,8 @@ private fun NativeHome(
                                     "Contact & Support" to "Contact",
                                     "Terms & Content Rules" to "Terms",
                                     "Privacy Policy" to "Privacy",
-                                    "LIVE" to "Live",
-                                    "Gaming LIVE" to "Gaming"
+                                    "New Star LIVE" to "Live",
+                                    "New Star Gaming LIVE" to "Gaming"
                                 ).filter { item ->
                                     NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
                                         NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
