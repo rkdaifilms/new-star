@@ -109,6 +109,35 @@ async function generateOpenAIImage(key: string, prompt: string, aspectRatio: str
   return { image, mimeType: "image/png" };
 }
 
+async function generateCloudflareFluxImage(accountId: string, apiToken: string, prompt: string, aspectRatio: string, imageSize: string) {
+  // Serverless image inference: Cloudflare hosts the GPU; New Star does not need a GPU VPS.
+  // FLUX.2 [klein] 9B accepts multipart form data and returns result.image as base64 PNG.
+  const maxDimension = imageSize === "4K" ? 1920 : imageSize === "2K" ? 1536 : 1024;
+  let width = maxDimension;
+  let height = maxDimension;
+  if (aspectRatio === "16:9") height = Math.max(256, Math.round(maxDimension * 9 / 16));
+  if (aspectRatio === "9:16") {
+    height = maxDimension;
+    width = Math.max(256, Math.round(maxDimension * 9 / 16));
+  }
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append("width", String(width));
+  form.append("height", String(height));
+  const response = await fetchWithTimeout(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/@cf/black-forest-labs/flux-2-klein-9b`,
+    { method: "POST", headers: { "Authorization": `Bearer ${apiToken}` }, body: form },
+    90000
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data?.success === false) {
+    throw new Error("CLOUDFLARE_FLUX:" + providerHttpError(response.status, data));
+  }
+  const image = data?.result?.image;
+  if (typeof image !== "string" || !image) throw new Error("CLOUDFLARE_FLUX_RETURNED_NO_IMAGE");
+  return { image, mimeType: "image/png" };
+}
+
 function normalizeGeminiContents(messages: ChatMessage[]) {
   const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
   for (const message of messages) {
@@ -370,12 +399,24 @@ Deno.serve(async (req: Request) => {
     const imageSize = ["1K", "2K", "4K"].includes(body.imageSize) ? body.imageSize : "1K";
     const geminiKey = firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY");
     const openaiKey = firstSecret("OPENAI_API_KEY", "OPENAI_KEY");
-    if (!geminiKey && !openaiKey) return json({ ok: false, error: "Image generation is not configured. Add a Gemini or OpenAI provider key on the server." }, 503, headers);
+    const cloudflareAccountId = firstSecret("CLOUDFLARE_ACCOUNT_ID");
+    const cloudflareAiToken = firstSecret("CLOUDFLARE_AI_API_TOKEN", "CLOUDFLARE_API_TOKEN");
+    const cloudflareImageConfigured = Boolean(cloudflareAccountId && cloudflareAiToken);
+    if (!geminiKey && !openaiKey && !cloudflareImageConfigured) return json({ ok: false, error: "Image generation is not configured. Configure Cloudflare Workers AI or an existing Gemini/OpenAI provider on the server." }, 503, headers);
     const imageAdmin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: imageAllowed, error: imageLimitError } = await imageAdmin.rpc("consume_ai_gateway_rate_limit", { p_user_id: userData.user.id, p_limit: 20 });
     if (imageLimitError || imageAllowed !== true) return json({ ok: false, error: imageLimitError ? "Security rate-limit check unavailable." : "Too many requests. Please wait one minute." }, imageLimitError ? 503 : 429, headers);
 
     const failures: string[] = [];
+    if (cloudflareImageConfigured) {
+      try {
+        const result = await generateCloudflareFluxImage(cloudflareAccountId, cloudflareAiToken, prompt, aspectRatio, imageSize);
+        return json({ ok: true, ...result, provider: "cloudflare-workers-ai-flux-2-klein-9b" }, 200, headers);
+      } catch (error) {
+        failures.push("cloudflare-workers-ai:" + (error instanceof Error ? error.message : "UNKNOWN"));
+        console.error("AI image provider failed:", "cloudflare-workers-ai", error instanceof Error ? error.message : "unknown");
+      }
+    }
     if (geminiKey) {
       try {
         const result = await generateGeminiImage(geminiKey, prompt, aspectRatio, imageSize);
@@ -406,6 +447,7 @@ Deno.serve(async (req: Request) => {
     const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY"));
     const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
     const openrouterConfigured = Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"));
+    const cloudflareWorkersAiConfigured = Boolean(firstSecret("CLOUDFLARE_ACCOUNT_ID") && firstSecret("CLOUDFLARE_AI_API_TOKEN", "CLOUDFLARE_API_TOKEN"));
     const selfHostedConfigured = Boolean(Deno.env.get("NEWSTAR_AI_API_URL")?.trim() && Deno.env.get("NEWSTAR_AI_SERVER_TOKEN")?.trim());
     return json({
       ok: true,
@@ -424,7 +466,8 @@ Deno.serve(async (req: Request) => {
         newStarSelfHosted: { configured: selfHostedConfigured, enabledForChat: selfHostedConfigured },
         openai: { configured: openaiConfigured, enabledForChat: openaiConfigured },
         gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured },
-        openrouter: { configured: openrouterConfigured, enabledForChat: false }
+        openrouter: { configured: openrouterConfigured, enabledForChat: false },
+        cloudflareWorkersAi: { configured: cloudflareWorkersAiConfigured, enabledForImages: cloudflareWorkersAiConfigured, imageModel: "@cf/black-forest-labs/flux-2-klein-9b" }
       },
       chatRotation: [
         ...(selfHostedConfigured ? ["newStarSelfHosted"] : []),
