@@ -893,7 +893,7 @@ private fun NativeRuntimeConfigBanner(config: JSONObject) {
 private fun NativeLiveDiscoveryScreen(session: NativeSession) {
     var rooms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
+    var error by remember(creatorId) { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var creatorProfiles by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var followingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -1808,18 +1808,18 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
 
 @Composable
 private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession, onMessage: () -> Unit) {
-    var profile by remember { mutableStateOf<JSONObject?>(null) }
-    var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var profile by remember(creatorId) { mutableStateOf<JSONObject?>(null) }
+    var videos by remember(creatorId) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var videosOffset by remember(creatorId) { mutableIntStateOf(0) }
     var videosHasMore by remember(creatorId) { mutableStateOf(false) }
     var videosLoadingMore by remember(creatorId) { mutableStateOf(false) }
-    var following by remember { mutableStateOf(false) }
-    var followRequestPending by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var following by remember(creatorId, session.userId) { mutableStateOf(false) }
+    var followRequestPending by remember(creatorId, session.userId) { mutableStateOf(false) }
+    var busy by remember(creatorId) { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var videoTab by remember(creatorId) { mutableStateOf("All") }
-    var locationName by remember { mutableStateOf("") }
-    var publicExtras by remember { mutableStateOf<JSONObject?>(null) }
+    var locationName by remember(creatorId) { mutableStateOf("") }
+    var publicExtras by remember(creatorId) { mutableStateOf<JSONObject?>(null) }
     var followerCount by remember(creatorId) { mutableIntStateOf(0) }
     var followingCount by remember(creatorId) { mutableIntStateOf(0) }
     var creatorVideoCount by remember(creatorId) { mutableIntStateOf(0) }
