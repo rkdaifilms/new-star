@@ -1,0 +1,59 @@
+name: Payout Reference Migration Test
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/validation/**"
+      - ".github/workflows/payout-reference-migration-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/validation/**"
+      - ".github/workflows/payout-reference-migration-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-migration-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: newstar_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d newstar_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: newstar_migration_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create disposable Supabase role and country fixtures
+        run: psql -v ON_ERROR_STOP=1 -f supabase/validation/fixtures/payout_reference_test_setup.sql
+      - name: Apply payout reference migrations
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202170000_add_multi_provider_country_payout_routes.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202173000_add_country_currency_reference.sql
+      - name: Exercise service-role schema and table access
+        run: psql -v ON_ERROR_STOP=1 -f supabase/validation/test_payout_reference_migrations.sql
+      - name: Run read-only payout reference readiness checks
+        run: psql -v ON_ERROR_STOP=1 -f supabase/validation/check_payout_reference_readiness.sql
