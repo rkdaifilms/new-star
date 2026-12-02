@@ -57,7 +57,7 @@ private fun nativeColor(value: String): Color = Color(AndroidColor.parseColor(va
 private fun safeNativeTextScale(value: String?): Float {
     val parsed = value?.toFloatOrNull()
     return if (parsed != null && parsed.isFinite() && parsed > 0f) {
-        parsed.coerceIn(0.9f, 1.25f)
+        parsed.coerceIn(0.8f, 1.4f)
     } else {
         1f
     }
@@ -112,7 +112,9 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
         )
     }
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, safeNativeTextScale(textScale.toString()))) {
+    // Respect Android's accessibility font setting and multiply it by New Star's in-app scale.
+    val effectiveFontScale = (density.fontScale * safeNativeTextScale(textScale.toString())).coerceIn(0.75f, 2f)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, effectiveFontScale)) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }
