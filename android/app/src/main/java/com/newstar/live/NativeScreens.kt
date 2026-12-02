@@ -179,7 +179,7 @@ fun NativeAuthScreen(
                 scope.launch {
                     try {
                         if (signup) {
-                            val result = NativeSupabase.signUp(email.trim(), password, referrerId)
+                            val result = NativeGoogleOAuth.signUpCreator(context, email.trim(), password, referrerId)
                             if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
                             val access = result.optString("access_token")
                             if (access.isBlank()) message = "Account बन गया। Verification Email खोलकर पुष्टि करें, फिर Login करें।"
