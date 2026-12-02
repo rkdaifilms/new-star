@@ -4526,173 +4526,17 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     fun currentAppLanguage(): String =
         context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE)
             .getString("language", "hi")?.takeIf { it.isNotBlank() } ?: "hi"
+
     var prompt by remember { mutableStateOf(initialPrompt) }
     var messages by remember { mutableStateOf<List<NativeAiMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var voiceStatus by remember { mutableStateOf("माइक दबाकर बोलें। रिकॉर्डिंग रोकने पर आवाज़ टेक्स्ट में बदलेगी।") }
-    var recording by remember { mutableStateOf(false) }
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var recordingFile by remember { mutableStateOf<File?>(null) }
-    var generatedImage by remember { mutableStateOf<Bitmap?>(null) }
-    var generatedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var generatedImageMime by remember { mutableStateOf("image/png") }
-    var imageRatio by remember { mutableStateOf("16:9") }
-    var imageSize by remember { mutableStateOf("1K") }
-    var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var speaking by remember { mutableStateOf(false) }
-    var speakingFile by remember { mutableStateOf<File?>(null) }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val microphonePermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            try {
-                val file = File(context.cacheDir, "creator-ai-voice-${System.currentTimeMillis()}.m4a")
-                val activeRecorder = MediaRecorder().apply {
-                    setAudioSource(MediaRecorder.AudioSource.MIC)
-                    setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                    setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                    setAudioEncodingBitRate(96_000)
-                    setAudioSamplingRate(44_100)
-                    setMaxDuration(60_000)
-                    setMaxFileSize(6_500_000L)
-                    setOutputFile(file.absolutePath)
-                    prepare()
-                    start()
-                }
-                recorder = activeRecorder
-                recordingFile = file
-                recording = true
-                voiceStatus = "रिकॉर्डिंग चालू है… अधिकतम 60 सेकंड। रोकने के लिए Stop recording दबाएँ।"
-                error = ""
-            } catch (e: Exception) {
-                recorder?.runCatching { stop() }
-                recorder?.release()
-                recorder = null
-                recording = false
-                voiceStatus = "माइक रिकॉर्डिंग शुरू नहीं हुई।"
-                error = e.message ?: "Microphone recording शुरू नहीं हो सकी।"
-            }
-        } else {
-            voiceStatus = "माइक अनुमति नहीं मिली। आप लिखकर भी AI से पूछ सकते हैं।"
-        }
-    }
-
-    fun stopAndTranscribe() {
-        val activeRecorder = recorder ?: return
-        val file = recordingFile
-        recorder = null
-        recording = false
-        try {
-            activeRecorder.stop()
-        } catch (e: Exception) {
-            error = "रिकॉर्डिंग बहुत छोटी थी या आवाज़ रिकॉर्ड नहीं हुई। फिर कोशिश करें।"
-            voiceStatus = error
-        } finally {
-            activeRecorder.release()
-        }
-        if (file == null || !file.exists() || file.length() < 256L) {
-            error = "रिकॉर्डिंग खाली है। माइक के पास बोलकर फिर कोशिश करें।"
-            return
-        }
-        voiceStatus = "आवाज़ को टेक्स्ट में बदला जा रहा है…"
-        busy = true
-        scope.launch {
-            try {
-                val encoded = withContext(Dispatchers.IO) {
-                    Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-                }
-                require(encoded.length <= 11_000_000) { "रिकॉर्डिंग बहुत बड़ी है। छोटा voice message रिकॉर्ड करें।" }
-                val response = NativeSupabase.invokeFunction(
-                    "ai-gateway",
-                    JSONObject()
-                        .put("action", "transcribe")
-                        .put("audio", encoded)
-                        .put("mimeType", "audio/mp4"),
-                    session
-                )
-                if (!response.optBoolean("ok")) {
-                    throw IllegalStateException(response.optString("error", "Voice transcription असफल हुई।"))
-                }
-                val transcript = response.optString("transcript").trim()
-                require(transcript.isNotBlank()) { "आवाज़ से कोई शब्द समझ नहीं आया।" }
-                prompt = transcript
-                voiceStatus = "आवाज़ टेक्स्ट में बदल गई। जाँचकर Ask AI दबाएँ।"
-                error = ""
-            } catch (e: Exception) {
-                error = e.message ?: "Voice transcription असफल हुई।"
-                voiceStatus = "आवाज़ समझ नहीं आई। आप दोबारा बोल सकते हैं या लिख सकते हैं।"
-            } finally {
-                withContext(Dispatchers.IO) { runCatching { file.delete() } }
-                recordingFile = null
-                busy = false
-            }
-        }
-    }
-
-    fun speakReply(text: String) {
-        if (busy || speaking) return
-        speaking = true
-        error = ""
-        scope.launch {
-            var audioFile: File? = null
-            try {
-                val response = NativeSupabase.invokeFunction(
-                    "ai-gateway",
-                    JSONObject().put("action", "speak").put("text", text),
-                    session
-                )
-                if (!response.optBoolean("ok")) {
-                    throw IllegalStateException(response.optString("error", "Spoken reply उपलब्ध नहीं है।"))
-                }
-                val encoded = response.optString("audio")
-                require(encoded.isNotBlank()) { "AI voice ने audio data नहीं लौटाया।" }
-                val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                audioFile = withContext(Dispatchers.IO) {
-                    File(context.cacheDir, "creator-ai-reply-${System.currentTimeMillis()}.audio").apply {
-                        writeBytes(bytes)
-                    }
-                }
-                speakingFile?.delete()
-                speakingFile = audioFile
-                audioPlayer?.runCatching { stop() }
-                audioPlayer?.release()
-                val player = MediaPlayer()
-                audioPlayer = player
-                player.setDataSource(audioFile.absolutePath)
-                player.setOnPreparedListener { it.start() }
-                player.setOnCompletionListener {
-                    it.release()
-                    if (audioPlayer === it) audioPlayer = null
-                    speaking = false
-                    voiceStatus = "AI का बोलकर जवाब पूरा हुआ।"
-                    audioFile?.delete()
-                    if (speakingFile == audioFile) speakingFile = null
-                }
-                player.setOnErrorListener { failed, _, _ ->
-                    failed.release()
-                    if (audioPlayer === failed) audioPlayer = null
-                    speaking = false
-                    error = "इस डिवाइस पर AI audio नहीं चल सका।"
-                    audioFile?.delete()
-                    if (speakingFile == audioFile) speakingFile = null
-                    true
-                }
-                player.prepareAsync()
-                voiceStatus = "AI जवाब बोल रहा है…"
-            } catch (e: Exception) {
-                audioFile?.delete()
-                speaking = false
-                error = e.message ?: "AI voice उपलब्ध नहीं है।"
-            }
-        }
-    }
 
     LaunchedEffect(session.userId) {
-        providerStatus = "AI सेवा की स्थिति जाँची जा रही है…"
+        providerStatus = "AI text सेवा की स्थिति जाँची जा रही है…"
         try {
             val status = NativeSupabase.invokeFunction(
                 "ai-gateway",
@@ -4704,47 +4548,36 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             val selfHosted = providers.optJSONObject("newStarSelfHosted")?.optBoolean("configured") == true
             val gemini = providers.optJSONObject("gemini")?.optBoolean("configured") == true
             val openai = providers.optJSONObject("openai")?.optBoolean("configured") == true
-            val cloudflareImages = providers.optJSONObject("cloudflareWorkersAi")?.optBoolean("enabledForImages") == true
-            val chatReady = selfHosted || gemini || openai
             val available = buildList {
-                if (selfHosted) add("New Star AI chat")
-                if (gemini) add("Gemini")
-                if (openai) add("OpenAI")
-                if (cloudflareImages) add("Cloudflare FLUX images")
+                if (selfHosted) add("New Star text model")
+                if (gemini) add("Gemini text fallback")
+                if (openai) add("OpenAI text fallback")
             }
-            providerSummary = if (available.isEmpty()) "AI chat/image provider अभी configured नहीं है।" else "Available: ${available.joinToString(" · ")}"
-            providerStatus = if (chatReady || cloudflareImages) "AI gateway connected" else "AI सेवा अभी तैयार नहीं है।"
+            providerSummary = if (available.isEmpty()) "कोई text model अभी configured नहीं है।" else "Text models: ${available.joinToString(" · ")}"
+            providerStatus = if (available.isNotEmpty()) "New Star AI text gateway connected" else "AI text सेवा अभी तैयार नहीं है।"
         } catch (e: Exception) {
             providerStatus = "AI status जाँच नहीं हो सकी।"
             providerSummary = e.message ?: "कृपया बाद में फिर कोशिश करें।"
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            recorder?.runCatching { stop() }
-            recorder?.release()
-            audioPlayer?.runCatching { stop() }
-            audioPlayer?.release()
-            speakingFile?.delete()
-            recordingFile?.delete()
-        }
-    }
-
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Text("New Star Creator Studio AI", style = MaterialTheme.typography.headlineSmall)
-        Text("AI chat · Images · Voice · Multilingual", style = MaterialTheme.typography.bodySmall)
+        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall)
+        Text("Text help · Stories · Search-style answers · Ideas · Titles · Hashtags · Descriptions",
+            style = MaterialTheme.typography.bodySmall)
         Text(providerStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        if (providerSummary.isNotBlank()) Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (providerSummary.isNotBlank()) {
+            Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Spacer(Modifier.height(8.dp))
-        Text("Creator tools", style = MaterialTheme.typography.titleSmall)
+        Text("Text tools", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "Give me 10 original video ideas for my channel." }, label = { Text("Video ideas") })
-            AssistChip(onClick = { prompt = "Write an engaging video title, description and hashtags for this topic: " }, label = { Text("Title & tags") })
+            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Search / Explain") })
+            AssistChip(onClick = { prompt = "मेरे विषय पर एक मौलिक कहानी लिखो: " }, label = { Text("Story") })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "Write an original short story about: " }, label = { Text("Story writer") })
-            AssistChip(onClick = { prompt = "Create a content plan for my next 7 videos about: " }, label = { Text("7-day plan") })
+            AssistChip(onClick = { prompt = "इस विषय के लिए आकर्षक title, description और hashtags लिखो: " }, label = { Text("Title & tags") })
+            AssistChip(onClick = { prompt = "इस विषय पर 10 नए content ideas दो: " }, label = { Text("Ideas") })
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -4757,65 +4590,20 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         Text(if (item.role == "user") "You" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
                         Text(item.content, color = androidx.compose.ui.graphics.Color(0xFF263238))
-                        if (item.role == "assistant") {
-                            TextButton(
-                                enabled = !speaking && !busy,
-                                onClick = { speakReply(item.content) }
-                            ) { Text("🔊 Read aloud") }
-                        }
-                    }
-                }
-            }
-            if (generatedImage != null) {
-                item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Image(
-                                bitmap = generatedImage!!.asImageBitmap(),
-                                contentDescription = "AI generated creator image",
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                            )
-                            Button(onClick = {
-                                val imageBytes = generatedImageBytes
-                                val imageMime = generatedImageMime
-                                if (imageBytes != null) scope.launch {
-                                    var insertedUri: Uri? = null
-                                    try {
-                                        val extension = NativeCreatorImagePolicy.extensionForMimeType(imageMime)
-                                        val values = ContentValues().apply {
-                                            put(MediaStore.Images.Media.DISPLAY_NAME, "new-star-creator-" + System.currentTimeMillis() + "." + extension)
-                                            put(MediaStore.Images.Media.MIME_TYPE, imageMime)
-                                            if (Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/New Star")
-                                        }
-                                        insertedUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                                            ?: throw IllegalStateException("Gallery में image save नहीं हो सकी।")
-                                        context.contentResolver.openOutputStream(insertedUri!!)?.use { output ->
-                                            output.write(imageBytes)
-                                            output.flush()
-                                        } ?: throw IllegalStateException("Image file लिखी नहीं जा सकी।")
-                                        error = "Original quality image Gallery के Pictures/New Star folder में save हो गई।"
-                                    } catch (e: Exception) {
-                                        insertedUri?.let { context.contentResolver.delete(it, null, null) }
-                                        error = e.message ?: "Image save नहीं हुई।"
-                                    }
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Save image to Gallery") }
-                        }
                     }
                 }
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        Text(voiceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = prompt,
-            onValueChange = { if (it.length <= 3500) prompt = it },
+            onValueChange = { if (it.length <= 6000) prompt = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("अपना सवाल या image prompt लिखें") },
+            label = { Text("अपना सवाल या टेक्स्ट काम लिखें") },
+            placeholder = { Text("कहानी, जानकारी, title, hashtags, description या कोई सवाल…") },
             minLines = 2,
             maxLines = 5,
-            enabled = !busy && !recording,
+            enabled = !busy,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
                 unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
@@ -4839,7 +4627,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFBDBDBD),
                     disabledContentColor = androidx.compose.ui.graphics.Color(0xFF424242)
                 ),
-                enabled = !busy && !recording && prompt.isNotBlank(),
+                enabled = !busy && prompt.isNotBlank(),
                 onClick = {
                     val text = prompt.trim()
                     val history = (messages + NativeAiMessage("user", text)).takeLast(10)
@@ -4864,104 +4652,20 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             error = e.message ?: "AI request असफल हुई।"
                             messages = messages.dropLast(1)
                             if (prompt.isBlank()) prompt = text
-                        } finally { busy = false }
+                        } finally {
+                            busy = false
+                        }
                     }
                 }
-            ) { Text(if (busy) "Working…" else "Ask AI") }
+            ) { Text(if (busy) "Working…" else "Send to AI") }
             OutlinedButton(
-                modifier = Modifier.weight(1f),
+                enabled = !busy,
+                onClick = { messages = emptyList(); prompt = ""; error = "" },
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
                     disabledContentColor = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
-                ),
-                enabled = !busy && !recording && prompt.isNotBlank(),
-                onClick = {
-                    val text = prompt.trim()
-                    busy = true
-                    error = ""
-                    generatedImage?.recycle()
-                    generatedImage = null
-                    generatedImageBytes = null
-                    scope.launch {
-                        try {
-                            require(text.length <= 1800) { "Image prompt 1,800 characters से छोटा रखें।" }
-                            val response = NativeSupabase.invokeFunction(
-                                "ai-gateway",
-                                JSONObject().put("action", "image").put("prompt", text)
-                                    .put("aspectRatio", imageRatio).put("imageSize", imageSize).put("language", currentAppLanguage()),
-                                session
-                            )
-                            if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "Image generation failed"))
-                            val encoded = response.optString("image")
-                            require(encoded.isNotBlank()) { "AI ने image data नहीं लौटाया।" }
-                            require(encoded.length <= NativeCreatorImagePolicy.MAX_BASE64_CHARS) {
-                                "Generated image बहुत बड़ी है। 1K या 2K चुनकर फिर कोशिश करें।"
-                            }
-                            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-                            require(bytes.size in 1..NativeCreatorImagePolicy.MAX_IMAGE_BYTES) {
-                                "Generated image का आकार समर्थित सीमा से बाहर है।"
-                            }
-                            val mime = NativeCreatorImagePolicy.normalizeMimeType(response.optString("mimeType"))
-                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                            require(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                                "Generated image का format पढ़ा नहीं जा सका।"
-                            }
-                            val previewOptions = BitmapFactory.Options().apply {
-                                inSampleSize = NativeCreatorImagePolicy.previewSampleSize(bounds.outWidth, bounds.outHeight, 1600)
-                                inPreferredConfig = Bitmap.Config.RGB_565
-                            }
-                            val preview = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, previewOptions)
-                                ?: throw IllegalStateException("Generated image preview decode नहीं हुई।")
-                            generatedImage?.recycle()
-                            generatedImage = preview
-                            generatedImageBytes = bytes
-                            generatedImageMime = mime
-                            prompt = ""
-                        } catch (e: Exception) {
-                            error = e.message ?: "Image generation असफल हुई।"
-                        } finally { busy = false }
-                    }
-                }
-            ) { Text("Create Image") }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (recording) {
-                    Button(
-                        onClick = { stopAndTranscribe() },
-                        enabled = !busy,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
-                            contentColor = androidx.compose.ui.graphics.Color.White
-                        )
-                    ) { Text("■ Stop recording") }
-                } else {
-                    OutlinedButton(
-                        enabled = !busy && !speaking,
-                        onClick = { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) },
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
-                            disabledContentColor = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
-                        )
-                    ) { Text("🎙️ Speak") }
-                }
-                Text(if (recording) "Recording · max 60 sec" else "Voice input", style = MaterialTheme.typography.bodySmall)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Aspect", style = MaterialTheme.typography.labelMedium)
-                FilterChip(selected = imageRatio == "16:9", onClick = { imageRatio = "16:9" }, label = { Text("16:9") })
-                FilterChip(selected = imageRatio == "9:16", onClick = { imageRatio = "9:16" }, label = { Text("9:16") })
-                FilterChip(selected = imageRatio == "1:1", onClick = { imageRatio = "1:1" }, label = { Text("1:1") })
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Size", style = MaterialTheme.typography.labelMedium)
-                FilterChip(selected = imageSize == "1K", onClick = { imageSize = "1K" }, label = { Text("1K") })
-                FilterChip(selected = imageSize == "2K", onClick = { imageSize = "2K" }, label = { Text("2K") })
-                FilterChip(selected = imageSize == "4K", onClick = { imageSize = "4K" }, label = { Text("4K") })
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { messages = emptyList(); generatedImage?.recycle(); generatedImage = null; generatedImageBytes = null; error = "" }, enabled = !busy && !recording) { Text("Clear") }
-            }
+                )
+            ) { Text("Clear") }
         }
     }
 }
