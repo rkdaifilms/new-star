@@ -15,6 +15,9 @@ end
 $$;
 
 create schema private authorization postgres;
+-- Simulate an existing installation where API roles already have schema USAGE.
+-- New migrations must not revoke this schema-wide privilege for unrelated objects.
+grant usage on schema private to public;
 
 create table public.country_catalog (
     iso2 character(2) primary key
