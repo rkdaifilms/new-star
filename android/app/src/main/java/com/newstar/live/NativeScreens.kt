@@ -4651,7 +4651,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (item.role == "user") "You" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
-                        Text(item.content, color = androidx.compose.ui.graphics.Color(0xFF263238))
+                        Text(item.content, color = androidx.compose.ui.graphics.Color(0xFFD32F2F))
                     }
                 }
             }
@@ -4667,9 +4667,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             maxLines = 5,
             enabled = !busy,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
-                unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFF263238),
-                disabledTextColor = androidx.compose.ui.graphics.Color(0xFF607D8B),
+                focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD32F2F),
+                disabledTextColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
                 focusedContainerColor = androidx.compose.ui.graphics.Color.White,
                 unfocusedContainerColor = androidx.compose.ui.graphics.Color.White,
                 disabledContainerColor = androidx.compose.ui.graphics.Color(0xFFF5F5F5),
