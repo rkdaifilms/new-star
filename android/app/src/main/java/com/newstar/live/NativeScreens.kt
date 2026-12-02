@@ -4045,6 +4045,21 @@ fun NativeGamingScreen(
         factory = remember(session.userId) { NativeGamingViewModel.Factory(session) }
     )
     val state by gamingViewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var sfuConfigured by remember(session.userId) { mutableStateOf<Boolean?>(null) }
+    var sfuMessage by remember(session.userId) { mutableStateOf("Cloudflare Realtime SFU status जाँची जा रही है…") }
+    var sfuChecking by remember(session.userId) { mutableStateOf(false) }
+    LaunchedEffect(session.userId) {
+        sfuChecking = true
+        try {
+            val health = NativeLiveRepository.getSfuHealth(session)
+            sfuConfigured = health.optBoolean("configured")
+            sfuMessage = health.optString("message", "SFU status प्राप्त हुआ।")
+        } catch (e: Exception) {
+            sfuConfigured = null
+            sfuMessage = e.message ?: "SFU status जाँचा नहीं जा सका।"
+        } finally { sfuChecking = false }
+    }
     val guestCameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         val cameraGranted = grants[android.Manifest.permission.CAMERA] == true ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -4142,6 +4157,32 @@ fun NativeGamingScreen(
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("New Star Gaming LIVE", style = MaterialTheme.typography.headlineSmall)
         Text("अपने Android फोन की स्क्रीन शेयर करके New Star पर Gaming LIVE शुरू करें। LIVE eligibility server पर जाँची जाएगी।")
+        Text(
+            when (sfuConfigured) {
+                true -> "Cloudflare Realtime SFU तैयार है।"
+                false -> "Cloudflare Realtime SFU credentials server पर configured नहीं हैं।"
+                null -> sfuMessage
+            },
+            color = if (sfuConfigured == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton(
+            enabled = !sfuChecking,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                sfuChecking = true
+                scope.launch {
+                    try {
+                        val health = NativeLiveRepository.getSfuHealth(session)
+                        sfuConfigured = health.optBoolean("configured")
+                        sfuMessage = health.optString("message", "SFU status प्राप्त हुआ।")
+                    } catch (e: Exception) {
+                        sfuConfigured = null
+                        sfuMessage = e.message ?: "SFU status जाँचा नहीं जा सका।"
+                    } finally { sfuChecking = false }
+                }
+            }
+        ) { Text(if (sfuChecking) "Checking SFU…" else "Check Gaming LIVE server") }
         OutlinedTextField(
             value = state.title,
             onValueChange = gamingViewModel::setTitle,
