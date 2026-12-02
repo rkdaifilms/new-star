@@ -4803,7 +4803,7 @@ private object NativeFeed {
 
         // A typed tab always uses a server-side type filter. The same direct query
         // remains the recovery path for an unavailable or empty recommendation RPC.
-        if (videoType.isNotBlank() || sourceRows.isEmpty()) {
+        if (!videoType.isNullOrBlank() || sourceRows.isEmpty()) {
             val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
