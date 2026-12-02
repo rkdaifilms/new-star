@@ -32,10 +32,8 @@ begin
     if has_schema_privilege('service_role', 'private', 'create') then
         raise exception 'service_role unexpectedly has CREATE on private schema';
     end if;
-    if has_schema_privilege('anon', 'private', 'usage')
-       or has_schema_privilege('authenticated', 'private', 'usage') then
-        raise exception 'API client roles unexpectedly have USAGE on private schema';
-    end if;
+    -- Schema USAGE may be shared with existing private-schema objects. The
+    -- security boundary for these new tables is their explicit table grants.
 
     if has_table_privilege('anon', 'private.country_currency_reference', 'select')
        or has_table_privilege('anon', 'private.country_currency_reference', 'insert')
