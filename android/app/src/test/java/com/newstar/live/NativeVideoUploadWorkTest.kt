@@ -7,7 +7,6 @@ import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
@@ -63,11 +62,11 @@ class NativeVideoUploadWorkTest {
         val uri = android.net.Uri.parse("content://com.newstar.test/video/1")
 
         NativeVideoUploadWork.enqueue(
-            context, uri, userId, "First", "Description", "General",
+            context, uri, userId, "First", "Description", "", "General",
             "public", "all", "video", "", null, "public"
         )
         NativeVideoUploadWork.enqueue(
-            context, uri, userId, "Second", "Description", "General",
+            context, uri, userId, "Second", "Description", "", "General",
             "public", "all", "video", "", null, "public"
         )
 
@@ -91,6 +90,7 @@ class NativeVideoUploadWorkTest {
             userId,
             "Cancel test",
             "",
+            "",
             "General",
             "public",
             "all",
@@ -108,5 +108,4 @@ class NativeVideoUploadWorkTest {
         assertTrue(infos.isNotEmpty())
         assertTrue(infos.all { it.state == WorkInfo.State.CANCELLED })
     }
-
 }

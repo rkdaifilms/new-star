@@ -4090,7 +4090,7 @@ fun NativeWalletScreen(session: NativeSession) {
 
             try {
                 val packageRows = NativeSupabase.get(
-                    "/rest/v1/coin_packages?select=id,code,coins,bonus_coins,amount_minor,currency,country_code,channel,active&active=eq.true&order=amount_minor.asc",
+                    "/rest/v1/coin_packages?select=id,code,coins,bonus_coins,amount_minor,currency,country_code,channel,active&active=eq.true&channel=eq.android&order=amount_minor.asc",
                     session
                 )
                 packages = (0 until packageRows.length()).mapNotNull { packageRows.optJSONObject(it) }
@@ -4123,6 +4123,25 @@ fun NativeWalletScreen(session: NativeSession) {
                 Text("Gross: $giftGross Coins")
                 Text("Your recorded net: $giftNet Coins")
                 Text("Platform fee: $giftFee Coins")
+                Text(
+                    "ये Gift आँकड़े Coins में हैं, नकद कमाई नहीं। इन्हें अपने-आप withdrawable cash में नहीं बदला जाता।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Ad monetization earnings", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Verified ad-revenue ledger अभी Wallet से जुड़ा नहीं है। इसलिए कोई अनुमानित ad cash balance नहीं दिखाया जा रहा।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Withdrawable cash: Not available yet", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Cash withdrawal तभी उपलब्ध होगा जब source earnings, country payout route और provider payment तीनों server पर verified हों।",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
         Text("Published Coin Packages", style = MaterialTheme.typography.titleLarge)
@@ -4183,7 +4202,10 @@ fun NativeWalletScreen(session: NativeSession) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(order.optString("provider").ifBlank { "Payment order" })
-                        Text(order.optString("currency") + " " + order.optString("amount_minor"))
+                        Text(formatNativeMinorAmount(
+                            order.optLong("amount_minor"),
+                            order.optString("currency")
+                        ))
                         Text("Status: " + order.optString("status"))
                         Text(order.optString("created_at"), style = MaterialTheme.typography.labelSmall)
                     }
