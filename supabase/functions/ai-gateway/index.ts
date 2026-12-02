@@ -406,24 +406,31 @@ Deno.serve(async (req: Request) => {
     const openaiConfigured = Boolean(firstSecret("OPENAI_API_KEY", "OPENAI_KEY"));
     const geminiConfigured = Boolean(firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"));
     const openrouterConfigured = Boolean(firstSecret("OPENROUTER_API_KEY", "OPENROUTER_KEY"));
+    const selfHostedConfigured = Boolean(Deno.env.get("NEWSTAR_AI_API_URL")?.trim() && Deno.env.get("NEWSTAR_AI_SERVER_TOKEN")?.trim());
     return json({
       ok: true,
       status: true,
       engine: {
-        name: "New Star AI Gateway",
+        name: "New Star AI Engine",
         apiLayer: "active",
+        selfHostedChatConfigured: selfHostedConfigured,
         independentNewStarFoundationModel: false,
-        modelServingOwnedByNewStar: false,
-        note: "New Star owns this authenticated API and routing layer; text generation is currently provided by configured external models."
+        modelServingOwnedByNewStar: selfHostedConfigured,
+        note: selfHostedConfigured
+          ? "New Star self-hosted inference is the primary chat engine; optional external providers are fallback only."
+          : "New Star AI gateway is active, but its self-hosted model runtime has not been configured."
       },
       providers: {
+        newStarSelfHosted: { configured: selfHostedConfigured, enabledForChat: selfHostedConfigured },
         openai: { configured: openaiConfigured, enabledForChat: openaiConfigured },
         gemini: { configured: geminiConfigured, enabledForChat: geminiConfigured },
         openrouter: { configured: openrouterConfigured, enabledForChat: false }
       },
-      chatRotation: ["gemini", "openai"].filter((name) =>
-        name === "gemini" ? geminiConfigured : openaiConfigured
-      )
+      chatRotation: [
+        ...(selfHostedConfigured ? ["newStarSelfHosted"] : []),
+        ...(geminiConfigured ? ["gemini"] : []),
+        ...(openaiConfigured ? ["openai"] : [])
+      ]
     }, 200, headers);
   }
 
@@ -458,7 +465,45 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: "Too many requests. Please wait one minute and try again." }, 429, headers);
   }
 
-  // OpenRouter is intentionally excluded from live chat rotation; Gemini and OpenAI are the verified providers.
+  const systemPrompt = body.mode === "help" ? NEW_STAR_HELP_SYSTEM_PROMPT : NEW_STAR_AI_SYSTEM_PROMPT;
+  const selfHostedBase = (Deno.env.get("NEWSTAR_AI_API_URL") || "").trim().replace(/\\/$/, "");
+  const selfHostedToken = (Deno.env.get("NEWSTAR_AI_SERVER_TOKEN") || "").trim();
+  const selfHostedFailures: string[] = [];
+
+  // Prefer New Star's own model runtime. External providers remain an optional fallback
+  // during rollout; no model-server secret is ever sent to Android.
+  if (selfHostedBase && selfHostedToken) {
+    try {
+      if (!selfHostedBase.startsWith("https://")) throw new Error("SELF_HOSTED_API_MUST_USE_HTTPS");
+      const response = await fetchWithTimeout(selfHostedBase + "/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + selfHostedToken,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "auto",
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...messages.map(message => ({ role: message.role, content: message.content }))
+          ],
+          temperature: 0.7,
+          max_tokens: 2048
+        })
+      }, 65000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error("SELF_HOSTED_HTTP_" + response.status);
+      const answer = data?.choices?.[0]?.message?.content;
+      if (typeof answer !== "string" || !answer.trim()) throw new Error("SELF_HOSTED_EMPTY_RESPONSE");
+      return json({ ok: true, provider: "new-star-self-hosted", model: data?.model || "auto", answer: answer.trim() }, 200, headers);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "UNKNOWN";
+      selfHostedFailures.push("new-star-self-hosted:" + reason);
+      console.error("New Star self-hosted AI unavailable:", reason);
+    }
+  }
+
+  // OpenRouter is intentionally excluded from live chat rotation; Gemini and OpenAI are optional fallbacks.
   const providers = [
     { name: "gemini", key: firstSecret("GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY", "GOOGLE_AI_API_KEY", "GOOGLE_API_KEY"), run: callGemini },
     { name: "openai", key: firstSecret("OPENAI_API_KEY", "OPENAI_KEY"), run: callOpenAI }
@@ -467,14 +512,15 @@ Deno.serve(async (req: Request) => {
   if (providers.length === 0) {
     return json({
       ok: false,
-      error: "No AI provider is configured on the server yet.",
-      code: "AI_PROVIDERS_NOT_CONFIGURED"
+      error: selfHostedFailures.length
+        ? "New Star self-hosted AI is temporarily unavailable. Please retry later."
+        : "No AI provider is configured on the server yet.",
+      code: selfHostedFailures.length ? "SELF_HOSTED_AI_UNAVAILABLE" : "AI_PROVIDERS_NOT_CONFIGURED",
+      attempted: selfHostedFailures
     }, 503, headers);
   }
 
-  const systemPrompt = body.mode === "help" ? NEW_STAR_HELP_SYSTEM_PROMPT : NEW_STAR_AI_SYSTEM_PROMPT;
-
-  const failedProviders: string[] = [];
+  const failedProviders: string[] = [...selfHostedFailures];
   for (const provider of providers) {
     try {
       const answer = await provider.run(provider.key, messages, systemPrompt);
