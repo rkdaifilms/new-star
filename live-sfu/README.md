@@ -6,7 +6,7 @@ This folder contains the New Star LIVE token API and a self-hosted LiveKit SFU d
 
 - Supabase Auth validates the Android user's access token at `/auth/v1/user`.
 - The API reads `live_rooms` with the server-only service-role key.
-- Only the room creator can receive a publisher token.
+- The room creator and admitted LIVE stage participants (host, guest, moderator) can receive publisher tokens; viewers can only subscribe.
 - A subscriber token is issued only after the room is marked live.
 - The API signs a short-lived (20 minute) LiveKit token. The API secret never goes into Android.
 - LiveKit carries realtime audio/video. Supabase remains the source of truth for room metadata, chat, gifts, and participants.
