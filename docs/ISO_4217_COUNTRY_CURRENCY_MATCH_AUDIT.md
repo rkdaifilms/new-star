@@ -76,6 +76,6 @@ This is an ISO-reference audit, not a recommendation that every listed currency 
 
 The 31 strict-name mismatches now have an explicit alpha-2-to-SIX-entity crosswalk in `docs/ISO_4217_REVIEWED_COUNTRY_CROSSWALK.md` (31/31 documented). This resolves the name-matching gap, but it does not complete the full 249-country currency audit.
 
-**Do not seed the currency table yet.** The remaining pre-seed review must reconcile all 249 catalog entries against List One, confirm ordinary currency rows versus fund codes, and review multiple-currency and no-universal-currency cases. Preserve the ISO numeric code as three characters (including leading zeros) and preserve the SIX minor-unit value exactly; “N.A.” must not be silently converted to zero.
+**Do not seed the currency table yet.** The 31 name mismatches are now documented in `docs/ISO_4217_REVIEWED_COUNTRY_CROSSWALK.md`. Before seeding, still reconcile the complete 249-row catalog, confirm ordinary currency rows versus fund codes, and review multiple-currency and no-universal-currency cases. Preserve the ISO numeric code as three characters (including leading zeros) and preserve the SIX minor-unit value exactly; “N.A.” must not be silently converted to zero.
 
 No database writes were made. No payout route was enabled. No payment provider, checkout, withdrawal, or transfer behavior was changed.
