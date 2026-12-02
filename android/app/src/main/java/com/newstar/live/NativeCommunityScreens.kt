@@ -237,12 +237,12 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                     val sfuHealth = NativeLiveRepository.getSfuHealth(session)
                     val useSfu = sfuHealth.optBoolean("configured")
                     if (useSfu) {
+                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
+                        createdPublisher = sfuPublisher
                         val confirmed = NativeSupabase.invokeFunction("cloudflare-live",
                             org.json.JSONObject().put("action", "confirm").put("room_id", preparedRoom)
                                 .put("camera_enabled", true).put("microphone_enabled", microphoneGranted), session)
                         if (!confirmed.optBoolean("ok")) throw IllegalStateException(confirmed.optString("error", "LIVE room confirm नहीं हुआ।"))
-                        val sfuPublisher = NativeSfuPublisher.start(context, preparedRoom, session, microphoneGranted)
-                        createdPublisher = sfuPublisher
                         roomId = preparedRoom
                         publisher = sfuPublisher
                         micEnabled = microphoneGranted
@@ -333,8 +333,8 @@ internal fun NativeLiveHostControls(session: NativeSession) {
             androidx.compose.ui.Modifier.padding(12.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
-            androidx.compose.material3.Text("Start Native Video LIVE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            androidx.compose.material3.Text("100% native Camera2 + WebRTC WHIP publishing to Cloudflare Stream. LIVE eligibility is verified by the server.")
+            androidx.compose.material3.Text("Start New Star LIVE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.Text("Start camera and microphone broadcast directly from New Star LIVE.")
             if (roomId == null) {
                 androidx.compose.material3.OutlinedTextField(
                     value = title, onValueChange = { title = it.take(120) },
