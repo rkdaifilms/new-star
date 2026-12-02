@@ -3,6 +3,8 @@ package com.newstar.live
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -26,8 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 /**
- * Device speech-to-text control for the native Inbox composer.
- * It never sends audio to New Star; recognized text is returned to the editable draft.
+ * Continuous segmented speech-to-text input.
+ * The recognizer may close an individual speech segment; while the user session
+ * remains active, the next segment starts automatically and appends its text.
  */
 @Composable
 internal fun NativeInboxVoiceInputButton(
@@ -36,8 +39,10 @@ internal fun NativeInboxVoiceInputButton(
 ) {
     val context = LocalContext.current
     val currentOnRecognized by rememberUpdatedState(onRecognized)
+    var sessionActive by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    val handler = remember { Handler(Looper.getMainLooper()) }
     val available = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val recognizer = remember(context, available) {
         if (available) SpeechRecognizer.createSpeechRecognizer(context) else null
@@ -45,7 +50,11 @@ internal fun NativeInboxVoiceInputButton(
 
     val startRecognition: () -> Unit = {
         val engine = recognizer
-        if (engine == null) {
+        if (!sessionActive) {
+            listening = false
+        } else if (engine == null) {
+            sessionActive = false
+            listening = false
             status = "इस डिवाइस पर voice typing उपलब्ध नहीं है।"
         } else {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -60,11 +69,16 @@ internal fun NativeInboxVoiceInputButton(
             }
             try {
                 listening = true
-                status = "सुन रहा है…"
+                status = "सुन रहा है… बोलते रहें।"
                 engine.startListening(intent)
             } catch (error: Exception) {
                 listening = false
-                status = error.message ?: "Voice typing शुरू नहीं हुई।"
+                if (sessionActive) {
+                    status = "Voice फिर शुरू हो रही है…"
+                    handler.postDelayed({ if (sessionActive) startRecognition() }, 900L)
+                } else {
+                    status = error.message ?: "Voice typing शुरू नहीं हुई।"
+                }
             }
         }
     }
@@ -72,8 +86,13 @@ internal fun NativeInboxVoiceInputButton(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startRecognition()
-        else status = "Voice typing के लिए Microphone permission चाहिए।"
+        if (granted) {
+            sessionActive = true
+            startRecognition()
+        } else {
+            sessionActive = false
+            status = "Voice typing के लिए Microphone permission चाहिए।"
+        }
     }
 
     DisposableEffect(recognizer) {
@@ -82,27 +101,36 @@ internal fun NativeInboxVoiceInputButton(
             engine.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: android.os.Bundle?) {
                     listening = true
-                    status = "सुन रहा है…"
+                    status = "सुन रहा है… बोलते रहें।"
                 }
                 override fun onBeginningOfSpeech() {
                     listening = true
+                    status = "सुन रहा है…"
                 }
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
-                    listening = false
-                    status = "आवाज़ को टेक्स्ट में बदल रहा है…"
+                    status = "आवाज़ समझ रहा है…"
                 }
                 override fun onError(error: Int) {
                     listening = false
-                    status = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "आवाज़ समझ नहीं आई। फिर कोशिश करें।"
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "कोई आवाज़ नहीं मिली। फिर कोशिश करें।"
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission नहीं मिली।"
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice service के लिए Internet जाँचें।"
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice service व्यस्त है। थोड़ी देर बाद कोशिश करें।"
-                        else -> "Voice typing पूरी नहीं हुई। फिर कोशिश करें।"
+                    if (sessionActive && error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                        status = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH,
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "सुन रहा है… बोलते रहें।"
+                            SpeechRecognizer.ERROR_NETWORK,
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice service reconnect हो रही है…"
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice service फिर शुरू हो रही है…"
+                            else -> "Voice फिर शुरू हो रही है…"
+                        }
+                        handler.postDelayed({ if (sessionActive) startRecognition() }, if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1100L else 500L)
+                    } else {
+                        sessionActive = false
+                        status = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            "Microphone permission नहीं मिली।"
+                        } else {
+                            "Voice typing रुक गई। फिर शुरू करने के लिए माइक दबाएँ।"
+                        }
                     }
                 }
                 override fun onResults(results: android.os.Bundle?) {
@@ -112,20 +140,23 @@ internal fun NativeInboxVoiceInputButton(
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
-                    if (recognized.isNotBlank()) {
-                        currentOnRecognized(recognized)
-                        status = "टेक्स्ट जुड़ गया — भेजने से पहले जाँच लें।"
+                    if (recognized.isNotBlank()) currentOnRecognized(recognized)
+                    if (sessionActive) {
+                        status = if (recognized.isBlank()) "सुन रहा है… बोलते रहें।" else "सुन रहा है… बोलते रहें।"
+                        handler.postDelayed({ if (sessionActive) startRecognition() }, 350L)
                     } else {
-                        status = "कोई टेक्स्ट नहीं मिला। फिर कोशिश करें।"
+                        status = if (recognized.isNotBlank()) "टेक्स्ट जुड़ गया।" else "कोई टेक्स्ट नहीं मिला।"
                     }
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {
-                    if (listening) status = "सुन रहा है…"
+                    if (sessionActive) status = "सुन रहा है… बोलते रहें।"
                 }
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
             })
         }
         onDispose {
+            sessionActive = false
+            handler.removeCallbacksAndMessages(null)
             runCatching { engine?.cancel() }
             runCatching { engine?.destroy() }
             listening = false
@@ -135,14 +166,17 @@ internal fun NativeInboxVoiceInputButton(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         IconButton(
             onClick = {
-                if (listening) {
+                if (sessionActive) {
+                    sessionActive = false
+                    handler.removeCallbacksAndMessages(null)
                     runCatching { recognizer?.stopListening() }
                     listening = false
-                    status = "आवाज़ प्रोसेस हो रही है…"
+                    status = "Voice typing रोक दी गई।"
                 } else if (ContextCompat.checkSelfPermission(
                         context, Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
                 ) {
+                    sessionActive = true
                     startRecognition()
                 } else {
                     permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -151,7 +185,7 @@ internal fun NativeInboxVoiceInputButton(
             enabled = enabled && available,
             modifier = Modifier.size(44.dp)
         ) {
-            Text(if (listening) "■" else "🎙️")
+            Text(if (sessionActive) "■" else "🎙️")
         }
         if (status.isNotBlank()) {
             Text(status, maxLines = 2, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
