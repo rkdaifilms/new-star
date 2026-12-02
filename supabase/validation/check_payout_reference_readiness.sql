@@ -48,10 +48,14 @@ begin
         raise exception 'Client role privileges unexpectedly granted on country_payout_provider_routes';
     end if;
 
+    if has_table_privilege('service_role', 'private.country_currency_reference', 'delete')
+       or has_table_privilege('service_role', 'private.country_payout_provider_routes', 'delete') then
+        raise exception 'service_role unexpectedly has hard-delete privileges on payout reference tables';
+    end if;
+
     if not has_table_privilege('service_role', 'private.country_currency_reference', 'select')
        or not has_table_privilege('service_role', 'private.country_currency_reference', 'insert')
        or not has_table_privilege('service_role', 'private.country_currency_reference', 'update')
-       or not has_table_privilege('service_role', 'private.country_currency_reference', 'delete')
        or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'select')
        or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'insert')
        or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'update')
