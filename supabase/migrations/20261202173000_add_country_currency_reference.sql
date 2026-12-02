@@ -30,8 +30,8 @@ create table if not exists private.country_currency_reference (
 create index if not exists country_currency_reference_currency_idx
     on private.country_currency_reference (currency_code, reference_status);
 
--- Keep the internal schema inaccessible to API client roles; allow server-side access only.
-revoke usage on schema private from public, anon, authenticated;
+-- Preserve existing schema-wide grants: private may contain unrelated existing objects.
+-- Restrict access to this new internal table at the table privilege layer below.
 grant usage on schema private to service_role;
 
 alter table private.country_currency_reference enable row level security;
