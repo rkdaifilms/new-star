@@ -2496,6 +2496,7 @@ private fun deleteNativeEditorTemp(context: Context, uri: Uri?) {
 fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Uri?>(null) }
+    var selectedAspectRatio by remember { mutableStateOf("9:16") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var hashtags by remember { mutableStateOf("") }
@@ -2541,6 +2542,7 @@ fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
                 description = savedDraft.optString("description")
                 hashtags = savedDraft.optString("hashtags")
                 category = savedDraft.optString("category", "General")
+                selectedAspectRatio = savedDraft.optString("aspect_ratio_setting", "9:16").takeIf { it in setOf("9:16", "16:9") } ?: "9:16"
             }
             when (info.state) {
                 WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
@@ -2697,6 +2699,7 @@ fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
                 sourceDurationSeconds = ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
                 sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                selectedAspectRatio = if (sourceWidth >= sourceHeight) "16:9" else "9:16"
                 require(sourceDurationSeconds > 0 && sourceWidth > 0 && sourceHeight > 0) { "वीडियो की अवधि या resolution पढ़ नहीं सके।" }
                 require(sourceDurationSeconds <= NativeVideoUploadPolicy.MAX_VIDEO_DURATION_SECONDS) {
                     "Gallery और Camera दोनों से अधिकतम 10 मिनट का वीडियो अपलोड हो सकता है।"
@@ -2749,6 +2752,7 @@ fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
                 description = draft.optString("description")
                 hashtags = draft.optString("hashtags")
                 category = draft.optString("category", "General")
+                selectedAspectRatio = draft.optString("aspect_ratio_setting", "9:16").takeIf { it in setOf("9:16", "16:9") } ?: "9:16"
                 visibility = draft.optString("visibility", "public")
                 audienceType = draft.optString("audience_type", "all")
                 mediaKind = draft.optString("media_kind", "video")
@@ -3354,8 +3358,23 @@ fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
             enabled = !uploading
         )
         OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("4. Description") }, minLines = 2, enabled = !uploading)
+        Text("5. Video Format", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = selectedAspectRatio == "9:16",
+                onClick = { selectedAspectRatio = "9:16" },
+                enabled = !uploading,
+                label = { Text("Short Video · 9:16") }
+            )
+            FilterChip(
+                selected = selectedAspectRatio == "16:9",
+                onClick = { selectedAspectRatio = "16:9" },
+                enabled = !uploading,
+                label = { Text("Long Video · 16:9") }
+            )
+        }
         Text(
-            "5. Video Size · " + (videoInfoDetails.lineSequence().firstOrNull { it.startsWith("File size:") }?.removePrefix("File size: ") ?: "वीडियो चुनने के बाद अपने आप दिखेगा"),
+            "File size · " + (videoInfoDetails.lineSequence().firstOrNull { it.startsWith("File size:") }?.removePrefix("File size: ") ?: "वीडियो चुनने के बाद दिखेगा"),
             style = MaterialTheme.typography.bodySmall
         )
         Text("6. Video Privacy", style = MaterialTheme.typography.titleSmall)
@@ -3480,7 +3499,8 @@ fun NativeUploadScreen(session: NativeSession, onPublished: () -> Unit = {}) {
                     mediaKind,
                     affiliateLink,
                     selectedLocation?.toString(),
-                    locationVisibility
+                    locationVisibility,
+                    selectedAspectRatio
                 )
                 uploading = true
                 hasRecoverableUpload = true
@@ -3816,7 +3836,7 @@ internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String, hashtags: String,
         category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
-        location: JSONObject?, locationVisibility: String,
+        location: JSONObject?, locationVisibility: String, selectedAspectRatio: String,
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
@@ -3847,7 +3867,7 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
         } finally { retriever.release() }
-        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationSecondsExact)
+        val videoType = NativeVideoUploadPolicy.videoTypeForFormat(durationSecondsExact, selectedAspectRatio)
         val duration = kotlin.math.ceil(durationSecondsExact).toInt()
         require(width > 0 && height > 0) { "वीडियो metadata अमान्य है।" }
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -3927,6 +3947,7 @@ internal object NativeVideoUploader {
             put("affiliate_link", affiliateLink)
             put("location", location ?: JSONObject.NULL)
             put("location_visibility", locationVisibility)
+            put("aspect_ratio_setting", selectedAspectRatio)
             put("duration", duration)
             put("width", width)
             put("height", height)
@@ -3942,6 +3963,7 @@ internal object NativeVideoUploader {
         draft.put("affiliate_link", affiliateLink)
         draft.put("location", location ?: JSONObject.NULL)
         draft.put("location_visibility", locationVisibility)
+        draft.put("aspect_ratio_setting", selectedAspectRatio)
         NativeUploadDraftStore.save(context, session.userId, draft)
         var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size, session)
         require(offset in 0L..size) { "Supabase Storage ने upload का अमान्य resume offset दिया।" }
@@ -4077,7 +4099,7 @@ internal object NativeVideoUploader {
             put("video_type", videoType)
             put("visibility", visibility); put("audience_type", audienceType)
             put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
-            put("aspect_ratio_setting", "original")
+            put("aspect_ratio_setting", selectedAspectRatio)
             put("quality_preference", "original"); put("source_quality", "${width}x$height")
             put("frame_fit", "contain")
             put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
