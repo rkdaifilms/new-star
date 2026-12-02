@@ -4547,11 +4547,11 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             val providers = status.optJSONObject("providers") ?: JSONObject()
             val selfHosted = providers.optJSONObject("newStarSelfHosted")?.optBoolean("configured") == true
             val gemini = providers.optJSONObject("gemini")?.optBoolean("configured") == true
-            val openai = providers.optJSONObject("openai")?.optBoolean("configured") == true
+            val openrouter = providers.optJSONObject("openrouter")?.optBoolean("configured") == true
             val available = buildList {
                 if (selfHosted) add("New Star text model")
-                if (gemini) add("Gemini text fallback")
-                if (openai) add("OpenAI text fallback")
+                if (gemini) add("Gemini free text")
+                if (openrouter) add("OpenRouter free text")
             }
             providerSummary = if (available.isEmpty()) "कोई text model अभी configured नहीं है।" else "Text models: ${available.joinToString(" · ")}"
             providerStatus = if (available.isNotEmpty()) "New Star AI text gateway connected" else "AI text सेवा अभी तैयार नहीं है।"
