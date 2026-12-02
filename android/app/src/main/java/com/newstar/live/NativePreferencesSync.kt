@@ -18,7 +18,7 @@ internal object NativePreferencesSync {
         "gold", "teal", "cyan", "indigo", "lavender", "mint", "emerald", "ruby",
         "amber", "coral", "slate", "coffee", "plum", "sakura", "neon", "sand", "aurora"
     )
-    val textScales = setOf("0.9", "1", "1.1", "1.2", "1.25")
+    val textScales = setOf("0.8", "0.9", "1", "1.1", "1.2", "1.3", "1.4")
 
     fun validString(source: JSONObject, key: String, allowed: Set<String>): String? {
         val value = source.optString(key).takeIf { it.isNotBlank() } ?: return null
