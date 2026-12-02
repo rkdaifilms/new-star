@@ -3188,8 +3188,13 @@ private fun NativeVideoCard(
                             androidx.compose.foundation.gestures.detectTapGestures(
                                 onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
                                 onDoubleTap = {
-                                    if (immersive) onExitLongFullscreen?.invoke()
-                                    else onOpenLongFullscreen?.invoke()
+                                    if (immersive) {
+                                        longPlayerControlsVisible = true
+                                        onExitLongFullscreen?.invoke()
+                                    } else {
+                                        longPlayerControlsVisible = true
+                                        onOpenLongFullscreen?.invoke()
+                                    }
                                 }
                             )
                         }
