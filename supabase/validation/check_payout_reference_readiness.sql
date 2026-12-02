@@ -58,8 +58,7 @@ begin
        or not has_table_privilege('service_role', 'private.country_currency_reference', 'update')
        or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'select')
        or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'insert')
-       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'update')
-       then
+       or not has_table_privilege('service_role', 'private.country_payout_provider_routes', 'update') then
         raise exception 'service_role is missing required privileges on payout reference tables';
     end if;
 
