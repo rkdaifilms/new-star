@@ -4701,10 +4701,19 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             )
             if (!status.optBoolean("ok")) throw IllegalStateException(status.optString("error", "AI status unavailable"))
             val providers = status.optJSONObject("providers") ?: JSONObject()
-            val ready = listOf("Gemini" to providers.optBoolean("gemini"), "OpenAI" to providers.optBoolean("openai"))
-                .filter { it.second }.map { it.first }
-            providerSummary = if (ready.isEmpty()) "Chat/image provider configured नहीं है।" else "Configured: ${ready.joinToString(" · ")}"
-            providerStatus = if (ready.isEmpty()) "AI सेवा अभी तैयार नहीं है।" else "AI gateway connected"
+            val selfHosted = providers.optJSONObject("newStarSelfHosted")?.optBoolean("configured") == true
+            val gemini = providers.optJSONObject("gemini")?.optBoolean("configured") == true
+            val openai = providers.optJSONObject("openai")?.optBoolean("configured") == true
+            val cloudflareImages = providers.optJSONObject("cloudflareWorkersAi")?.optBoolean("enabledForImages") == true
+            val chatReady = selfHosted || gemini || openai
+            val available = buildList {
+                if (selfHosted) add("New Star AI chat")
+                if (gemini) add("Gemini")
+                if (openai) add("OpenAI")
+                if (cloudflareImages) add("Cloudflare FLUX images")
+            }
+            providerSummary = if (available.isEmpty()) "AI chat/image provider अभी configured नहीं है।" else "Available: ${available.joinToString(" · ")}"
+            providerStatus = if (chatReady || cloudflareImages) "AI gateway connected" else "AI सेवा अभी तैयार नहीं है।"
         } catch (e: Exception) {
             providerStatus = "AI status जाँच नहीं हो सकी।"
             providerSummary = e.message ?: "कृपया बाद में फिर कोशिश करें।"
