@@ -14,6 +14,7 @@ import android.widget.Toast
 import android.os.Bundle
 import android.os.Environment
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -446,6 +447,12 @@ private fun NativeApp(
     val scope = rememberCoroutineScope()
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
+    var settingsOriginPage by remember { mutableStateOf("Profile") }
+
+    val isSettingsFlowPage = page == "Settings" || page == "Developer Reports" || page == "Help Center"
+    BackHandler(enabled = isSettingsFlowPage) {
+        page = if (page == "Settings") settingsOriginPage else "Settings"
+    }
 
     LaunchedEffect(page, runtimeConfig.toString()) {
         val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
@@ -763,11 +770,17 @@ private fun NativeApp(
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
                 TextButton(
-                    onClick = { page = "Home" },
+                    onClick = {
+                        page = when (page) {
+                            "Settings" -> settingsOriginPage
+                            "Developer Reports", "Help Center" -> "Settings"
+                            else -> "Home"
+                        }
+                    },
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         containerColor = androidx.compose.ui.graphics.Color.Transparent
                     )
-                ) { Text("← Home") }
+                ) { Text(if (isSettingsFlowPage) "← Back" else "← Home") }
                 Spacer(Modifier.weight(1f))
                 Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
             }
@@ -866,7 +879,7 @@ private fun NativeApp(
                             finally { session = null; page = "Home" }
                         }
                     },
-                    onOpenSettings = { page = "Settings" },
+                    onOpenSettings = { settingsOriginPage = page; page = "Settings" },
                     onOpenMonetization = { page = "Monetization" },
                     onNavigate = { destination -> page = destination },
                     onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
