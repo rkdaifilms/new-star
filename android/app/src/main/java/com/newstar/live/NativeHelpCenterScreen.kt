@@ -57,7 +57,7 @@ data class NativeHelpReply(val answer: String, val conversationId: String?, val 
 class NativeHelpCenterRepository {
     suspend fun listConversations(session: NativeSession): List<NativeHelpConversation> {
         val rows = NativeSupabase.get(
-            "/rest/v1/new_star_ai_conversations?select=id,title,updated_at&order=updated_at.desc&limit=30",
+            "/rest/v1/new_star_ai_conversations?select=id,title,updated_at&title=like.%5BHelp%5D%25&order=updated_at.desc&limit=30",
             session
         )
         return buildList {
