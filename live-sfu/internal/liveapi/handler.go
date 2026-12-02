@@ -126,17 +126,20 @@ func (h *Handler) issueToken(w http.ResponseWriter, r *http.Request) {
 
 	roomName := "newstar-" + strings.ToLower(room.ID)
 	identity := user.ID
+	canPublish := input.Role == "publisher"
+	canSubscribe := true
+	canPublishData := true
 	grant := &auth.VideoGrant{
-		RoomJoin:     true,
-		Room:         roomName,
-		CanPublish:   input.Role == "publisher",
-		CanSubscribe: true,
-		CanPublishData: true,
+		RoomJoin:       true,
+		Room:           roomName,
+		CanPublish:     &canPublish,
+		CanSubscribe:   &canSubscribe,
+		CanPublishData: &canPublishData,
 	}
 	token := auth.NewAccessToken(h.cfg.LiveKitAPIKey, h.cfg.LiveKitAPISecret).
+		AddGrant(grant).
 		SetIdentity(identity).
-		SetValidFor(20 * time.Minute).
-		SetVideoGrant(grant)
+		SetValidFor(20 * time.Minute)
 	jwt, err := token.ToJWT()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "token_generation_failed")
