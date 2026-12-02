@@ -3547,18 +3547,68 @@ private fun NativeVideoCard(
                             .then(if (onOpenCreator != null && video.userId.isNotBlank()) Modifier.clickable { onOpenCreator(video.userId) } else Modifier),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
-                        if (creatorAvatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = creatorAvatarUrl,
-                                contentDescription = "Creator profile",
-                                modifier = Modifier.size(40.dp).clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                Modifier.size(40.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) { Text("👤") }
+                        Box(Modifier.size(48.dp)) {
+                            if (creatorAvatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = creatorAvatarUrl,
+                                    contentDescription = "Open creator profile",
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.Center)
+                                        .size(40.dp).clip(CircleShape)
+                                        .clickable(enabled = onOpenCreator != null && video.userId.isNotBlank()) {
+                                            onOpenCreator?.invoke(video.userId)
+                                        },
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    Modifier.align(androidx.compose.ui.Alignment.Center).size(40.dp)
+                                        .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable(enabled = onOpenCreator != null && video.userId.isNotBlank()) {
+                                            onOpenCreator?.invoke(video.userId)
+                                        },
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) { Text("👤") }
+                            }
+                            if (session != null && session.userId != video.userId && followLabel != "Following") {
+                                Surface(
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                                        .size(20.dp)
+                                        .clickable(enabled = !followBusy && followLabel != "Requested") {
+                                            val current = session
+                                            followBusy = true
+                                            followError = null
+                                            scope.launch {
+                                                try {
+                                                    when (followLabel) {
+                                                        "Request Follow" -> {
+                                                            NativeSupabase.post("/rest/v1/follow_requests",
+                                                                JSONObject().put("requester_id", current.userId)
+                                                                    .put("target_user_id", video.userId).put("status", "pending"), current)
+                                                            followLabel = "Requested"
+                                                        }
+                                                        "Following" -> Unit
+                                                        else -> {
+                                                            NativeSupabase.post("/rest/v1/followers",
+                                                                JSONObject().put("follower_id", current.userId)
+                                                                    .put("following_id", video.userId), current)
+                                                            followLabel = "Following"
+                                                        }
+                                                    }
+                                                } catch (e: Exception) {
+                                                    followError = e.message ?: "Follow update नहीं हुआ।"
+                                                } finally { followBusy = false }
+                                            }
+                                        },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ) {
+                                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "…" else "+",
+                                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.width(10.dp))
                         Column {
