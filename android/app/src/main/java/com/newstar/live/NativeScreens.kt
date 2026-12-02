@@ -4577,7 +4577,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     LaunchedEffect(session.userId) {
         try {
             val rows = NativeSupabase.get(
-                "/rest/v1/new_star_ai_conversations?select=id,title&order=updated_at.desc&limit=20",
+                "/rest/v1/new_star_ai_conversations?select=id,title&title=not.ilike.%5BHelp%5D%25&order=updated_at.desc&limit=20",
                 session
             )
             conversations = buildList {
@@ -4718,7 +4718,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             if (response.optBoolean("history_saved", false)) {
                                 try {
                                     val rows = NativeSupabase.get(
-                                        "/rest/v1/new_star_ai_conversations?select=id,title&order=updated_at.desc&limit=20",
+                                        "/rest/v1/new_star_ai_conversations?select=id,title&title=not.ilike.%5BHelp%5D%25&order=updated_at.desc&limit=20",
                                         session
                                     )
                                     conversations = buildList {
