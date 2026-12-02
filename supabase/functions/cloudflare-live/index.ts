@@ -954,7 +954,7 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, room_id: room.id, transport: "cloudflare_sfu" }, 200, headers);
   }
 
-  if (!accountId || cloudflareTokens.length === 0) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
+  if (action === "prepare" && (!accountId || cloudflareTokens.length === 0)) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
   if (action === "stop") {
     if (!body.room_id) return json({ error: "Room ID is required." }, 400, headers);
     const { data, error } = await admin.from("live_rooms").update({
