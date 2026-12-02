@@ -311,6 +311,25 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Text("Creator Monetization Hub और Wallet के native screens अलग से उपलब्ध हैं। Provider/payment setup केवल अधिकृत वयस्क account owner के माध्यम से होना चाहिए.")
         Text("07 · Ads & Policies", style = MaterialTheme.typography.titleLarge)
         Text("Website AdSense approval और Android AdMob integration अलग प्रक्रियाएँ हैं; अभी native Settings से कोई approval या earning verified नहीं है.")
+        Text("AdMob Configuration (Play Store release के लिए)", style = MaterialTheme.typography.titleMedium)
+        val admobAppIdConfigured = BuildConfig.ADMOB_APP_ID.isNotBlank()
+        val admobBannerConfigured = BuildConfig.ADMOB_BANNER_AD_UNIT_ID.isNotBlank()
+        val admobInterstitialConfigured = BuildConfig.ADMOB_INTERSTITIAL_AD_UNIT_ID.isNotBlank()
+        val admobRewardedConfigured = BuildConfig.ADMOB_REWARDED_AD_UNIT_ID.isNotBlank()
+        Text(
+            if (admobAppIdConfigured) "AdMob App ID: configured" else "AdMob App ID: अभी खाली है",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            "Banner: ${if (admobBannerConfigured) "configured" else "pending"} · " +
+                "Interstitial: ${if (admobInterstitialConfigured) "configured" else "pending"} · " +
+                "Rewarded: ${if (admobRewardedConfigured) "configured" else "pending"}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "यह केवल configuration slot है। अभी कोई Ads SDK initialize नहीं होता और कोई विज्ञापन नहीं दिखता। Play Store release से पहले AdMob App ID और Ad Unit IDs build environment में ADMOB_APP_ID, ADMOB_BANNER_AD_UNIT_ID, ADMOB_INTERSTITIAL_AD_UNIT_ID और ADMOB_REWARDED_AD_UNIT_ID नामों से सेट किए जा सकेंगे।",
+            style = MaterialTheme.typography.bodySmall
+        )
         Text("08 · Help & About", style = MaterialTheme.typography.titleLarge)
         Text("New Star Creator Hub · Native Android")
         OutlinedButton(onClick = onOpenHelpCenter, modifier = Modifier.fillMaxWidth()) {
