@@ -311,7 +311,6 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return
         if (uri.scheme != "com.newstar.live" || uri.host != "auth" || uri.path != "/callback") return
         val code = uri.getQueryParameter("code") ?: return
-        val state = uri.getQueryParameter("state") ?: return
         lifecycleScope.launch {
             val pending = NativeSessionStore.consumePendingOAuth(this@MainActivity)
             if (pending == null || pending.second.isBlank()) {
