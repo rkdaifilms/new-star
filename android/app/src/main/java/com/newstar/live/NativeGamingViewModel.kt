@@ -80,7 +80,7 @@ class NativeGamingViewModel(private val session: NativeSession) : ViewModel() {
     private val invitationsRefreshQueued = AtomicBoolean(false)
 
     fun setTitle(value: String) {
-        mutableState.update { it.copy(title = value) }
+        mutableState.update { it.copy(title = value.take(120)) }
     }
 
     fun beginPreparing() {
