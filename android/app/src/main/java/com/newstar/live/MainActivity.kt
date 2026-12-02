@@ -2114,7 +2114,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         NativeVideoCard(
                             video = nativeVideo,
                             session = session,
-                            isActive = expandedProfileVideo == null &&
+                            isActive = profileWatchVideo == null && expandedProfileVideo == null &&
                                 creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
                             profileShortOverlay = nativeVideo.type.equals("short", true),
@@ -2738,7 +2738,7 @@ private fun NativeHome(
                         beyondViewportPageCount = 0
                     ) { page ->
                         val video = visibleFeed[page]
-                        val active = feedPagerState.currentPage == page &&
+                        val active = watchVideo == null && feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
                         if (video.type.equals("long", true) && expandedLongVideoId == video.id) {
                             NativeVideoCard(
