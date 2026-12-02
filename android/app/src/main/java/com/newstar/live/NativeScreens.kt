@@ -381,7 +381,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
             }
-            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
+            val videoRows = NativeSupabase.get("/rest/v1/videos?select=id,caption,tags,visibility,video_url,category,video_type,likes_count,views_count,created_at,processing_status,music_copyright_status,music_copyright_strike,creator_monetization_excluded,copyright_scan_status&user_id=eq.$id&order=created_at.desc&limit=100", session)
             videos = (0 until videoRows.length()).mapNotNull { videoRows.optJSONObject(it) }
         } catch (e: Exception) { error = e.message ?: "Profile लोड नहीं हुई।" }
         finally { loading = false }
@@ -682,7 +682,34 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 filteredVideos.forEach { item ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.optString("caption").ifBlank { "Untitled video" })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    item.optString("caption").ifBlank { "Untitled video" },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                val copyrightFlag = item.optBoolean("music_copyright_strike") ||
+                                    item.optBoolean("creator_monetization_excluded") ||
+                                    item.optString("music_copyright_status") in setOf("quarantined", "needs_replacement") ||
+                                    item.optString("copyright_scan_status") == "match_found"
+                                if (copyrightFlag) {
+                                    Box(
+                                        modifier = Modifier.padding(start = 8.dp).size(18.dp)
+                                            .clip(CircleShape).background(androidx.compose.ui.graphics.Color.Red),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "C",
+                                            color = androidx.compose.ui.graphics.Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                             Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
                             Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
                             Text(item.optString("processing_status"))
