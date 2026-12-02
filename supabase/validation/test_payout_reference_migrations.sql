@@ -1,5 +1,15 @@
 -- Exercise only the disposable CI database. Never run this fixture against production.
--- Proves service_role can use the private schema and perform only the intended writes.
+-- Proves existing schema USAGE is preserved while new table grants stay isolated.
+do $
+begin
+    if not has_schema_privilege('anon', 'private', 'usage')
+       or not has_schema_privilege('authenticated', 'private', 'usage') then
+        raise exception 'Migration unexpectedly removed existing private schema USAGE';
+    end if;
+end
+$;
+
+-- Proves service_role can use the private schema and perform only intended writes.
 set role service_role;
 
 insert into private.country_currency_reference (
