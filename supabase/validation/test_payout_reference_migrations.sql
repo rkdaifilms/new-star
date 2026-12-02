@@ -1,13 +1,13 @@
 -- Exercise only the disposable CI database. Never run this fixture against production.
 -- Proves existing schema USAGE is preserved while new table grants stay isolated.
-do $
+do $block$
 begin
     if not has_schema_privilege('anon', 'private', 'usage')
        or not has_schema_privilege('authenticated', 'private', 'usage') then
         raise exception 'Migration unexpectedly removed existing private schema USAGE';
     end if;
 end
-$;
+$block$;
 
 -- Proves service_role can use the private schema and perform only intended writes.
 set role service_role;
@@ -55,7 +55,7 @@ $$;
 
 
 -- Check constraints reject malformed route metadata and invalid amount bounds.
-do $
+do $block$
 begin
     begin
         insert into private.country_payout_provider_routes (
@@ -112,6 +112,6 @@ begin
         null;
     end;
 end
-$;
+$block$;
 
 reset role;
