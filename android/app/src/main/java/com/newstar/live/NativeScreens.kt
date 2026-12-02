@@ -209,6 +209,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var followerProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var followingProfiles by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var followerListOffset by remember { mutableIntStateOf(0) }
+    var followingListOffset by remember { mutableIntStateOf(0) }
+    var followerListHasMore by remember { mutableStateOf(false) }
+    var followingListHasMore by remember { mutableStateOf(false) }
+    var followerListLoadingMore by remember { mutableStateOf(false) }
+    var followingListLoadingMore by remember { mutableStateOf(false) }
     var followerCount by remember { mutableIntStateOf(0) }
     var followingCount by remember { mutableIntStateOf(0) }
     var showFollowing by remember { mutableStateOf(false) }
@@ -301,6 +307,46 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             profileVideosLoadingMore = false
         }
     }
+    suspend fun loadMoreFollowProfiles(isFollowers: Boolean) {
+        val loadingMore = if (isFollowers) followerListLoadingMore else followingListLoadingMore
+        val hasMore = if (isFollowers) followerListHasMore else followingListHasMore
+        if (loadingMore || !hasMore) return
+        if (isFollowers) followerListLoadingMore = true else followingListLoadingMore = true
+        try {
+            val offset = if (isFollowers) followerListOffset else followingListOffset
+            val column = if (isFollowers) "follower_id" else "following_id"
+            val relation = if (isFollowers) "following_id=eq.${Uri.encode(session.userId)}" else "follower_id=eq.${Uri.encode(session.userId)}"
+            val rows = NativeSupabase.getRange(
+                "/rest/v1/followers?select=$column&$relation&order=$column",
+                session, offset, offset + 999
+            )
+            val ids = (0 until rows.length()).mapNotNull {
+                rows.optJSONObject(it)?.optString(column)?.takeIf { value -> value.isNotBlank() }
+            }.distinct()
+            val nextProfiles = if (ids.isEmpty()) emptyList() else {
+                val filter = Uri.encode("(" + ids.joinToString(",") + ")")
+                val response = NativeSupabase.get(
+                    "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url&user_id=in.$filter&limit=1000",
+                    session
+                )
+                (0 until response.length()).mapNotNull { response.optJSONObject(it) }
+            }
+            if (isFollowers) {
+                followerProfiles = followerProfiles + nextProfiles
+                followerListOffset += rows.length()
+                followerListHasMore = rows.length() == 1000
+            } else {
+                followingProfiles = followingProfiles + nextProfiles
+                followingListOffset += rows.length()
+                followingListHasMore = rows.length() == 1000
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Follow list लोड नहीं हुई।"
+        } finally {
+            if (isFollowers) followerListLoadingMore = false else followingListLoadingMore = false
+        }
+    }
+
     val videoManager: NativeProfileVideoManagementViewModel =
         viewModel(key = "profile-video-management-${session.userId}")
     val videoManagerState = videoManager.uiState
@@ -506,6 +552,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             }
             val followerRows = NativeSupabase.get("/rest/v1/followers?select=follower_id&following_id=eq.$id&limit=1000", session)
             val followerIds = (0 until followerRows.length()).mapNotNull { followerRows.optJSONObject(it)?.optString("follower_id")?.takeIf { value -> value.isNotBlank() } }.distinct()
+            followerListOffset = followerRows.length()
+            followerListHasMore = followerRows.length() == 1000
             followerCount = followerRows.length()
             var followerOffset = followerRows.length()
             while (followerRows.length() == 1000) {
@@ -523,6 +571,8 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
             val followingIds = (0 until followingRows.length()).mapNotNull {
                 followingRows.optJSONObject(it)?.optString("following_id")?.takeIf { value -> value.isNotBlank() }
             }.distinct()
+            followingListOffset = followingRows.length()
+            followingListHasMore = followingRows.length() == 1000
             followingProfiles = if (followingIds.isEmpty()) emptyList() else {
                 val idsFilter = Uri.encode("(" + followingIds.joinToString(",") + ")")
                 val rows = NativeSupabase.get(
@@ -1192,6 +1242,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                 }
                             }
                         }
+                        if (followingListHasMore) {
+                            OutlinedButton(enabled = !followingListLoadingMore,
+                                onClick = { scope.launch { loadMoreFollowProfiles(false) } }) {
+                                Text(if (followingListLoadingMore) "Loading…" else "Load more")
+                            }
+                        }
                     }
                 }
             },
@@ -1223,6 +1279,12 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                                     Text(follower.optString("full_name").ifBlank { follower.optString("username") })
                                     Text("@${follower.optString("username")}", style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
+                        }
+                        if (followerListHasMore) {
+                            OutlinedButton(enabled = !followerListLoadingMore,
+                                onClick = { scope.launch { loadMoreFollowProfiles(true) } }) {
+                                Text(if (followerListLoadingMore) "Loading…" else "Load more")
                             }
                         }
                     }
