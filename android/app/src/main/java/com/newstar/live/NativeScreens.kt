@@ -4563,7 +4563,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 if (openrouter) add("OpenRouter")
             }
             providerSummary = if (available.isEmpty()) {
-                "Gateway जवाब दे रहा है, लेकिन कोई free text provider chat के लिए configured/enabled नहीं है।"
+                "Gateway जवाब दे रहा है, लेकिन Gemini, OpenAI या OpenRouter में से कोई text provider configured/enabled नहीं है।"
             } else {
                 "Configured providers: ${available.joinToString(" · ")}. असली provider response Send दबाने पर जाँचा जाएगा।"
             }
