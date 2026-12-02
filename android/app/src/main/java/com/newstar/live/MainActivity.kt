@@ -2505,6 +2505,7 @@ private fun NativeHome(
     }
 
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
