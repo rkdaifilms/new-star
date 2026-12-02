@@ -2284,8 +2284,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         FilterChip(
                             selected = videoTab == tab,
                             onClick = { videoTab = tab },
-                            label = { Text("$tab (${when (tab) {
-                                "Shorts" -> videos.count { it.optString("video_type").equals("short", true) }
+                            label = { Text(tab) }
                                 "Long videos" -> videos.count { it.optString("video_type").equals("long", true) }
                                 else -> videos.size
                             }})") }
@@ -2326,7 +2325,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     if (visibleVideos.isEmpty()) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
                     }
-                    if (videoTab == "All" && videosHasMore) item {
+                    if (videosHasMore) item {
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !videosLoadingMore,
