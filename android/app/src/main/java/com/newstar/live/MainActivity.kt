@@ -314,10 +314,13 @@ class MainActivity : ComponentActivity() {
         val state = uri.getQueryParameter("state") ?: return
         lifecycleScope.launch {
             val pending = NativeSessionStore.consumePendingOAuth(this@MainActivity)
-            if (pending == null || pending.first != state) {
-                android.widget.Toast.makeText(this@MainActivity, "Google Login state verification failed.", android.widget.Toast.LENGTH_LONG).show()
+            if (pending == null || pending.second.isBlank()) {
+                android.widget.Toast.makeText(this@MainActivity, "Google Login session verifier नहीं मिला। दोबारा Login करें।", android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
+            // Supabase owns and validates OAuth state during its provider callback.
+            // The app's independent UUID is not the provider state; PKCE verifier
+            // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
                 syncPendingReferral(signedIn)
