@@ -938,15 +938,19 @@ Deno.serve(async (req: Request) => {
   if (action === "prepare-sfu") {
     if (!sfuConfigured) {
       return json({
-        error: "Cloudflare Realtime SFU is not configured. Add CLOUDFLARE_SFU_APP_ID and CLOUDFLARE_SFU_APP_SECRET in Supabase Edge Function secrets before starting Gaming LIVE.",
+        error: "Cloudflare Realtime SFU is not configured. Add CLOUDFLARE_SFU_APP_ID and CLOUDFLARE_SFU_APP_SECRET in Supabase Edge Function secrets before starting New Star LIVE.",
         required_secrets: ["CLOUDFLARE_SFU_APP_ID", "CLOUDFLARE_SFU_APP_SECRET"],
       }, 503, headers);
     }
     const title = typeof body.room_title === "string" ? body.room_title.trim().slice(0, 120) : "";
-    if (!title) return json({ error: "Enter a Gaming LIVE room title." }, 400, headers);
+    if (!title) return json({ error: "Enter a LIVE room title." }, 400, headers);
+    const roomType = body.room_type === "gaming" ? "gaming" : "live";
+    const streamMode = roomType === "gaming" ? "screen" : "camera";
+    const requestedSeats = Number(body.seat_capacity ?? (roomType === "gaming" ? 4 : 1));
+    const seatCapacity = [1, 4, 10].includes(requestedSeats) ? requestedSeats : (roomType === "gaming" ? 4 : 1);
     const { data: existing, error: readError } = await admin.from("live_rooms")
       .select("id,is_live").eq("creator_id", creatorId).maybeSingle();
-    if (readError) return json({ error: "Could not load your Gaming LIVE room." }, 500, headers);
+    if (readError) return json({ error: "Could not load your LIVE room." }, 500, headers);
     if (existing?.is_live) return json({ error: "You already have an active LIVE room. End it before starting another." }, 409, headers);
     const roomRecord = {
       creator_id: creatorId,
@@ -958,18 +962,18 @@ Deno.serve(async (req: Request) => {
       recording_status: "not_supported",
       started_at: null,
       ended_at: null,
-      stream_mode: "screen",
-      room_type: "gaming",
-      seat_capacity: 4,
+      stream_mode: streamMode,
+      room_type: roomType,
+      seat_capacity: seatCapacity,
       moderation_status: "active",
     };
     const { data: room, error: saveError } = await admin.from("live_rooms")
       .upsert(roomRecord, { onConflict: "creator_id" }).select("id").single();
     if (saveError || !room) {
-      console.error("Could not save SFU Gaming LIVE room:", saveError?.message);
-      return json({ error: "Could not create the Gaming LIVE room." }, 500, headers);
+      console.error("Could not save SFU LIVE room:", saveError?.message);
+      return json({ error: "Could not create the LIVE room." }, 500, headers);
     }
-    return json({ ok: true, room_id: room.id, transport: "cloudflare_sfu" }, 200, headers);
+    return json({ ok: true, room_id: room.id, transport: "cloudflare_sfu", room_type: roomType }, 200, headers);
   }
 
   if (action === "prepare" && (!accountId || cloudflareTokens.length === 0)) return json({ error: "Cloudflare Stream is not configured. Check the existing account-scoped Cloudflare tokens in Supabase." }, 503, headers);
