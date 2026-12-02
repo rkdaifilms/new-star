@@ -3175,7 +3175,7 @@ private fun NativeVideoCard(
                         factory = { ctx -> PlayerView(ctx).apply {
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
-                            useController = showPlayerControls && !immersive && !video.type.equals("long", true)
+                            useController = false
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
                             resizeMode = if (immersive && !video.type.equals("long", true))
@@ -3184,7 +3184,7 @@ private fun NativeVideoCard(
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
-                            view.useController = showPlayerControls && !immersive && !video.type.equals("long", true)
+                            view.useController = false
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
                             view.resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
