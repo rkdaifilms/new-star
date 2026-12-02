@@ -1050,6 +1050,16 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val inboxFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        disabledTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        cursorColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
+        focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB71C1C)
+    )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             voicePlayer?.release()
@@ -1626,7 +1636,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             onValueChange = { peerSearch = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Creator का नाम या @username खोजें") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         if (creatorResults.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1695,7 +1706,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         Text("Selected creator: " + (peerProfiles[peer]?.optString("full_name").orEmpty()
             .ifBlank { peerProfiles[peer]?.optString("username").orEmpty().ifBlank { peer } }))
         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text("Message") }, minLines = 2)
+            label = { Text("Message") }, minLines = 2, colors = inboxFieldColors)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(
@@ -1748,7 +1759,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             } },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("External HTTPS link (optional)") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         Text("Private attachments Supabase Storage में upload होते हैं और केवल chat के सदस्यों को उपलब्ध रहते हैं। अधिकतम 20 MB।",
             style = MaterialTheme.typography.labelSmall)
