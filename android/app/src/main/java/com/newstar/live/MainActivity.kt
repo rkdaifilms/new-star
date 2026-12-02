@@ -2055,7 +2055,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     items(visibleVideos) { row ->
                         val id = row.optString("id")
                         val nativeVideo = NativeVideo(
@@ -2471,9 +2474,9 @@ private fun NativeHome(
                                     "LIVE" to "Live",
                                     "Gaming LIVE" to "Gaming"
                                 ).filter { item ->
-                                    NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
+                                    item.second == "Settings" || (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
                                         NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
-                                    } ?: true
+                                    } ?: true)
                                 }.forEach { item ->
                                     DropdownMenuItem(text = { Text(item.first) },
                                         onClick = { menuExpanded = false; onNavigate(item.second) })
@@ -2982,6 +2985,8 @@ private fun NativeVideoCard(
     var videoAspectRatio by remember(video.id, video.type) {
         mutableFloatStateOf(if (video.type.equals("long", true)) 16f / 9f else 9f / 16f)
     }
+    var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
+    var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3062,6 +3067,16 @@ private fun NativeVideoCard(
             playerError = error.localizedMessage ?: "वीडियो प्लेयर शुरू नहीं हो सका।"
         }
     }
+    LaunchedEffect(exoPlayer, immersive, video.type) {
+        val player = exoPlayer ?: return@LaunchedEffect
+        if (immersive || !video.type.equals("long", true)) return@LaunchedEffect
+        while (true) {
+            val duration = player.duration.takeIf { it > 0L } ?: 0L
+            playbackDuration = duration
+            playbackProgress = if (duration > 0L) (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            kotlinx.coroutines.delay(400)
+        }
+    }
     val watchTracker = remember(exoPlayer, video.id, session?.userId, session?.accessToken) {
         exoPlayer?.let { NativeVideoWatchTracker(session, video.id, it) }
     }
@@ -3092,7 +3107,7 @@ private fun NativeVideoCard(
                         factory = { ctx -> PlayerView(ctx).apply {
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
-                            useController = !immersive
+                            useController = !immersive && !video.type.equals("long", true)
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
                             resizeMode = if (immersive && !video.type.equals("long", true))
@@ -3101,7 +3116,7 @@ private fun NativeVideoCard(
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
-                            view.useController = !immersive
+                            view.useController = !immersive && !video.type.equals("long", true)
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
                             view.resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -3115,7 +3130,10 @@ private fun NativeVideoCard(
                     }
                 }
                 if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
-                    Box(Modifier.fillMaxSize().clickable { onOpenLongFullscreen() })
+                    Box(Modifier.fillMaxSize().combinedClickable(
+                        onClick = { },
+                        onDoubleClick = { onOpenLongFullscreen() }
+                    ))
                 }
                 if (playerError != null) {
                     Surface(
@@ -3469,20 +3487,6 @@ private fun NativeVideoCard(
                         },
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
-                        if (creatorAvatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = creatorAvatarUrl,
-                                contentDescription = "Creator profile",
-                                modifier = Modifier.size(42.dp).clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                Modifier.size(42.dp).clip(CircleShape)
-                                    .background(androidx.compose.ui.graphics.Color.DarkGray),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) { Text("👤", color = androidx.compose.ui.graphics.Color.White) }
-                        }
-                        Spacer(Modifier.width(9.dp))
                         Text(
                             "@${video.username.ifBlank { "creator" }}",
                             color = androidx.compose.ui.graphics.Color.White,
@@ -3532,6 +3536,30 @@ private fun NativeVideoCard(
                     }
                 }
             }
+            }
+            if (!immersive && video.type.equals("long", true) && exoPlayer != null) {
+                val duration = playbackDuration
+                val elapsed = (duration * playbackProgress).toLong()
+                fun timeLabel(ms: Long): String {
+                    val seconds = ms.coerceAtLeast(0L) / 1000L
+                    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Slider(
+                        modifier = Modifier.weight(1f),
+                        value = playbackProgress,
+                        onValueChange = { value ->
+                            playbackProgress = value
+                            if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
+                        }
+                    )
+                    Text("${timeLabel(elapsed)} / ${timeLabel(duration)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 8.dp))
+                }
             }
             if (!immersive) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (video.caption.isNotBlank()) {
