@@ -18,6 +18,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -802,7 +809,17 @@ private fun NativeApp(
                     fontWeight = FontWeight.Bold
                 )
             }
-            when (page) {
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(180)) +
+                        slideInHorizontally(animationSpec = tween(180)) { it / 12 }) togetherWith
+                        (fadeOut(animationSpec = tween(120)) +
+                            slideOutHorizontally(animationSpec = tween(120)) { -it / 16 })
+                },
+                label = "new-star-screen-transition"
+            ) { targetPage ->
+                when (targetPage) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
                     onOpenDeveloperReports = { page = "Developer Reports" },
@@ -909,6 +926,7 @@ private fun NativeApp(
                     onNavigate = { page = it },
                     runtimeConfig = runtimeConfig
                 )
+                }
             }
         }
     }
