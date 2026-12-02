@@ -1810,6 +1810,9 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
 private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession, onMessage: () -> Unit) {
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var videosOffset by remember(creatorId) { mutableIntStateOf(0) }
+    var videosHasMore by remember(creatorId) { mutableStateOf(false) }
+    var videosLoadingMore by remember(creatorId) { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var followRequestPending by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -1829,6 +1832,47 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    suspend fun loadMoreCreatorVideos() {
+        if (videosLoadingMore || !videosHasMore || creatorId.isBlank()) return
+        videosLoadingMore = true
+        try {
+            val safeId = Uri.encode(creatorId)
+            val rows = NativeSupabase.getRange(
+                "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc",
+                session, videosOffset, videosOffset + 59
+            )
+            val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            val ids = JSONArray()
+            sourceRows.forEach { ids.put(it.optString("id")) }
+            val urls = if (ids.length() > 0) {
+                val resolved = NativeSupabase.invokeFunction(
+                    "video-url", JSONObject().put("video_ids", ids), session
+                )
+                require(resolved.optBoolean("ok")) { "Creator video playback URL resolve नहीं हुआ।" }
+                resolved.optJSONObject("urls") ?: JSONObject()
+            } else JSONObject()
+            val nextRows = sourceRows.map { row ->
+                val id = row.optString("id")
+                val url = urls.optString(id)
+                JSONObject()
+                    .put("id", id).put("url", url.takeIf { it.startsWith("https://") }.orEmpty())
+                    .put("caption", row.optString("caption"))
+                    .put("category", row.optString("category"))
+                    .put("video_type", row.optString("video_type"))
+                    .put("likes_count", row.optInt("likes_count"))
+                    .put("views_count", row.optInt("views_count"))
+                    .put("processing_status", row.optString("processing_status"))
+                    .put("username", profile?.optString("username").orEmpty())
+            }
+            videos = videos + nextRows
+            videosOffset += sourceRows.size
+            videosHasMore = sourceRows.size == 60
+        } catch (e: Exception) {
+            error = e.message ?: "अगले Creator videos लोड नहीं हुए।"
+        } finally {
+            videosLoadingMore = false
+        }
+    }
     val visibleVideos = remember(videos, videoTab) {
         when (videoTab) {
             "Shorts" -> videos.filter { it.optString("video_type").equals("short", true) }
@@ -1920,12 +1964,14 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             if (!canViewVideos) {
                 videos = emptyList()
             } else {
-                val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc&limit=60",
-                    session
+                val rows = NativeSupabase.getRange(
+                    "/rest/v1/videos?select=id,caption,category,video_type,likes_count,views_count,created_at,processing_status&user_id=eq.$safeId&order=created_at.desc",
+                    session, 0, 59
                 )
                 val ids = JSONArray()
                 val sourceRows = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                videosOffset = sourceRows.size
+                videosHasMore = sourceRows.size == 60
                 sourceRows.forEach { ids.put(it.optString("id")) }
                 if (ids.length() > 0) {
                     val resolved = NativeSupabase.invokeFunction(
@@ -1947,7 +1993,10 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             .put("processing_status", row.optString("processing_status"))
                             .put("username", creator.optString("username"))
                     }
-                } else videos = emptyList()
+                } else {
+                    videos = emptyList()
+                    videosHasMore = false
+                }
             }
         } catch (e: Exception) {
             error = e.message ?: "Creator profile लोड नहीं हुई।"
@@ -2276,6 +2325,19 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     }
                     if (visibleVideos.isEmpty()) item {
                         Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
+                    }
+                    if (videoTab == "All" && videosHasMore) item {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !videosLoadingMore,
+                            onClick = { scope.launch { loadMoreCreatorVideos() } }
+                        ) {
+                            if (videosLoadingMore) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Loading more videos…")
+                            } else Text("Load more videos")
+                        }
                     }
                 }
             }
