@@ -2516,7 +2516,6 @@ private fun NativeHome(
             }
         },
         bottomBar = {
-            if (expandedLongVideoId == null) {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
@@ -2540,7 +2539,6 @@ private fun NativeHome(
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
-            }
             }
         }
     ) { padding ->
@@ -2716,8 +2714,9 @@ private fun NativeHome(
                             // and its actions together instead of shrinking it inside a
                             // full-height portrait player.
                             Box(
+                                // Keep vertical swipes owned by VerticalPager; nested verticalScroll
+                                // prevented some long-video pages from moving upward.
                                 modifier = Modifier.fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
                                     .padding(bottom = 24.dp),
                                 contentAlignment = androidx.compose.ui.Alignment.TopCenter
                             ) {
@@ -3163,10 +3162,9 @@ private fun NativeVideoCard(
                 if (!immersive && onOpenVideoFullscreen != null) {
                     Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
                 } else if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
-                    Box(Modifier.fillMaxSize().combinedClickable(
-                        onClick = { },
-                        onDoubleClick = { onOpenLongFullscreen() }
-                    ))
+                    Box(Modifier.fillMaxSize().clickable {
+                        onOpenLongFullscreen()
+                    })
                 }
                 if (immersive && video.type.equals("long", true) && exoPlayer != null) {
                     val duration = playbackDuration
