@@ -42,6 +42,10 @@ create index if not exists country_payout_provider_routes_country_idx
 create index if not exists country_payout_provider_routes_readiness_idx
     on private.country_payout_provider_routes (availability_status, enabled);
 
+-- Keep the internal schema inaccessible to API client roles; allow server-side access only.
+revoke usage on schema private from public, anon, authenticated;
+grant usage on schema private to service_role;
+
 alter table private.country_payout_provider_routes enable row level security;
 
 -- Provider and country routing is internal configuration. Never expose it to app clients.
