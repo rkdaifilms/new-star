@@ -1152,24 +1152,42 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                         val item = filteredVideos[page]
                         val playbackUrl = item.optString("playback_url")
                         if (playbackUrl.startsWith("https://")) {
-                            NativeVideoCard(
-                                video = NativeVideo(
-                                    id = item.optString("id"),
-                                    url = playbackUrl,
-                                    caption = item.optString("caption"),
-                                    username = username.ifBlank { "creator" },
-                                    category = item.optString("category"),
-                                    likes = item.optInt("likes_count"),
-                                    views = item.optInt("views_count"),
-                                    type = item.optString("video_type").ifBlank { "short" },
-                                    userId = session.userId
-                                ),
-                                session = session,
-                                isActive = pagerState.currentPage == page && !pagerState.isScrollInProgress,
-                                immersive = true,
-                                fullScreenShorts = true,
-                                onExitFullScreenShorts = { selectedProfileVideoId = null }
+                            val profileVideo = NativeVideo(
+                                id = item.optString("id"),
+                                url = playbackUrl,
+                                caption = item.optString("caption"),
+                                username = username.ifBlank { "creator" },
+                                category = item.optString("category"),
+                                likes = item.optInt("likes_count"),
+                                views = item.optInt("views_count"),
+                                type = item.optString("video_type").ifBlank { "short" },
+                                userId = session.userId
                             )
+                            if (profileVideo.type.equals("long", true)) {
+                                // Match Home's long-video player: landscape card, not Shorts immersive mode.
+                                Box(
+                                    modifier = Modifier.fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = 24.dp),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    NativeVideoCard(
+                                        video = profileVideo,
+                                        session = session,
+                                        isActive = pagerState.currentPage == page && !pagerState.isScrollInProgress,
+                                        immersive = false
+                                    )
+                                }
+                            } else {
+                                // Match Home's normal short-video player and action rail.
+                                NativeVideoCard(
+                                    video = profileVideo,
+                                    session = session,
+                                    isActive = pagerState.currentPage == page && !pagerState.isScrollInProgress,
+                                    immersive = true,
+                                    fullScreenShorts = false
+                                )
+                            }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text("यह वीडियो अभी तैयार नहीं है।", color = androidx.compose.ui.graphics.Color.White)
