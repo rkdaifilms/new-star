@@ -4635,14 +4635,14 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             Text(providerSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(8.dp))
-        Text("Text tools", style = MaterialTheme.typography.titleSmall)
+        Text("Text tools", style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.Red)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Explain") })
-            AssistChip(onClick = { prompt = "मेरे विषय पर एक मौलिक कहानी लिखो: " }, label = { Text("Story") })
+            AssistChip(onClick = { prompt = "इस विषय पर सरल भाषा में जानकारी और मुख्य तथ्य बताओ: " }, label = { Text("Explain", color = androidx.compose.ui.graphics.Color.Red) })
+            AssistChip(onClick = { prompt = "मेरे विषय पर एक मौलिक कहानी लिखो: " }, label = { Text("Story", color = androidx.compose.ui.graphics.Color.Red) })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AssistChip(onClick = { prompt = "इस विषय के लिए आकर्षक title, description और hashtags लिखो: " }, label = { Text("Title & tags") })
-            AssistChip(onClick = { prompt = "इस विषय पर 10 नए content ideas दो: " }, label = { Text("Ideas") })
+            AssistChip(onClick = { prompt = "इस विषय के लिए आकर्षक title, description और hashtags लिखो: " }, label = { Text("Title & tags", color = androidx.compose.ui.graphics.Color.Red) })
+            AssistChip(onClick = { prompt = "इस विषय पर 10 नए content ideas दो: " }, label = { Text("Ideas", color = androidx.compose.ui.graphics.Color.Red) })
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -4669,6 +4669,15 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             minLines = 2,
             maxLines = 5,
             enabled = !busy,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = androidx.compose.ui.graphics.Color.Red,
+                unfocusedTextColor = androidx.compose.ui.graphics.Color.Red,
+                disabledTextColor = androidx.compose.ui.graphics.Color.Red,
+                cursorColor = androidx.compose.ui.graphics.Color.Red,
+                focusedLabelColor = androidx.compose.ui.graphics.Color.Red,
+                unfocusedLabelColor = androidx.compose.ui.graphics.Color.Red,
+                focusedBorderColor = androidx.compose.ui.graphics.Color.Red
+            )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
