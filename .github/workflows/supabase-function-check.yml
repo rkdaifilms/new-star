@@ -2,7 +2,7 @@ name: Supabase Edge Function Type Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/native-upload-screen-controls]
     paths:
       - "supabase/functions/**"
       - ".github/workflows/supabase-function-check.yml"
