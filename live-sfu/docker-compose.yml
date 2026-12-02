@@ -36,8 +36,6 @@ services:
       - "50000-60000:50000-60000/udp"
     # LiveKit needs a public IP and a broad UDP range for WebRTC media.
     # For best performance on a dedicated Linux VM, host networking is preferred.
-    cap_add:
-      - NET_ADMIN
 
   api:
     build:
@@ -56,11 +54,6 @@ services:
       - "127.0.0.1:8091:8091"
     depends_on:
       - livekit
-    healthcheck:
-      test: ["CMD", "/newstar-live-api-healthcheck"]
-      interval: 15s
-      timeout: 3s
-      retries: 5
 
 volumes:
   livekit-redis:
