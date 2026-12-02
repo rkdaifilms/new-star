@@ -114,4 +114,134 @@ begin
 end
 $block$;
 
+
+-- The API client role must be unable to read or mutate either internal table.
+set role anon;
+do $block$
+begin
+    begin
+        perform 1 from private.country_currency_reference;
+        raise exception 'anon unexpectedly read country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        insert into private.country_currency_reference (country_code, currency_code, currency_name)
+        values ('US', 'USD', 'Synthetic access-denial probe');
+        raise exception 'anon unexpectedly inserted country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        update private.country_currency_reference set currency_name = 'unauthorized'
+         where country_code = 'NP' and currency_code = 'NPR';
+        raise exception 'anon unexpectedly updated country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        delete from private.country_currency_reference
+         where country_code = 'NP' and currency_code = 'NPR';
+        raise exception 'anon unexpectedly deleted country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    begin
+        perform 1 from private.country_payout_provider_routes;
+        raise exception 'anon unexpectedly read country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method, settlement_currency
+        ) values ('US', 'test-provider', 'test_product', 'bank_transfer', 'USD');
+        raise exception 'anon unexpectedly inserted country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        update private.country_payout_provider_routes set verification_notes = 'unauthorized'
+         where country_code = 'NP' and provider = 'esewa';
+        raise exception 'anon unexpectedly updated country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        delete from private.country_payout_provider_routes
+         where country_code = 'NP' and provider = 'esewa';
+        raise exception 'anon unexpectedly deleted country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+end
+$block$;
+reset role;
+
+
+-- The API client role must be unable to read or mutate either internal table.
+set role authenticated;
+do $block$
+begin
+    begin
+        perform 1 from private.country_currency_reference;
+        raise exception 'authenticated unexpectedly read country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        insert into private.country_currency_reference (country_code, currency_code, currency_name)
+        values ('US', 'USD', 'Synthetic access-denial probe');
+        raise exception 'authenticated unexpectedly inserted country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        update private.country_currency_reference set currency_name = 'unauthorized'
+         where country_code = 'NP' and currency_code = 'NPR';
+        raise exception 'authenticated unexpectedly updated country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        delete from private.country_currency_reference
+         where country_code = 'NP' and currency_code = 'NPR';
+        raise exception 'authenticated unexpectedly deleted country_currency_reference';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    begin
+        perform 1 from private.country_payout_provider_routes;
+        raise exception 'authenticated unexpectedly read country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        insert into private.country_payout_provider_routes (
+            country_code, provider, provider_product, payout_method, settlement_currency
+        ) values ('US', 'test-provider', 'test_product', 'bank_transfer', 'USD');
+        raise exception 'authenticated unexpectedly inserted country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        update private.country_payout_provider_routes set verification_notes = 'unauthorized'
+         where country_code = 'NP' and provider = 'esewa';
+        raise exception 'authenticated unexpectedly updated country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        delete from private.country_payout_provider_routes
+         where country_code = 'NP' and provider = 'esewa';
+        raise exception 'authenticated unexpectedly deleted country_payout_provider_routes';
+    exception when insufficient_privilege then
+        null;
+    end;
+end
+$block$;
+reset role;
+
 reset role;
