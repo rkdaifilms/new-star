@@ -20,6 +20,10 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.2"
+        buildConfigField("String", "ADMOB_APP_ID", "\"" + buildConfigString("ADMOB_APP_ID") + "\"")
+        buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_BANNER_AD_UNIT_ID") + "\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID") + "\"")
+        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_REWARDED_AD_UNIT_ID") + "\"")
     }
 
     signingConfigs {
@@ -60,12 +64,7 @@ android {
         buildConfig = true
     }
 
-    defaultConfig {
-        buildConfigField("String", "ADMOB_APP_ID", "\"\${buildConfigString("ADMOB_APP_ID")}\"")
-        buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_BANNER_AD_UNIT_ID")}\"")
-        buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID")}\"")
-        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"\${buildConfigString("ADMOB_REWARDED_AD_UNIT_ID")}\"")
-    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
