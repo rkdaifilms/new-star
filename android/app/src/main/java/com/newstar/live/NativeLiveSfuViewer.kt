@@ -84,7 +84,7 @@ internal fun NativeLiveSfuViewer(session: NativeSession, roomId: String) {
     val owners = ownersState?.value.orEmpty()
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Guest cameras", style = MaterialTheme.typography.titleMedium)
+        Text("LIVE video and Gaming screen", style = MaterialTheme.typography.titleMedium)
         if (loading) CircularProgressIndicator()
         if (notice.isNotBlank()) {
             Text(notice, style = MaterialTheme.typography.bodySmall,
