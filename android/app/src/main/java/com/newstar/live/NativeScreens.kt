@@ -1050,6 +1050,16 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val inboxFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        disabledTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        cursorColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
+        focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD50000),
+        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB71C1C)
+    )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             voicePlayer?.release()
@@ -1626,7 +1636,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             onValueChange = { peerSearch = it },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Creator का नाम या @username खोजें") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         if (creatorResults.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1695,7 +1706,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         Text("Selected creator: " + (peerProfiles[peer]?.optString("full_name").orEmpty()
             .ifBlank { peerProfiles[peer]?.optString("username").orEmpty().ifBlank { peer } }))
         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text("Message") }, minLines = 2)
+            label = { Text("Message") }, minLines = 2, colors = inboxFieldColors)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(
@@ -1748,7 +1759,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             } },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("External HTTPS link (optional)") },
-            singleLine = true
+            singleLine = true,
+            colors = inboxFieldColors
         )
         Text("Private attachments Supabase Storage में upload होते हैं और केवल chat के सदस्यों को उपलब्ध रहते हैं। अधिकतम 20 MB।",
             style = MaterialTheme.typography.labelSmall)
@@ -4536,8 +4548,40 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
+    var historyLoading by remember(session.userId) { mutableStateOf(true) }
     val messageListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(session.userId) {
+        // Restore the latest saved conversation when this screen is reopened.
+        try {
+            val conversations = NativeSupabase.get(
+                "/rest/v1/new_star_ai_conversations?select=id&user_id=eq.${Uri.encode(session.userId)}&order=updated_at.desc&limit=1",
+                session
+            )
+            val latestId = conversations.optJSONObject(0)?.optString("id")
+                ?.takeIf { it.isNotBlank() && it != "null" }
+            if (latestId != null) {
+                conversationId = latestId
+                val rows = NativeSupabase.get(
+                    "/rest/v1/new_star_ai_messages?select=role,content&conversation_id=eq.${Uri.encode(latestId)}&user_id=eq.${Uri.encode(session.userId)}&order=created_at.asc&limit=80",
+                    session
+                )
+                messages = (0 until rows.length()).mapNotNull { index ->
+                    rows.optJSONObject(index)?.let { row ->
+                        val role = row.optString("role")
+                        val content = row.optString("content")
+                        if (role in setOf("user", "assistant") && content.isNotBlank()) {
+                            NativeAiMessage(role, content)
+                        } else null
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            error = "पुरानी AI चैट लोड नहीं हो सकी: ${e.message ?: "कृपया दोबारा कोशिश करें।"}"
+        } finally {
+            historyLoading = false
+        }
+    }
     LaunchedEffect(session.userId) {
         providerStatus = "AI text सेवा की स्थिति जाँची जा रही है…"
         try {
@@ -4578,23 +4622,42 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         }
     }
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.content, messages.size) {
         if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
         Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
         Spacer(Modifier.height(4.dp))
+        if (historyLoading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = messageListState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (messages.isEmpty() && !historyLoading) {
+                item {
+                    Text(
+                        "यहाँ आपकी AI बातचीत दिखाई देगी। कोई सवाल लिखें या “एक कहानी लिखो” कहें।",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+                    )
+                }
+            }
             items(messages.size) { index ->
                 val item = messages[index]
-                Card(Modifier.fillMaxWidth()) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (item.role == "user")
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (item.role == "user") "You" else "New Star AI",
+                        Text(if (item.role == "user") "You · Sent" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
                         Text(item.content, color = MaterialTheme.colorScheme.onSurface)
                     }

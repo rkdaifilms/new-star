@@ -1721,7 +1721,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profileRefresh by remember(creatorId) { mutableIntStateOf(0) }
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
-    val creatorVideoListState = rememberLazyListState()
+    val creatorProfileListState = rememberLazyListState()
     var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
@@ -1854,9 +1854,16 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        if (profile == null && error.isBlank()) CircularProgressIndicator()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        state = creatorProfileListState,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (profile == null && error.isBlank()) item { CircularProgressIndicator() }
         profile?.let { creator ->
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
             val extras = publicExtras
             val cover = extras?.optString("cover_url").orEmpty()
             if (cover.startsWith("https://")) {
@@ -2036,6 +2043,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     }
                 ) { Text("🎁 Send Gift") }
             }
+
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 Text(
                     if (followRequestPending) "आपकी Follow Request Pending है। चाहें तो Cancel Request दबाकर इसे वापस ले सकते हैं। Creator की मंज़ूरी के बाद ही वीडियो दिखेंगे।"
@@ -2056,11 +2064,16 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         )
                     }
                 }
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    state = creatorVideoListState,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+            }
+
+                }
+            }
+            if (!(creator.optBoolean("is_private") && !following && creatorId != session.userId)) {
+                if (visibleVideos.isEmpty()) {
+                    item {
+                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
+                    }
+                } else {
                     items(visibleVideos, key = { it.optString("id") }) { row ->
                         val id = row.optString("id")
                         val nativeVideo = NativeVideo(
@@ -2077,18 +2090,17 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         NativeVideoCard(
                             video = nativeVideo,
                             session = session,
-                            isActive = expandedProfileVideo == null && visibleVideos.indexOf(row) == creatorVideoListState.firstVisibleItemIndex,
+                            isActive = expandedProfileVideo == null &&
+                                creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
                             onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
                         )
                     }
-                    if (visibleVideos.isEmpty()) item {
-                        Text(if (videos.isEmpty()) "अभी कोई उपलब्ध वीडियो नहीं है।" else "इस Video category में अभी कोई वीडियो नहीं है।")
-                    }
                 }
             }
+
         }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
     }
     expandedProfileVideo?.let { selectedVideo ->
         androidx.compose.ui.window.Dialog(
@@ -2516,7 +2528,6 @@ private fun NativeHome(
             }
         },
         bottomBar = {
-            if (expandedLongVideoId == null) {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
@@ -2540,7 +2551,6 @@ private fun NativeHome(
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 }
-            }
             }
         }
     ) { padding ->
@@ -2716,8 +2726,9 @@ private fun NativeHome(
                             // and its actions together instead of shrinking it inside a
                             // full-height portrait player.
                             Box(
+                                // Keep vertical swipes owned by VerticalPager; nested verticalScroll
+                                // prevented some long-video pages from moving upward.
                                 modifier = Modifier.fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
                                     .padding(bottom = 24.dp),
                                 contentAlignment = androidx.compose.ui.Alignment.TopCenter
                             ) {
@@ -3163,10 +3174,9 @@ private fun NativeVideoCard(
                 if (!immersive && onOpenVideoFullscreen != null) {
                     Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
                 } else if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
-                    Box(Modifier.fillMaxSize().combinedClickable(
-                        onClick = { },
-                        onDoubleClick = { onOpenLongFullscreen() }
-                    ))
+                    Box(Modifier.fillMaxSize().clickable {
+                        onOpenLongFullscreen()
+                    })
                 }
                 if (immersive && video.type.equals("long", true) && exoPlayer != null) {
                     val duration = playbackDuration
