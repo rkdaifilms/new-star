@@ -59,6 +59,9 @@ import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -200,6 +203,57 @@ private fun makeAvatarCrop(source: Bitmap, scale: Float, offsetX: Float, offsetY
     }
     canvas.drawBitmap(source, matrix, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     return output
+}
+
+@Composable
+private fun NativeProfileVideoThumbnail(
+    playbackUrl: String,
+    caption: String,
+    modifier: Modifier = Modifier
+) {
+    var frame by remember(playbackUrl) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(playbackUrl) {
+        frame = withContext(Dispatchers.IO) {
+            if (!playbackUrl.startsWith("https://")) return@withContext null
+            runCatching {
+                MediaMetadataRetriever().use { retriever ->
+                    retriever.setDataSource(playbackUrl, emptyMap())
+                    retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                }
+            }.getOrNull()
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(androidx.compose.ui.graphics.Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        frame?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = caption.ifBlank { "Video thumbnail" },
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        }
+        if (frame == null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("▶", color = androidx.compose.ui.graphics.Color.White,
+                    style = MaterialTheme.typography.headlineMedium)
+                Text(caption.ifBlank { "Video" }, color = androidx.compose.ui.graphics.Color.White,
+                    maxLines = 2, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+            shape = RoundedCornerShape(5.dp),
+            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f)
+        ) {
+            Text("▶", color = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        }
+    }
 }
 
 @Composable
@@ -984,68 +1038,82 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                     FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
                 }
             }
-            selectedProfileVideoId?.let { selectedId ->
-                filteredVideos.firstOrNull { it.optString("id") == selectedId }?.let { item ->
-                    val playableUrl = item.optString("playback_url")
-                    if (playableUrl.startsWith("https://")) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = { selectedProfileVideoId = null }) { Text("Close player") }
-                        }
-                        NativeVideoCard(
-                            video = NativeVideo(
-                                id = item.optString("id"),
-                                url = playableUrl,
-                                caption = item.optString("caption"),
-                                username = username.ifBlank { "creator" },
-                                category = item.optString("category"),
-                                likes = item.optInt("likes_count"),
-                                views = item.optInt("views_count"),
-                                type = item.optString("video_type").ifBlank { "short" },
-                                userId = session.userId
-                            ),
-                            session = session,
-                            isActive = true,
-                            immersive = false
-                        )
-                    }
-                }
-            }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                filteredVideos.forEach { item ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.optString("caption").ifBlank { "Untitled video" })
-                            Text("${item.optString("category")} · ${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views")
-                            Text("Privacy: ${item.optString("visibility").ifBlank { "public" }}")
-                            Text(item.optString("processing_status"))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    enabled = item.optString("playback_url").startsWith("https://"),
-                                    onClick = { selectedProfileVideoId = item.optString("id") }
-                                ) { Text("▶ Play video") }
-                                OutlinedButton(
-                                enabled = !videoManagerState.busy,
-                                onClick = {
-                                    selectedVideoForManagement = item
-                                    confirmVideoDelete = false
-                                    editVideoTitle = item.optString("caption")
-                                    val currentTags = item.optJSONArray("tags") ?: JSONArray()
-                                    editVideoTags = (0 until currentTags.length()).joinToString(", ") {
-                                        currentTags.optString(it)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("आपकी वीडियो पोस्ट: $totalVideoCount")
+                TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) {
+                    Text("Refresh")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
+                    FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
+                }
+            }
+            if (filteredVideos.isEmpty()) {
+                Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
+            } else {
+                filteredVideos.chunked(3).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        rowItems.forEach { item ->
+                            var menuExpanded by remember(item.optString("id")) { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier.weight(1f).aspectRatio(0.76f)
+                                    .clickable(enabled = item.optString("playback_url").startsWith("https://")) {
+                                        selectedProfileVideoId = item.optString("id")
                                     }
-                                    editVideoVisibility = item.optString("visibility")
-                                        .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
-                                    videoManager.clearFeedback()
+                            ) {
+                                NativeProfileVideoThumbnail(
+                                    playbackUrl = item.optString("playback_url"),
+                                    caption = item.optString("caption"),
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Column(
+                                    modifier = Modifier.align(Alignment.BottomStart)
+                                        .fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f))
+                                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                                ) {
+                                    Text(item.optString("caption").ifBlank { "Untitled video" },
+                                        color = androidx.compose.ui.graphics.Color.White, maxLines = 2,
+                                        style = MaterialTheme.typography.labelSmall)
+                                    Text("${item.optInt("likes_count")} likes · ${item.optInt("views_count")} views",
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.labelSmall)
                                 }
-                                ) { Text("⋮ Manage video") }
+                                Box(Modifier.align(Alignment.TopEnd)) {
+                                    IconButton(onClick = { menuExpanded = true }) {
+                                        Text("⋮", color = androidx.compose.ui.graphics.Color.White)
+                                    }
+                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        DropdownMenuItem(text = { Text("Open video") }, onClick = {
+                                            menuExpanded = false
+                                            if (item.optString("playback_url").startsWith("https://")) {
+                                                selectedProfileVideoId = item.optString("id")
+                                            }
+                                        })
+                                        DropdownMenuItem(text = { Text("Manage video") }, onClick = {
+                                            menuExpanded = false
+                                            selectedVideoForManagement = item
+                                            confirmVideoDelete = false
+                                            editVideoTitle = item.optString("caption")
+                                            val currentTags = item.optJSONArray("tags") ?: JSONArray()
+                                            editVideoTags = (0 until currentTags.length()).joinToString(", ") {
+                                                currentTags.optString(it)
+                                            }
+                                            editVideoVisibility = item.optString("visibility")
+                                                .takeIf { it in setOf("public", "unlisted", "private") } ?: "public"
+                                            videoManager.clearFeedback()
+                                        })
+                                    }
+                                }
                             }
                         }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
                 if (profileVideosHasMore) {
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
@@ -1057,6 +1125,68 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit, onOpenSett
                             Spacer(Modifier.width(8.dp))
                             Text("और वीडियो लोड हो रहे हैं…")
                         } else Text("Load more videos")
+                    }
+                }
+            }
+        }
+    }
+
+    selectedProfileVideoId?.let { selectedId ->
+        val initialPage = filteredVideos.indexOfFirst { it.optString("id") == selectedId }.coerceAtLeast(0)
+        if (filteredVideos.isNotEmpty()) {
+            Dialog(
+                onDismissRequest = { selectedProfileVideoId = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { filteredVideos.size })
+                LaunchedEffect(pagerState.currentPage, filteredVideos.size, profileVideosHasMore, profileVideosLoadingMore) {
+                    if (pagerState.currentPage >= filteredVideos.size - 3 &&
+                        profileVideosHasMore && !profileVideosLoadingMore) {
+                        loadMoreOwnProfileVideos()
+                    }
+                }
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                    VerticalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        key = { page -> filteredVideos[page].optString("id") },
+                        beyondViewportPageCount = 0
+                    ) { page ->
+                        val item = filteredVideos[page]
+                        val playbackUrl = item.optString("playback_url")
+                        if (playbackUrl.startsWith("https://")) {
+                            NativeVideoCard(
+                                video = NativeVideo(
+                                    id = item.optString("id"),
+                                    url = playbackUrl,
+                                    caption = item.optString("caption"),
+                                    username = username.ifBlank { "creator" },
+                                    category = item.optString("category"),
+                                    likes = item.optInt("likes_count"),
+                                    views = item.optInt("views_count"),
+                                    type = item.optString("video_type").ifBlank { "short" },
+                                    userId = session.userId
+                                ),
+                                session = session,
+                                isActive = pagerState.currentPage == page && !pagerState.isScrollInProgress,
+                                immersive = true,
+                                fullScreenShorts = true,
+                                onExitFullScreenShorts = { selectedProfileVideoId = null }
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("यह वीडियो अभी तैयार नहीं है।", color = androidx.compose.ui.graphics.Color.White)
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                        shape = CircleShape,
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        TextButton(onClick = { selectedProfileVideoId = null }) {
+                            Text("‹ Back to profile", color = androidx.compose.ui.graphics.Color.White)
+                        }
                     }
                 }
             }
