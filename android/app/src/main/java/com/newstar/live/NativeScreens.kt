@@ -4545,11 +4545,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             )
             if (!status.optBoolean("ok")) throw IllegalStateException(status.optString("error", "AI status unavailable"))
             val providers = status.optJSONObject("providers") ?: JSONObject()
-            val selfHosted = providers.optJSONObject("newStarSelfHosted")?.optBoolean("configured") == true
             val gemini = providers.optJSONObject("gemini")?.optBoolean("configured") == true
             val openrouter = providers.optJSONObject("openrouter")?.optBoolean("configured") == true
             val available = buildList {
-                if (selfHosted) add("New Star text model")
                 if (gemini) add("Gemini free text")
                 if (openrouter) add("OpenRouter free text")
             }
