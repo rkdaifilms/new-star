@@ -335,14 +335,22 @@ object NativeSupabase {
         )
     }
 
-    suspend fun signUp(email: String, password: String, referrerId: String? = null): JSONObject =
-        withContext(Dispatchers.IO) {
-            val payload = JSONObject().put("email", email).put("password", password)
-            referrerId?.takeIf {
-                it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
-            JSONObject(request("POST", "/auth/v1/signup", payload))
+    suspend fun signUp(
+        email: String,
+        password: String,
+        referrerId: String? = null,
+        codeChallenge: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("email", email.trim()).put("password", password)
+        referrerId?.takeIf {
+            it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
+        }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
+        codeChallenge?.takeIf { it.isNotBlank() }?.let {
+            payload.put("code_challenge", it).put("code_challenge_method", "s256")
         }
+        val redirect = if (codeChallenge.isNullOrBlank()) "" else "?redirect_to=${Uri.encode("com.newstar.live://auth/callback")}"
+        JSONObject(request("POST", "/auth/v1/signup$redirect", payload))
+    }
 
 
     suspend fun sendPasswordRecovery(email: String, codeChallenge: String) = withContext(Dispatchers.IO) {
