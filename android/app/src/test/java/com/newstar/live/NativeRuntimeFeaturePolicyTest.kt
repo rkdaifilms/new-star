@@ -17,7 +17,7 @@ class NativeRuntimeFeaturePolicyTest {
     }
 
     @Test
-    fun explicitFalseDisablesOnlyTheMatchingFeature() {
+    fun liveEntryPointsStayEnabledWhileOtherRemoteFlagsRemainConfigurable() {
         val config = JSONObject().put(
             "feature_flags",
             JSONObject()
@@ -25,7 +25,7 @@ class NativeRuntimeFeaturePolicyTest {
                 .put("live_gaming", true)
                 .put("allow_video_upload", true)
         )
-        assertFalse(NativeRuntimeFeaturePolicy.isEnabled(config, "live_streaming"))
+        assertTrue(NativeRuntimeFeaturePolicy.isEnabled(config, "live_streaming"))
         assertTrue(NativeRuntimeFeaturePolicy.isEnabled(config, "live_gaming"))
         assertTrue(NativeRuntimeFeaturePolicy.isEnabled(config, "allow_video_upload"))
     }
@@ -42,12 +42,12 @@ class NativeRuntimeFeaturePolicyTest {
     }
 
     @Test
-    fun disabledPageIsBlockedAndUnknownPagesStayAvailable() {
+    fun livePagesCannotBeSilentlyBlockedByRemoteFlags() {
         val config = JSONObject().put(
             "feature_flags",
             JSONObject().put("live_gaming", false)
         )
-        assertFalse(NativeRuntimeFeaturePolicy.isPageEnabled("Gaming", config))
+        assertTrue(NativeRuntimeFeaturePolicy.isPageEnabled("Gaming", config))
         assertTrue(NativeRuntimeFeaturePolicy.isPageEnabled("Live", config))
         assertTrue(NativeRuntimeFeaturePolicy.isPageEnabled("Inbox", config))
     }
