@@ -1,0 +1,41 @@
+name: New Star self-hosted LIVE SFU checks
+
+on:
+  push:
+    branches:
+      - feat/newstar-selfhosted-live-sfu-2026-12-02
+    paths:
+      - "live-sfu/**"
+      - "supabase/functions/livekit-token/**"
+      - ".github/workflows/newstar-live-sfu-checks.yml"
+  pull_request:
+    paths:
+      - "live-sfu/**"
+      - "supabase/functions/livekit-token/**"
+      - ".github/workflows/newstar-live-sfu-checks.yml"
+
+jobs:
+  go-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: live-sfu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache-dependency-path: live-sfu/go.sum
+      - run: go mod tidy
+      - run: go test ./...
+      - run: go vet ./...
+
+  compose-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        working-directory: live-sfu
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
