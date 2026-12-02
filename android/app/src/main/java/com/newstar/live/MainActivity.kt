@@ -830,6 +830,7 @@ private fun NativeApp(
                 "Creator" -> selectedCreatorId?.let { creatorId ->
                     NativePublicCreatorScreen(creatorId, session!!) {
                         inboxTargetId = creatorId
+                        inboxTargetRequestId++
                         page = "Inbox"
                     }
                 }
@@ -1721,6 +1722,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val creatorVideoListState = rememberLazyListState()
+    var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
     var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
@@ -1885,6 +1887,11 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             Text(creator.optString("full_name").ifBlank { creator.optString("username") },
                 style = MaterialTheme.typography.headlineSmall)
             Text("@${creator.optString("username")}")
+            if (creatorId != session.userId) {
+                OutlinedButton(onClick = onMessage, modifier = Modifier.fillMaxWidth()) {
+                    Text("💬 Message / Chat")
+                }
+            }
             if (creator.optString("bio").isNotBlank()) Text(creator.optString("bio"))
             val socialLabels = listOf(
                 "website" to "Website", "facebook" to "Facebook",
@@ -1949,16 +1956,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = onMessage,
-                        enabled = !creator.optBoolean("is_private"),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (creator.optBoolean("is_private")) "🔒 Private Account" else "💬 Message / Chat")
-                    }
                     Button(
                         enabled = !busy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                     busy = true
                     scope.launch {
@@ -2077,8 +2077,9 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         NativeVideoCard(
                             video = nativeVideo,
                             session = session,
-                            isActive = visibleVideos.indexOf(row) == creatorVideoListState.firstVisibleItemIndex,
-                            showPlayerControls = false
+                            isActive = expandedProfileVideo == null && visibleVideos.indexOf(row) == creatorVideoListState.firstVisibleItemIndex,
+                            showPlayerControls = false,
+                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
                         )
                     }
                     if (visibleVideos.isEmpty()) item {
@@ -2088,6 +2089,24 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             }
         }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+    }
+    expandedProfileVideo?.let { selectedVideo ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { expandedProfileVideo = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+                NativeVideoCard(
+                    video = selectedVideo,
+                    session = session,
+                    isActive = true,
+                    immersive = true,
+                    fullScreenShorts = true,
+                    onExitFullScreenShorts = { expandedProfileVideo = null },
+                    onExitLongFullscreen = { expandedProfileVideo = null }
+                )
+            }
+        }
     }
     if (giftDialogOpen) {
         val giftOptions = listOf(
@@ -2497,7 +2516,7 @@ private fun NativeHome(
             }
         },
         bottomBar = {
-            if (!shortsFullScreen) {
+            if (expandedLongVideoId == null) {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
@@ -2770,6 +2789,7 @@ private fun NativeVideoCard(
     onOpenLongFullscreen: (() -> Unit)? = null,
     onExitLongFullscreen: (() -> Unit)? = null,
     showPlayerControls: Boolean = true,
+    onOpenVideoFullscreen: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -2996,6 +3016,7 @@ private fun NativeVideoCard(
     }
     var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
     var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
+    var playbackPlaying by remember(video.id) { mutableStateOf(false) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3078,11 +3099,12 @@ private fun NativeVideoCard(
     }
     LaunchedEffect(exoPlayer, immersive, video.type) {
         val player = exoPlayer ?: return@LaunchedEffect
-        if (immersive || !video.type.equals("long", true)) return@LaunchedEffect
+        if (!video.type.equals("long", true)) return@LaunchedEffect
         while (true) {
             val duration = player.duration.takeIf { it > 0L } ?: 0L
             playbackDuration = duration
             playbackProgress = if (duration > 0L) (player.currentPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            playbackPlaying = player.isPlaying
             kotlinx.coroutines.delay(400)
         }
     }
@@ -3138,11 +3160,48 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
+                if (!immersive && onOpenVideoFullscreen != null) {
+                    Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
+                } else if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
                     Box(Modifier.fillMaxSize().combinedClickable(
                         onClick = { },
                         onDoubleClick = { onOpenLongFullscreen() }
                     ))
+                }
+                if (immersive && video.type.equals("long", true) && exoPlayer != null) {
+                    val duration = playbackDuration
+                    val elapsed = (duration * playbackProgress).toLong()
+                    fun dockTime(ms: Long): String {
+                        val seconds = ms.coerceAtLeast(0L) / 1000L
+                        return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                    }
+                    Surface(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }) {
+                                Text(if (playbackPlaying) "Ⅱ" else "▶", color = androidx.compose.ui.graphics.Color.White)
+                            }
+                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }) {
+                                Text("−10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Slider(modifier = Modifier.weight(1f), value = playbackProgress, onValueChange = { value ->
+                                playbackProgress = value
+                                if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
+                            })
+                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE)) }) {
+                                Text("+10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("${dockTime(elapsed)}/${dockTime(duration)}", color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
                 if (playerError != null) {
                     Surface(
@@ -3307,7 +3366,7 @@ private fun NativeVideoCard(
                                 Surface(
                                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
                                         .size(22.dp)
-                                        .clickable(enabled = !followBusy && followLabel != "Requested") {
+                                        .clickable(enabled = !followBusy && followLabel.isNotBlank() && followLabel != "Requested") {
                                             val current = session
                                             followBusy = true
                                             followError = null
@@ -3338,7 +3397,7 @@ private fun NativeVideoCard(
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ) {
                                     Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "…" else "+",
+                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "✓" else "+",
                                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                     }
                                 }
@@ -3611,7 +3670,7 @@ private fun NativeVideoCard(
                                 Surface(
                                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
                                         .size(20.dp)
-                                        .clickable(enabled = !followBusy && followLabel != "Requested") {
+                                        .clickable(enabled = !followBusy && followLabel.isNotBlank() && followLabel != "Requested") {
                                             val current = session
                                             followBusy = true
                                             followError = null
@@ -3642,7 +3701,7 @@ private fun NativeVideoCard(
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ) {
                                     Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "…" else "+",
+                                        Text(if (followBusy) "…" else if (followLabel == "Requested") "✓" else "+",
                                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                     }
                                 }
