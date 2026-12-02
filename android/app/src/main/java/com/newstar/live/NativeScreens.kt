@@ -4539,6 +4539,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
     var conversations by remember(session.userId) { mutableStateOf<List<NativeAiConversation>>(emptyList()) }
+    val messageListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(session.userId) {
         providerStatus = "AI text सेवा की स्थिति जाँची जा रही है…"
@@ -4578,6 +4579,10 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             providerStatus = "AI status जाँच नहीं हो सकी।"
             providerSummary = e.message ?: "कृपया बाद में फिर कोशिश करें।"
         }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) messageListState.animateScrollToItem(messages.lastIndex)
     }
 
     LaunchedEffect(session.userId) {
@@ -4634,6 +4639,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
         Spacer(Modifier.height(4.dp))
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = messageListState,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(messages.size) { index ->
@@ -4647,6 +4653,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             }
         }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
             value = prompt,
