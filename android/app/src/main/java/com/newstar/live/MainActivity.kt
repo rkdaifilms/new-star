@@ -893,7 +893,7 @@ private fun NativeRuntimeConfigBanner(config: JSONObject) {
 private fun NativeLiveDiscoveryScreen(session: NativeSession) {
     var rooms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember(creatorId) { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var creatorProfiles by remember { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var followingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
