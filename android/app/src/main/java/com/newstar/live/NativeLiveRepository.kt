@@ -269,6 +269,34 @@ internal object NativeLiveRepository {
         return result
     }
 
+    suspend fun createLiveKitToken(
+        roomId: String,
+        role: String,
+        session: NativeSession,
+        participantName: String = ""
+    ): JSONObject {
+        require(roomId.isNotBlank() && role in setOf("publisher", "subscriber")) {
+            "LIVE room या participant role अमान्य है।"
+        }
+        val result = NativeSupabase.invokeFunction(
+            "livekit-token",
+            JSONObject()
+                .put("room_id", roomId)
+                .put("role", role)
+                .put("participant_name", participantName.take(64)),
+            session
+        )
+        if (!result.optBoolean("ok")) {
+            throw IllegalStateException(result.optString("error", "New Star LIVE token नहीं मिला।"))
+        }
+        require(
+            result.optString("server_url").startsWith("wss://") &&
+                result.optString("participant_token").isNotBlank() &&
+                result.optString("room_name").isNotBlank()
+        ) { "New Star LIVE server ने अधूरा connection token दिया।" }
+        return result
+    }
+
     suspend fun createSfuSession(roomId: String, role: String, session: NativeSession): String {
         require(roomId.isNotBlank() && role in setOf("publisher", "subscriber"))
         val result = invokeSfuAction(
