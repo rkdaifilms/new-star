@@ -4202,7 +4202,14 @@ fun NativeWalletScreen(session: NativeSession) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(order.optString("provider").ifBlank { "Payment order" })
-                        Text(order.optString("currency") + " " + order.optString("amount_minor"))
+                        val orderCurrency = order.optString("currency").ifBlank { "USD" }.uppercase()
+                        val orderFractionDigits = runCatching {
+                            java.util.Currency.getInstance(orderCurrency).defaultFractionDigits
+                        }.getOrDefault(2).coerceAtLeast(0)
+                        val orderAmount = java.math.BigDecimal.valueOf(
+                            order.optLong("amount_minor"), orderFractionDigits
+                        ).setScale(orderFractionDigits, java.math.RoundingMode.HALF_UP).toPlainString()
+                        Text("$orderCurrency $orderAmount")
                         Text("Status: " + order.optString("status"))
                         Text(order.optString("created_at"), style = MaterialTheme.typography.labelSmall)
                     }
