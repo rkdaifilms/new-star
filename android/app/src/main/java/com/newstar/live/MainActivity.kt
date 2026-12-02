@@ -4753,6 +4753,36 @@ private fun NativeVideoCard(
 
 
 @Composable
+private fun NativeVideoThumbnail(video: NativeVideo) {
+    var bitmap by remember(video.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(video.id, video.url) {
+        bitmap = withContext(Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(video.url, HashMap<String, String>())
+                retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) {
+                null
+            } finally {
+                try { retriever.release() } catch (_: Exception) { }
+            }
+        }
+    }
+    if (bitmap != null) {
+        AsyncImage(
+            model = bitmap,
+            contentDescription = "Video thumbnail",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Text(if (video.type.equals("short", true)) "▶ SHORT" else "▶ VIDEO")
+        }
+    }
+}
+
+@Composable
 private fun NativeWatchScreen(
     video: NativeVideo,
     recommendations: List<NativeVideo>,
@@ -4820,9 +4850,8 @@ private fun NativeWatchScreen(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             Box(Modifier.size(width = 128.dp, height = 76.dp).clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Text(if (item.type.equals("short", true)) "▶ SHORT" else "▶ VIDEO")
+                                .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                                NativeVideoThumbnail(item)
                             }
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                 Text(item.caption.ifBlank { "New Star video" }, maxLines = 2,
