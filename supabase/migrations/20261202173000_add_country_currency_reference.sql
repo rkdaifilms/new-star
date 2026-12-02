@@ -32,7 +32,8 @@ create index if not exists country_currency_reference_currency_idx
 
 alter table private.country_currency_reference enable row level security;
 revoke all on table private.country_currency_reference from public, anon, authenticated;
-grant all on table private.country_currency_reference to service_role;
+-- Currency reference history should not be hard-deleted by the application service role.
+grant select, insert, update on table private.country_currency_reference to service_role;
 
 comment on table private.country_currency_reference is
     'Reference mapping of ISO country/territory codes to ISO 4217 currencies. This is not a payment or payout availability table; a current currency does not imply provider support.';
