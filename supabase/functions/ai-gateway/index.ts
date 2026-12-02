@@ -266,7 +266,7 @@ Deno.serve(async (req: Request) => {
         .upsert({
           id: conversationId,
           user_id: userData.user.id,
-          title: latestUserMessage.slice(0, 100),
+          title: `${body.mode === "help" ? "[Help] " : "[AI] "}${latestUserMessage.slice(0, 92)}`,
           updated_at: new Date().toISOString()
         }, { onConflict: "id" });
       let historySaved = !conversationError;
