@@ -723,7 +723,7 @@ Deno.serve(async (req: Request) => {
       } catch (roomError) {
         // The host must negotiate the first SFU publication before the app marks the room live.
         // Permit only that creator's pending room for the initial publisher setup.
-        if (action !== "sfu-create-session" && action !== "sfu-publish") throw roomError;
+        if (!String(action).startsWith("sfu-")) throw roomError;
         const { data: pendingRoom, error: pendingError } = await admin.from("live_rooms")
           .select("id,creator_id,is_live,room_type,stream_mode")
           .eq("id", roomId).eq("creator_id", creatorId).eq("is_live", false).maybeSingle();
@@ -947,7 +947,7 @@ Deno.serve(async (req: Request) => {
       room_title: title,
       is_live: false,
       stream_provider: "cloudflare_sfu",
-      stream_room_name: null,
+      stream_room_name: "sfu:" + creatorId,
       stream_playback_url: null,
       recording_status: "not_supported",
       started_at: null,
