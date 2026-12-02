@@ -46,7 +46,8 @@ alter table private.country_payout_provider_routes enable row level security;
 
 -- Provider and country routing is internal configuration. Never expose it to app clients.
 revoke all on table private.country_payout_provider_routes from public, anon, authenticated;
-grant all on table private.country_payout_provider_routes to service_role;
+-- Keep the internal registry non-destructive even for the application service role.
+grant select, insert, update on table private.country_payout_provider_routes to service_role;
 
 comment on table private.country_payout_provider_routes is
     'Internal country/provider/product payout capability registry. Rows must remain disabled and not_verified until supported by current provider evidence and approved onboarding.';
