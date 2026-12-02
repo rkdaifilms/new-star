@@ -2397,7 +2397,13 @@ private fun NativeHome(
         }
     }
 
-    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
+    var expandedLongVideoId by remember { mutableStateOf<String?>(null) }
+    val currentFeedVideo = visibleFeed.getOrNull(feedPagerState.currentPage)
+    val currentVideoIsShort = currentFeedVideo?.type?.equals("long", true) == false
+    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort
+    androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
+        expandedLongVideoId = null
+    }
 
     Scaffold(
         topBar = {
@@ -2636,8 +2642,19 @@ private fun NativeHome(
                         val video = visibleFeed[page]
                         val active = feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
-                        if (video.type.equals("long", true)) {
-                            // YouTube-style landscape layout: keep the complete 16:9 frame
+                        if (video.type.equals("long", true) && expandedLongVideoId == video.id) {
+                            NativeVideoCard(
+                                video = video,
+                                session = session,
+                                isActive = active,
+                                immersive = true,
+                                onExitLongFullscreen = { expandedLongVideoId = null },
+                                onOpenCreator = onOpenCreator,
+                                onVideoDeleted = { expandedLongVideoId = null; refresh++ },
+                                onVideoUpdated = { refresh++ }
+                            )
+                        } else if (video.type.equals("long", true)) {
+                            // YouTube-style landscape preview; tapping the player opens it edge-to-edge.
                             // and its actions together instead of shrinking it inside a
                             // full-height portrait player.
                             Box(
@@ -2651,6 +2668,7 @@ private fun NativeHome(
                                     session = session,
                                     isActive = active,
                                     immersive = false,
+                                    onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                     onOpenCreator = onOpenCreator,
                                     onVideoDeleted = { refresh++ },
                                     onVideoUpdated = { refresh++ }
@@ -2710,6 +2728,8 @@ private fun NativeVideoCard(
     immersive: Boolean = false,
     fullScreenShorts: Boolean = false,
     onExitFullScreenShorts: (() -> Unit)? = null,
+    onOpenLongFullscreen: (() -> Unit)? = null,
+    onExitLongFullscreen: (() -> Unit)? = null,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3063,6 +3083,9 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
+                if (!immersive && video.type.equals("long", true) && onOpenLongFullscreen != null) {
+                    Box(Modifier.fillMaxSize().clickable { onOpenLongFullscreen() })
+                }
                 if (playerError != null) {
                     Surface(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.Center).padding(20.dp),
@@ -3171,6 +3194,17 @@ private fun NativeVideoCard(
                         color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
                     ) {
                         TextButton(onClick = onExitFullScreenShorts) {
+                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
+                if (!fullScreenShorts && video.type.equals("long", true) && onExitLongFullscreen != null) {
+                    Surface(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
+                    ) {
+                        TextButton(onClick = onExitLongFullscreen) {
                             Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
                         }
                     }
