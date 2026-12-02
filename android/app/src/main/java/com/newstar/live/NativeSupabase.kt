@@ -207,7 +207,8 @@ object NativeSupabase {
 
 
     suspend fun uploadPublicObject(
-        bucket: String, path: String, bytes: ByteArray, mimeType: String, session: NativeSession
+        bucket: String, path: String, bytes: ByteArray, mimeType: String, session: NativeSession,
+        upsert: Boolean = false
     ): String = withContext(Dispatchers.IO) {
         require(bucket.matches(Regex("[A-Za-z0-9_-]+"))) { "Storage bucket अमान्य है।" }
         require(bytes.isNotEmpty()) { "फोटो खाली है।" }
@@ -220,7 +221,7 @@ object NativeSupabase {
             setRequestProperty("apikey", SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
             setRequestProperty("Content-Type", mimeType)
-            setRequestProperty("x-upsert", "false")
+            setRequestProperty("x-upsert", upsert.toString())
         }
         connection.outputStream.use { it.write(bytes) }
         val code = connection.responseCode
