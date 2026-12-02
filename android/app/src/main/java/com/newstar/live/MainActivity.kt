@@ -2724,48 +2724,69 @@ private fun NativeHome(
                     }
                 }
             } else {
-            // One compact, transparent horizontal selector keeps more vertical
-            // room for the video. Feed tabs and categories share the same swipe row.
+            // Transparent feed navigation: feed types and content categories are
+            // separate rows so every option remains discoverable without a colored bar.
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                items(listOf("For You", "All videos", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
+                items(listOf("For You", "Following", "Friends", "Discover", "Shorts", "Long videos", "All videos", "LIVE").filter { name ->
                     name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
                 }) { name ->
-                    val isFeedTab = name in listOf("For You", "All videos", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
-                    val selected = if (isFeedTab) feedMode == name else category == name
+                    val selected = feedMode == name
                     Column(
-                        modifier = Modifier
-                            .clickable {
-                                if (name == "LIVE") onNavigate("Live")
-                                else if (isFeedTab) feedMode = name
-                                else { category = name; feedMode = "All videos" }
-                            }
-                            .padding(horizontal = 2.dp, vertical = 3.dp),
+                        modifier = Modifier.clickable {
+                            if (name == "LIVE") onNavigate("Live") else feedMode = name
+                        }.padding(vertical = 4.dp),
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            name,
-                            maxLines = 1,
-                            softWrap = false,
+                        Text(name, maxLines = 1, softWrap = false,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             ),
                             color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
-                        )
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f))
                         Spacer(Modifier.height(2.dp))
-                        Box(
-                            Modifier
-                                .width(if (selected) 18.dp else 0.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
+                        Box(Modifier.width(if (selected) 20.dp else 0.dp).height(2.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+                    }
+                }
+            }
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(15.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                items(listOf(
+                    "All", "Entertainment", "Comedy", "Music", "Gaming", "Technology",
+                    "Education", "Sports", "News", "Vlogs", "Travel", "Food", "Fashion",
+                    "Beauty", "Dance", "Art", "Photography", "Fitness", "Science",
+                    "Business", "Lifestyle", "DIY", "Animals", "Movies", "Animation",
+                    "Cars", "Podcasts", "Motivation"
+                )) { name ->
+                    val selected = category.equals(name, ignoreCase = true)
+                    Column(
+                        modifier = Modifier.clickable {
+                            category = name
+                            if (feedMode == "Following" || feedMode == "Friends" || feedMode == "LIVE" ||
+                                feedMode == "For You" || feedMode == "Discover") {
+                                feedMode = "All videos"
+                            }
+                        }.padding(vertical = 3.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Text(name, maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            ),
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f))
+                        Spacer(Modifier.height(2.dp))
+                        Box(Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
                     }
                 }
             }
@@ -3130,7 +3151,7 @@ private fun NativeVideoCard(
     var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
     var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
     var playbackPlaying by remember(video.id) { mutableStateOf(false) }
-    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(false) }
+    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(immersive || profileShortOverlay) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3281,7 +3302,7 @@ private fun NativeVideoCard(
                     Box(
                         Modifier.fillMaxSize().pointerInput(video.id, immersive, video.type) {
                             detectTapGestures(
-                                onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
+                                onTap = { if (onOpenVideoFullscreen != null) onOpenVideoFullscreen.invoke() else longPlayerControlsVisible = !longPlayerControlsVisible },
                                 onDoubleTap = {
                                     if (video.type.equals("long", true)) {
                                         longPlayerControlsVisible = true
@@ -4822,7 +4843,7 @@ private fun NativeWatchScreen(
     sameCreatorOnly: Boolean
 ) {
     var selected by remember(video.id) { mutableStateOf(video) }
-    var expanded by remember(selected.id) { mutableStateOf(false) }
+    var expanded by remember(selected.id) { mutableStateOf(true) }
     val related = remember(selected.id, recommendations, sameCreatorOnly) {
         recommendations.filterNot { it.id == selected.id }
             .let { rows -> if (sameCreatorOnly) rows.filter { it.userId == selected.userId } else rows }
