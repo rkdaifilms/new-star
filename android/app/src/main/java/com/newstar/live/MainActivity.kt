@@ -4138,7 +4138,7 @@ private fun NativeVideoCard(
                                 }
                             }
                         }
-                    )
+                    ) { Text("🎁 Gift") }
                     TextButton(
                         onClick = {
                             val shareText = buildString {
@@ -4227,7 +4227,6 @@ private fun NativeVideoCard(
                             }
                         ) { Text("Block creator") }
                     }
-                     { Text("🎁 Gift") }
                 }
             }
         }
