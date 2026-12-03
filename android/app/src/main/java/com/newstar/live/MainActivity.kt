@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
@@ -2428,6 +2429,8 @@ private fun NativeHome(
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val scope = rememberCoroutineScope()
     var category by remember { mutableStateOf("All") }
     var feedMode by remember { mutableStateOf("For You") }
@@ -2569,33 +2572,29 @@ private fun NativeHome(
     var expandedLongVideoId by remember { mutableStateOf<String?>(null) }
     val currentFeedVideo = visibleFeed.getOrNull(feedPagerState.currentPage)
     val currentVideoIsShort = currentFeedVideo?.type?.equals("short", true) == true
-    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null
+    val currentVideoIsLong = currentFeedVideo?.type?.equals("long", true) == true
+    val autoLandscapeLong = isLandscape && currentVideoIsLong
+    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null || autoLandscapeLong
     androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
         expandedLongVideoId = null
     }
-    // Keep standard Long playback in the normal feed orientation; rotate only
-    // after the viewer explicitly enters the expanded fullscreen player.
-    val landscapeLongVideoId = expandedLongVideoId
+    // Long videos follow the device orientation: landscape is immersive; portrait
+    // returns to the standard 16:9 player without locking the device orientation.
+    val landscapeLongVideoId = expandedLongVideoId ?: if (autoLandscapeLong) currentFeedVideo?.id else null
     DisposableEffect(landscapeLongVideoId) {
-        val activity = activityContext
-        val window = activity?.window
-        if (landscapeLongVideoId != null && activity != null) {
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        val window = activityContext?.window
+        if (landscapeLongVideoId != null) {
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).apply {
                     systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
-        } else if (activity != null) {
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
             window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
         onDispose {
-            if (activity != null) {
-                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
-            }
+            window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
     }
 
@@ -2743,7 +2742,7 @@ private fun NativeHome(
                         val video = visibleFeed[page]
                         val active = watchVideo == null && feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
-                        if (video.type.equals("long", true) && expandedLongVideoId == video.id) {
+                        if (video.type.equals("long", true) && (expandedLongVideoId == video.id || (isLandscape && feedPagerState.currentPage == page))) {
                             NativeVideoCard(
                                 video = video,
                                 session = session,
@@ -4892,13 +4891,16 @@ private fun NativeWatchScreen(
     sameCreatorOnly: Boolean
 ) {
     var selected by remember(video.id) { mutableStateOf(video) }
-    var expanded by remember(selected.id) { mutableStateOf(selected.type.equals("short", true)) }
+    var manuallyExpanded by remember(selected.id) { mutableStateOf(false) }
+    val watchConfiguration = LocalConfiguration.current
+    val watchLandscape = watchConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val expanded = selected.type.equals("short", true) || watchLandscape || manuallyExpanded
     val related = remember(selected.id, recommendations, sameCreatorOnly) {
         recommendations.filterNot { it.id == selected.id }
             .let { rows -> if (sameCreatorOnly) rows.filter { it.userId == selected.userId } else rows }
     }
     androidx.activity.compose.BackHandler(enabled = true) {
-        if (expanded) expanded = false else onClose()
+        if (expanded && !watchLandscape && !selected.type.equals("short", true)) manuallyExpanded = false else onClose()
     }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
@@ -4917,8 +4919,8 @@ private fun NativeWatchScreen(
                     NativeVideoCard(
                         video = selected, session = session, isActive = true, immersive = true,
                         fullScreenShorts = true,
-                        onExitFullScreenShorts = { expanded = false },
-                        onExitLongFullscreen = { expanded = false },
+                        onExitFullScreenShorts = { manuallyExpanded = false },
+                        onExitLongFullscreen = { manuallyExpanded = false },
                         onOpenCreator = onOpenCreator
                     )
                 }
@@ -4927,7 +4929,7 @@ private fun NativeWatchScreen(
                 NativeVideoCard(
                     video = selected, session = session, isActive = true, immersive = false,
                     watchCompact = true,
-                    onOpenLongFullscreen = { expanded = true },
+                    onOpenLongFullscreen = { manuallyExpanded = true },
                     onOpenCreator = onOpenCreator
                 )
                 Text(if (sameCreatorOnly) "More videos from this creator" else "More videos",
@@ -4939,7 +4941,7 @@ private fun NativeWatchScreen(
                 ) {
                     items(related, key = { "related-${it.id}" }) { item ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { selected = item; expanded = false }
+                            Modifier.fillMaxWidth().clickable { selected = item; manuallyExpanded = false }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
