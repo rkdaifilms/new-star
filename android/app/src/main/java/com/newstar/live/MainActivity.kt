@@ -935,6 +935,15 @@ private fun NativeApp(
                 )
                 }
             }
+            if (isSettingsFlowPage) {
+                // Invisible corner back target: pop one settings level at a time.
+                Box(
+                    Modifier.align(Alignment.TopStart).size(34.dp)
+                        .clickable {
+                            page = if (page == "Settings") settingsOriginPage else "Settings"
+                        }
+                )
+            }
         }
     }
     NativeRuntimeConfigBanner(runtimeConfig)
