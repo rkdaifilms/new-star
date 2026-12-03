@@ -450,6 +450,7 @@ fun NativeProfileScreen(
 }
 
 @Composable
+@androidx.compose.runtime.NonRestartableComposable
 private fun NativeAuthenticatedProfileScreen(
     session: NativeSession,
     onLogout: () -> Unit,
