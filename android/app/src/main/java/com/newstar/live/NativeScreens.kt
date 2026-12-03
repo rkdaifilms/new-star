@@ -4905,7 +4905,9 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                             val response = NativeSupabase.invokeFunction("ai-gateway", requestBody, session)
                             if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "AI reply उपलब्ध नहीं है।"))
                             conversationId = response.optString("conversation_id").takeIf { it.isNotBlank() && it != "null" }
-                            if (!response.optBoolean("history_saved", false)) {
+                            if (response.has("history_saved") &&
+                                !response.isNull("history_saved") &&
+                                !response.optBoolean("history_saved", true)) {
                                 error = "जवाब मिल गया, लेकिन chat history सेव नहीं हुई। अगली बार फिर कोशिश करें।"
                             }
                             val answer = response.optString("answer").trim()
