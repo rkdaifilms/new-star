@@ -4770,6 +4770,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             .getString("language", "hi")?.takeIf { it.isNotBlank() } ?: "hi"
 
     var prompt by remember { mutableStateOf(initialPrompt) }
+    var voiceStopSignal by remember { mutableIntStateOf(0) }
     var messages by remember { mutableStateOf<List<NativeAiMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -4914,13 +4915,15 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
+            NativeInboxVoiceInputButton(enabled = !busy, stopSignal = voiceStopSignal) { spoken ->
                 prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(6000)
             }
             IconButton(
                 modifier = Modifier.size(48.dp),
                 enabled = !busy && prompt.isNotBlank(),
                 onClick = {
+                    // Close speech capture immediately when the user submits the prompt.
+                    voiceStopSignal++
                     val text = prompt.trim()
                     val history = (messages + NativeAiMessage("user", text)).takeLast(10)
                     val payload = JSONArray()
