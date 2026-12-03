@@ -41,6 +41,7 @@ internal fun NativeInboxVoiceMessageButton(
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var outputFile by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
+    var recordingSeconds by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
@@ -107,6 +108,13 @@ internal fun NativeInboxVoiceMessageButton(
     }
 
     LaunchedEffect(recording) {
+        recordingSeconds = 0
+        while (recording) {
+            delay(1000)
+            recordingSeconds += 1
+        }
+    }
+    LaunchedEffect(recording) {
         if (recording) {
             delay(120_000)
             if (recording) finishRecording(true)
@@ -149,6 +157,11 @@ internal fun NativeInboxVoiceMessageButton(
                 } else permission.launch(Manifest.permission.RECORD_AUDIO)
             }
         ) { Text(if (recording) "■" else "🎙️") }
-        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (recording) {
+            Text("● रिकॉर्डिंग " + (recordingSeconds / 60) + ":" + (recordingSeconds % 60).toString().padStart(2, '0') + " · Stop दबाएँ",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        } else if (status.isNotBlank()) {
+            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }

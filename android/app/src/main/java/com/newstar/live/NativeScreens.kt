@@ -1411,6 +1411,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var selectedAttachmentName by remember { mutableStateOf("") }
     var voiceFile by remember { mutableStateOf<File?>(null) }
     var voiceRecording by remember { mutableStateOf(false) }
+    var voiceRecordingSeconds by remember { mutableIntStateOf(0) }
     var voicePlaying by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf("") }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -1422,6 +1423,13 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(voiceRecording) {
+        voiceRecordingSeconds = 0
+        while (voiceRecording) {
+            delay(1000)
+            voiceRecordingSeconds += 1
+        }
+    }
     val inboxFieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = MaterialTheme.colorScheme.onSurface,
         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -2104,7 +2112,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
                 Button(onClick = { stopVoiceNote() }, colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error
                 )) { Text("Stop recording") }
-                Text("Recording…", color = MaterialTheme.colorScheme.error)
+                Text("● " + (voiceRecordingSeconds / 60) + ":" + (voiceRecordingSeconds % 60).toString().padStart(2, '0'),
+                    color = MaterialTheme.colorScheme.error)
             } else if (voiceFile != null) {
                 OutlinedButton(onClick = { if (voicePlaying) {
                     voicePlayer?.pause()
