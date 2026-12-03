@@ -2424,6 +2424,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var musicSearchQuery by remember { mutableStateOf("") }
     var musicSearchResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var musicSearchLoading by remember { mutableStateOf(false) }
+    var musicSearchPage by remember { mutableIntStateOf(1) }
+    var musicSearchPageCount by remember { mutableIntStateOf(1) }
     var audioLibraryMessage by remember { mutableStateOf("Open-license music खोजें।") }
     var selectedMusicTitle by remember { mutableStateOf("") }
     var selectedMusicAttribution by remember { mutableStateOf("") }
@@ -2601,36 +2603,47 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             audioStatus = "Music चुना गया। Video preview के साथ अपने-आप चलेगा।"
         }
     }
-    LaunchedEffect(showMusicSearch, musicSearchQuery, session.accessToken) {
+    LaunchedEffect(showMusicSearch, musicSearchQuery, musicSearchPage, session.accessToken) {
         if (!showMusicSearch) return@LaunchedEffect
         val query = musicSearchQuery.trim().take(120).ifBlank { "instrumental background music" }
         delay(if (musicSearchQuery.isBlank()) 0L else 400L)
         musicSearchLoading = true
-        audioLibraryMessage = "Open-license music catalog खोजी जा रही है…"
+        if (musicSearchPage == 1) audioLibraryMessage = "दुनिया भर के open-license music catalogs खोजे जा रहे हैं…"
         try {
             val response = NativeSupabase.invokeFunction(
                 "openverse-audio-search",
-                JSONObject().put("query", query).put("page", 1),
+                JSONObject()
+                    .put("query", query)
+                    .put("page", musicSearchPage)
+                    .put("countryCode", Locale.getDefault().country)
+                    .put("languageTag", Locale.getDefault().toLanguageTag()),
                 session
             )
             val rows = response.optJSONArray("tracks") ?: JSONArray()
-            musicSearchResults = buildList {
+            val pageRows = buildList {
                 for (index in 0 until rows.length()) {
                     val track = rows.optJSONObject(index) ?: continue
                     if (track.optString("title").isNotBlank()) add(track)
                 }
             }
+            musicSearchResults = if (musicSearchPage == 1) {
+                pageRows.distinctBy { it.optString("id") }
+            } else {
+                (musicSearchResults + pageRows).distinctBy { it.optString("id") }
+            }
+            musicSearchPageCount = response.optInt("pageCount", 1).coerceIn(1, 5)
             audioLibraryMessage = if (musicSearchResults.isEmpty()) {
                 response.optString("notice").ifBlank {
                     "इस नाम का कोई catalog result नहीं मिला। दूसरा नाम खोजें या Browse Files चुनें।"
                 }
             } else {
-                "${musicSearchResults.size} catalog results मिले। केवल rights-approved tracks video में जोड़े जा सकते हैं।"
+                val approved = musicSearchResults.count { it.optBoolean("canAddToVideo", false) }
+                "$approved rights-approved tracks video में जोड़े जा सकते हैं · ${musicSearchResults.size} tracks मिले"
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Exception) {
-            musicSearchResults = emptyList()
+            if (musicSearchPage == 1) musicSearchResults = emptyList()
             audioLibraryMessage = error.message?.take(220) ?: "Music catalog अभी उपलब्ध नहीं है। Browse Files से audio चुनें।"
         } finally {
             musicSearchLoading = false
@@ -2941,6 +2954,9 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         if (showMusicSearch) {
                             showMusicSearch = false
                             musicSearchQuery = ""
+                            musicSearchPage = 1
+                            musicSearchPageCount = 1
+                            musicSearchResults = emptyList()
                         } else {
                             showMusicSearch = true
                         }
@@ -2954,7 +2970,12 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 if (showMusicSearch) {
                     OutlinedTextField(
                         value = musicSearchQuery,
-                        onValueChange = { musicSearchQuery = it },
+                        onValueChange = {
+                            musicSearchQuery = it
+                            musicSearchPage = 1
+                            musicSearchPageCount = 1
+                            musicSearchResults = emptyList()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("गाना खोजें") },
@@ -3024,6 +3045,13 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                                 HorizontalDivider()
                             }
                         }
+                    }
+                    if (musicSearchPage < musicSearchPageCount) {
+                        TextButton(
+                            onClick = { musicSearchPage = (musicSearchPage + 1).coerceAtMost(musicSearchPageCount) },
+                            enabled = !musicSearchLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (musicSearchLoading) "Loading…" else "Load more tracks") }
                     }
                     TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) { Text("Browse Files / Gallery Audio") }
                 }
@@ -3107,6 +3135,17 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     }
                 }
             }
+        if (musicUri != null) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("Music Volume · ${(musicVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Slider(value = musicVolume, onValueChange = { musicVolume = it }, enabled = !uploading)
+                Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading)
+            }
+        }
         if (editing && selected != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
@@ -3221,8 +3260,6 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     FilterChip(selected = exportSpeed == speed, onClick = { exportSpeed = speed }, enabled = !uploading, label = { Text("${speed}x") })
                 }
             }
-            Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading)
             Text("Audio & Music Preview", style = MaterialTheme.typography.titleMedium)
             Text("Apply edits पर चुना हुआ Music और Voiceover, video audio के साथ final MP4 में mix होंगे। Music पूरे वीडियो में loop होगा।", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3244,8 +3281,6 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f)
                 ) { Text(if (previewPlayer?.isPlaying == true) "Pause Music" else "Play Music + Video") }
             }
-            Text("Background Music Volume · ${(musicVolume * 100).toInt()}%")
-            Slider(value = musicVolume, onValueChange = { musicVolume = it }, enabled = musicPlayer != null && !uploading)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
