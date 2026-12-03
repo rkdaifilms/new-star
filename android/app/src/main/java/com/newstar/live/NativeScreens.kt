@@ -2387,6 +2387,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var cameraStudioOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var showUploadMenu by remember { mutableStateOf(false) }
+    var showMediaSourceMenu by remember { mutableStateOf(false) }
     var advancedUploadSettingsOpen by remember { mutableStateOf(false) }
     var trimStartSeconds by remember { mutableStateOf("0") }
     var trimEndSeconds by remember { mutableStateOf("") }
@@ -2755,22 +2756,38 @@ fun NativeUploadScreen(session: NativeSession) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selected == null) {
-            Row(
-                Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopEnd
             ) {
-                IconButton(
-                    onClick = { picker.launch(arrayOf("video/*")) },
-                    enabled = !uploading && !voiceRecording,
-                    modifier = Modifier.size(88.dp)
-                ) { Text("▣", fontSize = 38.sp) }
-                Spacer(Modifier.width(28.dp))
-                IconButton(
-                    onClick = { cameraStudioOpen = true },
-                    enabled = !uploading && !voiceRecording,
-                    modifier = Modifier.size(88.dp)
-                ) { Text("📹", fontSize = 38.sp) }
+                Box {
+                    IconButton(
+                        onClick = { showMediaSourceMenu = true },
+                        enabled = !uploading && !voiceRecording,
+                        modifier = Modifier.size(56.dp)
+                    ) { Text("🎬", fontSize = 30.sp) }
+                    DropdownMenu(
+                        expanded = showMediaSourceMenu,
+                        onDismissRequest = { showMediaSourceMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Gallery") },
+                            onClick = {
+                                showMediaSourceMenu = false
+                                picker.launch(arrayOf("video/*"))
+                            },
+                            enabled = !uploading && !voiceRecording
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Camera") },
+                            onClick = {
+                                showMediaSourceMenu = false
+                                cameraStudioOpen = true
+                            },
+                            enabled = !uploading && !voiceRecording
+                        )
+                    }
+                }
             }
         } else {
         Row(
