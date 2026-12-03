@@ -2461,9 +2461,17 @@ private fun NativeHome(
     var videoSearchLoading by remember { mutableStateOf(false) }
     var videoSearchError by remember { mutableStateOf<String?>(null) }
     var feed by remember { mutableStateOf<List<NativeVideo>>(emptyList()) }
-    val visibleFeed = remember(feed, search) {
+    val visibleFeed = remember(feed, search, session?.userId) {
+        val currentUserId = session?.userId
+        // Keep a creator's own Shorts on their profile, but never recommend them
+        // back to that same creator in the Home/Shorts feed.
+        val otherCreatorsFeed = feed.filterNot { video ->
+            !currentUserId.isNullOrBlank() &&
+                video.userId == currentUserId &&
+                video.type.equals("short", ignoreCase = true)
+        }
         val term = search.trim().lowercase()
-        if (term.isEmpty()) feed else feed.filter { video ->
+        if (term.isEmpty()) otherCreatorsFeed else otherCreatorsFeed.filter { video ->
             video.caption.lowercase().contains(term) ||
                 video.username.lowercase().contains(term) ||
                 video.category.lowercase().contains(term)
