@@ -547,6 +547,13 @@ fun NativeInboxScreen(
                         ) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                 Text(message.body)
+                                val sharedLink = Regex("https?://[^\\\\s]+", RegexOption.IGNORE_CASE)
+                                    .find(message.body)?.value?.trimEnd('.', ',', ')', ']', '!')
+                                if (!sharedLink.isNullOrBlank()) {
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(sharedLink))) }
+                                    }) { Text("Open shared link") }
+                                }
                                 if (!message.mediaPath.isNullOrBlank()) {
                                     var signed by remember(message.mediaPath) { mutableStateOf("") }
                                     LaunchedEffect(message.mediaPath) {
