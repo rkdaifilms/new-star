@@ -2463,6 +2463,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var createMenuExpanded by remember { mutableStateOf(false) }
     var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
 
     LaunchedEffect(runtimeConfig.toString()) {
@@ -2605,28 +2606,56 @@ private fun NativeHome(
         bottomBar = {
             if (!autoLandscapeLong) {
                 NavigationBar {
-                NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
-                    NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                    NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
-                    NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
-                    NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
+                    NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload") ||
+                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming") ||
+                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                        NavigationBarItem(
+                            selected = false,
+                            onClick = { createMenuExpanded = true },
+                            icon = {
+                                Box {
+                                    Text("+", style = MaterialTheme.typography.headlineMedium)
+                                    DropdownMenu(
+                                        expanded = createMenuExpanded,
+                                        onDismissRequest = { createMenuExpanded = false }
+                                    ) {
+                                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
+                                            DropdownMenuItem(
+                                                text = { Text("Video") },
+                                                leadingIcon = { Text("🎬") },
+                                                onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                                            )
+                                        }
+                                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                                            DropdownMenuItem(
+                                                text = { Text("LIVE") },
+                                                leadingIcon = { Text("🔴") },
+                                                onClick = { createMenuExpanded = false; onNavigate("Live") }
+                                            )
+                                        }
+                                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                                            DropdownMenuItem(
+                                                text = { Text("Game") },
+                                                leadingIcon = { Text("🎮") },
+                                                onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            label = { Text("Create", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                        )
+                    }
+                    NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
+                        NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
+                            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                    }
                 }
             }
         }
