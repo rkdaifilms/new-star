@@ -2358,106 +2358,11 @@ private fun NativeHome(
     val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
 
     Scaffold(
-        topBar = {
-            if (!shortsFullScreen) {
-            TopAppBar(
-                title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
-                actions = {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
-                            IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                                Text(if (searchExpanded) "×" else "⌕", style = MaterialTheme.typography.headlineSmall)
-                            }
-                        }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
-                            TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine") }
-                        }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                listOf(
-                                    "My Profile" to "Profile",
-                                    "Settings" to "Settings",
-                                    "Creator Studio AI" to "Creator AI",
-                                    "Help Center AI" to "Help Center",
-                                    "Upload Video" to "Upload",
-                                    "Inbox / Messages" to "Inbox",
-                                    "Notifications" to "Notifications",
-                                    "Wallet / Coins" to "Wallet",
-                                    "Offline Library" to "Offline Library",
-                                    "Creator Monetization Hub" to "Monetization",
-                                    "Fan Support" to "Fan Support",
-                                    "Campaigns & Brand Deals" to "Campaigns",
-                                    "About New Star" to "About",
-                                    "Contact & Support" to "Contact",
-                                    "Terms & Content Rules" to "Terms",
-                                    "Privacy Policy" to "Privacy",
-                                    "LIVE" to "Live",
-                                    "Gaming LIVE" to "Gaming"
-                                ).filter { item ->
-                                    NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
-                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
-                                    } ?: true
-                                }.forEach { item ->
-                                    DropdownMenuItem(text = { Text(item.first) },
-                                        onClick = { menuExpanded = false; onNavigate(item.second) })
-                                }
-                            }
-                        }
-                    }
-                }
-            )
-            }
-        },
-        bottomBar = {
-            if (!shortsFullScreen) {
-            NavigationBar {
-                NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
-                    NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                    NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
-                    NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
-                    NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-            }
-            }
-        }
+        topBar = {},
+        bottomBar = {}
+
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && (searchExpanded || search.isNotBlank())) {
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    singleLine = true, label = { Text("दुनिया भर में Creator और Videos खोजें") },
-                    trailingIcon = {
-                        if (search.isNotEmpty()) TextButton(onClick = {
-                            search = ""
-                            searchExpanded = false
-                        }) { Text("Clear") }
-                    }
-                )
-            }
-            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai") && search.trim().isNotEmpty()) {
-                TextButton(onClick = { onAskAi(search.trim()) },
-                    modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Text("New Star AI Engine से पूछें: ${search.trim().take(45)}")
-                }
-            }
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && search.trim().length >= 2) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("Creator खोज", style = MaterialTheme.typography.titleMedium)
@@ -2527,54 +2432,7 @@ private fun NativeHome(
                     }
                 }
             } else {
-            // One compact, transparent horizontal selector keeps more vertical
-            // room for the video. Feed tabs and categories share the same swipe row.
-            if (!shortsFullScreen) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
-                    name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
-                }) { name ->
-                    val isFeedTab = name in listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
-                    val selected = if (isFeedTab) feedMode == name else category == name
-                    Column(
-                        modifier = Modifier
-                            .clickable {
-                                if (name == "LIVE") onNavigate("Live")
-                                else if (isFeedTab) feedMode = name
-                                else category = name
-                            }
-                            .padding(horizontal = 2.dp, vertical = 3.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            name,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            ),
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Box(
-                            Modifier
-                                .width(if (selected) 18.dp else 0.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                }
-            }
-            }
-            when {
+                        when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
                     Text(error.orEmpty(), style = MaterialTheme.typography.bodyLarge)
@@ -2594,34 +2452,81 @@ private fun NativeHome(
                         val video = visibleFeed[page]
                         val active = feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
-                        if (video.type.equals("long", true)) {
-                            // YouTube-style landscape layout: keep the complete 16:9 frame
-                            // and its actions together instead of shrinking it inside a
-                            // full-height portrait player.
-                            Box(
-                                modifier = Modifier.fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(bottom = 24.dp),
-                                contentAlignment = androidx.compose.ui.Alignment.TopCenter
-                            ) {
-                                NativeVideoCard(
-                                    video = video,
-                                    session = session,
-                                    isActive = active,
-                                    immersive = false,
-                                    onOpenCreator = onOpenCreator
-                                )
+                        NativeVideoCard(
+                            video = video,
+                            session = session,
+                            isActive = active,
+                            immersive = true,
+                            fullScreenShorts = shortsFullScreen,
+                            onExitFullScreenShorts = { feedMode = "For You" },
+                            onOpenCreator = onOpenCreator
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text("🌟 New Star", color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI", color = androidx.compose.ui.graphics.Color.White) }
+                                TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Channel", color = androidx.compose.ui.graphics.Color.White) }
+                                TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine", color = androidx.compose.ui.graphics.Color.White) }
                             }
-                        } else {
-                            NativeVideoCard(
-                                video = video,
-                                session = session,
-                                isActive = active,
-                                immersive = true,
-                                fullScreenShorts = shortsFullScreen,
-                                onExitFullScreenShorts = { feedMode = "For You" },
-                                onOpenCreator = onOpenCreator
+                        }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
+                            OutlinedTextField(
+                                value = search, onValueChange = { search = it },
+                                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                placeholder = { Text("Search creators and videos") },
+                                trailingIcon = { if (search.isNotBlank()) TextButton(onClick = { search = "" }) { Text("Clear") } },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = androidx.compose.ui.graphics.Color.White,
+                                    unfocusedTextColor = androidx.compose.ui.graphics.Color.White,
+                                    focusedBorderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
+                                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f),
+                                    focusedPlaceholderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f),
+                                    unfocusedPlaceholderColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.75f),
+                                    cursorColor = androidx.compose.ui.graphics.Color.White
+                                )
                             )
+                        }
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
+                                name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
+                            }) { name ->
+                                val isFeedTab = name in listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
+                                val selected = if (isFeedTab) feedMode == name else category == name
+                                Column(
+                                    modifier = Modifier.clickable {
+                                        if (name == "LIVE") onNavigate("Live")
+                                        else if (isFeedTab) feedMode = name
+                                        else category = name
+                                    }.padding(vertical = 3.dp),
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                                ) {
+                                    Text(name, maxLines = 1, softWrap = false,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = if (selected) 1f else 0.78f))
+                                    Spacer(Modifier.height(2.dp))
+                                    Box(Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
+                                        .clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color.White))
+                                }
+                            }
                         }
                     }
                     if (loadingMore) {
