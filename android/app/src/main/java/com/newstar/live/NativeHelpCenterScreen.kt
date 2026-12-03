@@ -332,14 +332,14 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { sendDraft() }),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color(0xFFD50000),
-                    unfocusedTextColor = Color(0xFFD50000),
-                    disabledTextColor = Color(0xFFD50000),
-                    cursorColor = Color(0xFFD50000),
-                    focusedLabelColor = Color(0xFFD50000),
-                    unfocusedLabelColor = Color(0xFFB71C1C),
-                    focusedBorderColor = Color(0xFFD50000),
-                    unfocusedBorderColor = Color(0xFFB71C1C)
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
                 )
             )
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
@@ -355,7 +355,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 ) {
                     Text(
                         if (state.isLoading) "…" else "➤",
-                        color = Color(0xFFD50000),
+                        color = MaterialTheme.colorScheme.primary,
                         fontSize = 27.sp
                     )
                 }
