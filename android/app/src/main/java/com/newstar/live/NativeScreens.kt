@@ -49,6 +49,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -545,17 +546,47 @@ fun NativeProfileScreen(
             photoBusy = true
             error = ""
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val sourceBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Avatar फोटो पढ़ नहीं सकी।")
-                require(bytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
+                require(sourceBytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
-                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
+                // Apply the pinch/drag framing to real pixels before upload, so the
+                // saved avatar is cropped rather than relying only on UI metadata.
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                val source = BitmapFactory.decodeByteArray(
+                    sourceBytes, 0, sourceBytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                ) ?: error("Avatar image decode नहीं हुई।")
+                val outputSize = 768
+                val cropped = Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(cropped)
+                canvas.drawColor(Color.WHITE)
+                val baseScale = maxOf(outputSize.toFloat() / source.width, outputSize.toFloat() / source.height)
+                val scale = baseScale * avatarScale.coerceIn(1f, 3.5f)
+                val matrix = android.graphics.Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(
+                        (outputSize - source.width * scale) / 2f + avatarX.coerceIn(-50f, 50f) / 100f * outputSize,
+                        (outputSize - source.height * scale) / 2f + avatarY.coerceIn(-50f, 50f) / 100f * outputSize
+                    )
+                }
+                canvas.drawBitmap(source, matrix, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG))
+                source.recycle()
+                val output = ByteArrayOutputStream()
+                cropped.compress(Bitmap.CompressFormat.JPEG, 90, output)
+                cropped.recycle()
+                val bytes = output.toByteArray()
+                avatarScale = 1f; avatarX = 0f; avatarY = 0f
+                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.jpg"
+                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, "image/jpeg", session)
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("avatar_url", url)
+                metadata.put("avatar_transform", JSONObject().put("scale", 1).put("x", 0).put("y", 0))
                 NativeSupabase.updateUserMetadata(metadata, session)
                 NativeSupabase.patch("/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
                     JSONObject().put("avatar_url", url), session)
@@ -666,7 +697,18 @@ fun NativeProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .pointerInput(editing) {
+                detectTapGestures { offset ->
+                    if (offset.x <= 48.dp.toPx() && offset.y <= 48.dp.toPx()) {
+                        if (editing) editing = false else onOpenSettings()
+                    }
+                }
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
