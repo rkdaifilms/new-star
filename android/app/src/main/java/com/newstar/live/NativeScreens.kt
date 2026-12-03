@@ -926,7 +926,7 @@ private fun NativeAuthenticatedProfileScreen(
                 Text(
                     "@${username}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             if (editing) {
@@ -3033,7 +3033,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         } else {
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
-                    Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
