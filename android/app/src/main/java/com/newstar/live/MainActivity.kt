@@ -2759,12 +2759,12 @@ private fun NativeHome(
                                 } else null
                             )
                         } else if (video.type.equals("long", true)) {
-                            // YouTube-style standard 16:9 player in the feed.
+                            // Long videos occupy the same full feed viewport; controls remain overlaid.
                             NativeVideoCard(
                                 video = video,
                                 session = session,
                                 isActive = active,
-                                immersive = false,
+                                immersive = true,
                                 onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                 onOpenCreator = onOpenCreator,
                                 onOpenWatch = { watchVideo = video },
