@@ -90,14 +90,16 @@ async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: st
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
-  // Ground every Creator Studio AI turn with Google Search as requested.
-  const needsCurrentInfo = true;
+  // Keep ordinary creator chat on the fast Flash path. Ground only requests
+  // that explicitly need fresh facts, current prices, news, weather or places.
+  const latestPrompt = messages[messages.length - 1]?.content || "";
+  const needsCurrentInfo = /\b(today|current|latest|now|near me|nearby|location|address|weather|open now|price|news|this week)\b|आज|अभी|ताज़ा|नज़दीक|पास में|लोकेशन|पता|मौसम|खुला है|कीमत|समाचार|इस हफ्ते|अभी कहाँ/i.test(latestPrompt);
   const requestBody: Record<string, unknown> = {
     contents,
     systemInstruction: { parts: [{ text: systemPrompt }] },
-    generationConfig: { temperature: 0.4, maxOutputTokens: 1800 }
+    generationConfig: { temperature: 0.35, maxOutputTokens: 1200 }
   };
-  // Gemini 2.5 Flash Google Search grounding is enabled on every turn.
+  // Search adds latency, so enable grounding only for time-sensitive questions.
   if (needsCurrentInfo) requestBody.tools = [{ google_search: {} }];
   const response = await fetchWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",

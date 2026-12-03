@@ -77,6 +77,7 @@ internal fun NativeInboxVoiceInputButton(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, NativeInboxSpeechLanguage.tag(selectedLanguage))
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
             try {
@@ -164,12 +165,11 @@ internal fun NativeInboxVoiceInputButton(
                         ?.trim()
                         .orEmpty()
                     if (recognized.isNotBlank()) currentOnRecognized(recognized)
-                    if (sessionActive) {
-                        status = if (recognized.isBlank()) "सुन रहा है… बोलते रहें।" else "सुन रहा है… बोलते रहें।"
-                        handler.postDelayed({ if (sessionActive) startRecognition() }, 350L)
-                    } else {
-                        status = if (recognized.isNotBlank()) "टेक्स्ट जुड़ गया।" else "कोई टेक्स्ट नहीं मिला।"
-                    }
+                    // End this recognition segment instead of automatically opening
+                    // another one. Repeated recognizer restarts can trigger the device's
+                    // recurring start/stop chime ("टन-टन") and delay speech input.
+                    sessionActive = false
+                    status = if (recognized.isNotBlank()) "टेक्स्ट जुड़ गया। फिर बोलने के लिए माइक दबाएँ।" else "कोई टेक्स्ट नहीं मिला। फिर कोशिश करने के लिए माइक दबाएँ।"
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {
                     if (sessionActive) status = "सुन रहा है… बोलते रहें।"
