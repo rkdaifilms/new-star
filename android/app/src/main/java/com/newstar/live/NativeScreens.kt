@@ -970,7 +970,7 @@ fun NativeProfileScreen(
                     Column(Modifier.weight(1f).clickable { videoTab = tab }.padding(vertical = 9.dp),
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                         Text(tab, maxLines = 1, style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (videoTab == tab) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (videoTab == tab) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
                             color = if (videoTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(5.dp))
                         Divider(Modifier.fillMaxWidth().height(2.dp),
