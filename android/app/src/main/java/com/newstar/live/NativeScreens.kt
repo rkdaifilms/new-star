@@ -142,10 +142,14 @@ fun NativeAuthScreen(
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val isShortMusicEligible = sourceDurationSeconds in 1..60 &&
-        sourceWidth > 0 && sourceHeight > 0 && sourceHeight > sourceWidth &&
+        sourceWidth > 0 && sourceHeight > sourceWidth &&
         kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (9f / 16f)) <= 0.04f
-    LaunchedEffect(isShortMusicEligible) {
-        if (!isShortMusicEligible) {
+    val isLongMusicEligible = sourceDurationSeconds in 61..600 ||
+        (sourceDurationSeconds in 1..600 && sourceWidth > sourceHeight &&
+            kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (16f / 9f)) <= 0.04f)
+    val isMusicEligible = isShortMusicEligible || isLongMusicEligible
+    LaunchedEffect(isMusicEligible) {
+        if (!isMusicEligible) {
             showMusicSearch = false
             musicSearchResults = emptyList()
             musicSearchPage = 1
@@ -2965,7 +2969,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         }
         if (previewPlayer != null) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isShortMusicEligible) {
+                if (isMusicEligible) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = {
                             if (showMusicSearch) {
@@ -2978,7 +2982,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                                 showMusicSearch = true
                             }
                         }, enabled = !uploading) {
-                            Text(if (musicUri == null) "♫  Add Shorts Music" else "♫  Change Music")
+                            Text(if (musicUri == null) "♫  Add Music" else "♫  Change Music")
                         }
                         if (musicUri != null) {
                             Text(selectedMusicTitle.ifBlank { "Music selected" }, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
@@ -2986,12 +2990,12 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     }
                 } else {
                     Text(
-                        "New Star music catalog केवल 60 सेकंड तक के 9:16 Shorts के लिए उपलब्ध है। Long videos में यह music picker नहीं दिखेगा।",
+                        "New Star music catalog Shorts (1 मिनट तक) और Long videos (10 मिनट तक) दोनों के लिए उपलब्ध है।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (showMusicSearch && isShortMusicEligible) {
+                if (showMusicSearch && isMusicEligible) {
                     OutlinedTextField(
                         value = musicSearchQuery,
                         onValueChange = {
@@ -3159,7 +3163,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     }
                 }
             }
-        if (musicUri != null && isShortMusicEligible) {
+        if (musicUri != null && isMusicEligible) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
