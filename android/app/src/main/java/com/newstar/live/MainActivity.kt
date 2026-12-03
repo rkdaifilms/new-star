@@ -2559,75 +2559,8 @@ private fun NativeHome(
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Box {
-                        Image(
-                            painter = painterResource(id = R.drawable.newstar_launcher_foreground),
-                            contentDescription = "New Star menu",
-                            modifier = Modifier.size(44.dp).clickable { menuExpanded = true },
-                            contentScale = ContentScale.Fit
-                        )
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            listOf(
-                                "My Profile" to "Profile",
-                                "Settings" to "Settings",
-                                "AI Engine" to "AI Engine",
-                                "Help Center AI" to "Help Center",
-                                "Upload Video" to "Upload",
-                                "Inbox / Messages" to "Inbox",
-                                "Notifications" to "Notifications",
-                                "Wallet / Coins" to "Wallet",
-                                "Offline Library" to "Offline Library",
-                                "Creator Monetization Hub" to "Monetization",
-                                "Fan Support" to "Fan Support",
-                                "Campaigns & Brand Deals" to "Campaigns",
-                                "About New Star" to "About",
-                                "Contact & Support" to "Contact",
-                                "Terms & Content Rules" to "Terms",
-                                "Privacy Policy" to "Privacy",
-                                "LIVE" to "Live",
-                                "Gaming LIVE" to "Gaming"
-                            ).filter { item ->
-                                item.second == "Settings" || (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
-                                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
-                                } ?: true)
-                            }.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(item.first) },
-                                    onClick = { menuExpanded = false; onNavigate(item.second) }
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent
-                ),
-                actions = {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
-                            IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                                Text(if (searchExpanded) "×" else "⌕", style = MaterialTheme.typography.headlineSmall)
-                            }
-                        }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
-                            IconButton(onClick = { onNavigate("AI Engine") }) {
-                                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                    Text("✦", style = MaterialTheme.typography.titleLarge)
-                                    Text("AI Engine", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                        IconButton(onClick = { onNavigate("Notifications") }) {
-                            Text("🔔", style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                }
-            )
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {},
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
@@ -2755,63 +2688,6 @@ private fun NativeHome(
                     Text("इस खोज में कोई वीडियो नहीं मिला।")
                 }
                 else -> Column(Modifier.fillMaxSize()) {
-                    // One continuous horizontal category strip directly below the header.
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(15.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        items(
-                            listOf("For You", "All videos", "Long videos", "Shorts") +
-                                listOf(
-                                    "Entertainment", "Comedy", "Music", "Gaming", "Technology",
-                                    "Education", "Sports", "News", "Vlogs", "Travel", "Food", "Fashion",
-                                    "Beauty", "Dance", "Art", "Photography", "Fitness", "Science",
-                                    "Business", "Lifestyle", "DIY", "Animals", "Movies", "Animation",
-                                    "Cars", "Podcasts", "Motivation"
-                                ) +
-                                listOf("Following", "Friends", "Discover") +
-                                (if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) listOf("LIVE") else emptyList())
-                        ) { name ->
-                            val isFeedMode = name in listOf(
-                                "For You", "All videos", "Long videos", "Shorts",
-                                "Following", "Friends", "Discover", "LIVE"
-                            )
-                            val selected = if (isFeedMode) feedMode == name else category.equals(name, true)
-                            Column(
-                                modifier = Modifier.clickable {
-                                    if (name == "LIVE") onNavigate("Live")
-                                    else if (isFeedMode) feedMode = name
-                                    else {
-                                        category = name
-                                        if (feedMode == "Following" || feedMode == "Friends" ||
-                                            feedMode == "For You" || feedMode == "Discover") {
-                                            feedMode = "All videos"
-                                        }
-                                    }
-                                }.padding(vertical = 3.dp),
-                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    name,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                    ),
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                        else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f)
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Box(
-                                    Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                            }
-                        }
-                    }
                     Box(
                         Modifier.weight(1f).fillMaxWidth()
                             .background(androidx.compose.ui.graphics.Color.Black)
@@ -2869,6 +2745,102 @@ private fun NativeHome(
                                 onVideoDeleted = { refresh++ },
                                 onVideoUpdated = { refresh++ }
                             )
+                        }
+                    }
+
+                    // Transparent home controls float above the full-bleed video.
+                    Row(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth().statusBarsPadding().height(56.dp)
+                            .padding(horizontal = 8.dp).zIndex(3f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Box {
+                            Image(painter = painterResource(id = R.drawable.newstar_launcher_foreground),
+                                contentDescription = "New Star menu",
+                                modifier = Modifier.size(44.dp).clickable { menuExpanded = true },
+                                contentScale = ContentScale.Fit)
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                listOf("My Profile" to "Profile", "Settings" to "Settings",
+                                    "AI Engine" to "AI Engine", "Help Center AI" to "Help Center",
+                                    "Upload Video" to "Upload", "Inbox / Messages" to "Inbox",
+                                    "Notifications" to "Notifications", "Wallet / Coins" to "Wallet",
+                                    "Offline Library" to "Offline Library", "Creator Monetization Hub" to "Monetization",
+                                    "Fan Support" to "Fan Support", "Campaigns & Brand Deals" to "Campaigns",
+                                    "About New Star" to "About", "Contact & Support" to "Contact",
+                                    "Terms & Content Rules" to "Terms", "Privacy Policy" to "Privacy",
+                                    "LIVE" to "Live", "Gaming LIVE" to "Gaming"
+                                ).filter { item -> item.second == "Settings" ||
+                                    (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
+                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
+                                    } ?: true)
+                                }.forEach { item ->
+                                    DropdownMenuItem(text = { Text(item.first) },
+                                        onClick = { menuExpanded = false; onNavigate(item.second) })
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
+                                IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                                    Text(if (searchExpanded) "×" else "⌕",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = androidx.compose.ui.graphics.Color.White)
+                                }
+                            }
+                            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
+                                IconButton(onClick = { onNavigate("AI Engine") }) {
+                                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        Text("✦", style = MaterialTheme.typography.titleLarge,
+                                            color = androidx.compose.ui.graphics.Color.White)
+                                        Text("AI Engine", style = MaterialTheme.typography.labelSmall,
+                                            color = androidx.compose.ui.graphics.Color.White)
+                                    }
+                                }
+                            }
+                            IconButton(onClick = { onNavigate("Notifications") }) {
+                                Text("🔔", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    }
+                    LazyRow(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth().statusBarsPadding().padding(top = 56.dp).zIndex(3f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        items(listOf("For You", "All videos", "Long videos", "Shorts") +
+                            listOf("Entertainment", "Comedy", "Music", "Gaming", "Technology", "Education",
+                                "Sports", "News", "Vlogs", "Travel", "Food", "Fashion", "Beauty", "Dance",
+                                "Art", "Photography", "Fitness", "Science", "Business", "Lifestyle", "DIY",
+                                "Animals", "Movies", "Animation", "Cars", "Podcasts", "Motivation") +
+                            listOf("Following", "Friends", "Discover") +
+                            (if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) listOf("LIVE") else emptyList())
+                        ) { name ->
+                            val isFeedMode = name in listOf("For You", "All videos", "Long videos", "Shorts",
+                                "Following", "Friends", "Discover", "LIVE")
+                            val selected = if (isFeedMode) feedMode == name else category.equals(name, true)
+                            Column(modifier = Modifier.clickable {
+                                if (name == "LIVE") onNavigate("Live")
+                                else if (isFeedMode) feedMode = name
+                                else {
+                                    category = name
+                                    if (feedMode == "Following" || feedMode == "Friends" ||
+                                        feedMode == "For You" || feedMode == "Discover") feedMode = "All videos"
+                                }
+                            }.padding(vertical = 3.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text(name, maxLines = 1, softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                        else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f))
+                                Spacer(Modifier.height(2.dp))
+                                Box(Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
+                                    .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+                            }
                         }
                     }
                     if (loadingMore) {
