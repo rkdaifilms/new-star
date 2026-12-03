@@ -779,39 +779,41 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .background(androidx.compose.ui.graphics.Color.Transparent)
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.Start
-            ) {
-                TextButton(
-                    onClick = {
-                        page = when (page) {
-                            "Settings" -> settingsOriginPage
-                            "Developer Reports", "Help Center" -> "Settings"
-                            else -> "Home"
-                        }
-                    },
-                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
+            if (page != "Upload") {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Start
                 ) {
+                    TextButton(
+                        onClick = {
+                            page = when (page) {
+                                "Settings" -> settingsOriginPage
+                                "Developer Reports", "Help Center" -> "Settings"
+                                else -> "Home"
+                            }
+                        },
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                    ) {
+                        Text(
+                            if (isSettingsFlowPage) "← Back" else "← Home",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
-                        if (isSettingsFlowPage) "← Back" else "← Home",
+                        page,
+                        modifier = Modifier.padding(12.dp),
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    page,
-                    modifier = Modifier.padding(12.dp),
-                    maxLines = 1,
-                    softWrap = false,
-                    fontWeight = FontWeight.Bold
-                )
             }
             AnimatedContent(
                 targetState = page,
