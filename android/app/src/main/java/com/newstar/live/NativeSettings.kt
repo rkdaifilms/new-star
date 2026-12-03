@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,7 +42,7 @@ private val nsThemes = listOf(
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onBack: () -> Unit, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
@@ -169,7 +170,11 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("← Back") }
+            Spacer(Modifier.weight(1f))
+            Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        }
         Text("Account: ${session.email}", style = MaterialTheme.typography.bodyMedium)
         HorizontalDivider()
         Text("01 · Notifications", style = MaterialTheme.typography.titleLarge)
