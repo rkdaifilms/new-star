@@ -390,6 +390,7 @@ fun NativeProfileScreen(
     session: NativeSession?,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
     onOpenMonetization: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenVideo: (String) -> Unit,
@@ -397,12 +398,11 @@ fun NativeProfileScreen(
 ) {
     if (session == null) {
         var showLoginMenu by remember { mutableStateOf(false) }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(240.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                    Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
+                }
                 Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                     IconButton(onClick = { showLoginMenu = true }, modifier = Modifier.size(40.dp)) {
                         Text("⋮")
@@ -416,7 +416,7 @@ fun NativeProfileScreen(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -431,7 +431,7 @@ fun NativeProfileScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp)) {
                 Text("Login / Sign Up")
             }
         }
@@ -441,6 +441,7 @@ fun NativeProfileScreen(
         session = session,
         onLogout = onLogout,
         onOpenSettings = onOpenSettings,
+        onBack = onBack,
         onOpenMonetization = onOpenMonetization,
         onNavigate = onNavigate,
         onOpenVideo = onOpenVideo
@@ -459,6 +460,8 @@ private fun NativeProfileOverflowMenu(
     Box {
         IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) { Text("⋮") }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                onClick = { onExpandedChange(false); onOpenSettings() })
             DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
                 onClick = { onExpandedChange(false); onNavigate("Upload") })
             DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
@@ -483,6 +486,7 @@ private fun NativeAuthenticatedProfileScreen(
     session: NativeSession,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
     onOpenMonetization: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenVideo: (String) -> Unit
@@ -507,6 +511,7 @@ private fun NativeAuthenticatedProfileScreen(
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    BackHandler(enabled = editing) { editing = false }
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
@@ -758,12 +763,12 @@ private fun NativeAuthenticatedProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-        if (loading) CircularProgressIndicator()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        if (loading) CircularProgressIndicator(Modifier.padding(16.dp))
         else {
             if (coverUrl.isNotBlank()) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().height(240.dp)
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
                             if (editing) detectTransformGestures { _, pan, zoom, _ ->
@@ -775,6 +780,9 @@ private fun NativeAuthenticatedProfileScreen(
                             }
                         }
                 ) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                        Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
+                    }
                     AsyncImage(
                         model = coverUrl, contentDescription = "Profile cover preview",
                         modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -871,10 +879,12 @@ private fun NativeAuthenticatedProfileScreen(
                 // Keep the cover edit affordance inside the Profile header even
                 // before the creator has uploaded a banner image.
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().height(240.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                        Text("←", color = MaterialTheme.colorScheme.onSurface, fontSize = 24.sp)
+                    }
                     Text(
                         "Add cover photo",
                         modifier = Modifier.align(Alignment.Center),
@@ -890,6 +900,14 @@ private fun NativeAuthenticatedProfileScreen(
                             onLogout = onLogout
                         )
                     }
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (editing) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { editing = false }, enabled = !saving && !photoBusy) { Text("← Back") }
+                    Spacer(Modifier.weight(1f))
+                    Text("Edit profile", style = MaterialTheme.typography.titleMedium)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
@@ -1184,6 +1202,7 @@ private fun NativeAuthenticatedProfileScreen(
                     }
                 }
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
+            }
             }
         }
     }
