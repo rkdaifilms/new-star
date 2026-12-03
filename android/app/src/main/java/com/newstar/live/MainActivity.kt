@@ -780,7 +780,7 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            if (page != "Upload") {
+            if (page != "Upload" && page != "Profile") {
                 Row(
                     Modifier.fillMaxWidth()
                         .background(androidx.compose.ui.graphics.Color.Transparent)
