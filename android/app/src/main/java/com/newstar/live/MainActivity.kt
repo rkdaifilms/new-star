@@ -765,7 +765,7 @@ private fun NativeApp(
         NativeHome(
             session = session,
             onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-            onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
+            onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
@@ -892,7 +892,7 @@ private fun NativeApp(
                 "Contact" -> NativeInfoScreen("Contact")
                 "Terms" -> NativeInfoScreen("Terms")
                 "Privacy" -> NativeInfoScreen("Privacy")
-                "Creator AI" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
+                "AI Engine" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
                 "Help Center" -> NativeHelpCenterScreen(session!!)
                 "Live" -> NativeLiveDiscoveryScreen(session!!)
                 "Gaming" -> NativeGamingScreen(
@@ -925,7 +925,7 @@ private fun NativeApp(
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-                    onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
+                    onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
                     onNavigate = { page = it },
                     runtimeConfig = runtimeConfig
                 )
@@ -2573,7 +2573,7 @@ private fun NativeHome(
                             listOf(
                                 "My Profile" to "Profile",
                                 "Settings" to "Settings",
-                                "AI Engine" to "Creator AI",
+                                "AI Engine" to "AI Engine",
                                 "Help Center AI" to "Help Center",
                                 "Upload Video" to "Upload",
                                 "Inbox / Messages" to "Inbox",
@@ -2614,7 +2614,7 @@ private fun NativeHome(
                             }
                         }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
-                            IconButton(onClick = { onNavigate("Creator AI") }) {
+                            IconButton(onClick = { onNavigate("AI Engine") }) {
                                 Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                     Text("✦", style = MaterialTheme.typography.titleLarge)
                                     Text("AI Engine", style = MaterialTheme.typography.labelSmall)
