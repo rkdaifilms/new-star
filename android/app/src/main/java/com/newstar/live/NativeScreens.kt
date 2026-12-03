@@ -2149,6 +2149,12 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
         audioGranted = result[android.Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         permissionMessage = if (cameraGranted && !audioGranted) "Microphone अनुमति नहीं मिली; वीडियो बिना आवाज़ रिकॉर्ड होगा।" else ""
+        if (!cameraGranted) onClose()
+    }
+    LaunchedEffect(Unit) {
+        if (!cameraGranted) {
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
+        }
     }
     LaunchedEffect(cameraGranted, lensFacing, recordedUri) {
         if (!cameraGranted) return@LaunchedEffect
@@ -2187,8 +2193,7 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
             TextButton(onClick = onClose, enabled = !recording) { Text("Close") }
         }
         if (!cameraGranted) {
-            Text("Camera permission देकर native recording शुरू करें।")
-            Button(onClick = { permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)) }) { Text("Allow Camera & Microphone") }
+            Spacer(Modifier.fillMaxWidth().height(320.dp))
         } else if (recordedUri != null) {
             Text("Recording preview · पसंद आए तो Use Video दबाएँ")
             AndroidView(
@@ -2278,7 +2283,6 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
                 ) { Text(if (recording) "Stop Recording" else "● Record") }
             }
         }
-        if (permissionMessage.isNotBlank()) Text(permissionMessage, color = MaterialTheme.colorScheme.error)
         if (cameraError.isNotBlank()) Text(cameraError, color = MaterialTheme.colorScheme.error)
     }
 }
