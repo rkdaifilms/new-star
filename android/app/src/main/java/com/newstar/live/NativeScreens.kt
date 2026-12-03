@@ -665,7 +665,17 @@ fun NativeProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+            .pointerInput(editing) {
+                androidx.compose.foundation.gestures.detectTapGestures { offset ->
+                    if (editing && offset.x <= 40.dp.toPx() && offset.y <= 40.dp.toPx()) {
+                        editing = false
+                        showMainMenu = false
+                    }
+                }
+            }
+    ) {
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
