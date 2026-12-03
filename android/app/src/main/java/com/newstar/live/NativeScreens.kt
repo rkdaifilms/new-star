@@ -2428,6 +2428,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var selectedMusicTitle by remember { mutableStateOf("") }
     var selectedMusicAttribution by remember { mutableStateOf("") }
     var selectedMusicLicense by remember { mutableStateOf("") }
+    var catalogPreviewUri by remember { mutableStateOf<Uri?>(null) }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
     var voiceoverFile by remember { mutableStateOf<File?>(null) }
@@ -2591,6 +2592,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            catalogPreviewUri = null
             musicUri = uri
             selectedMusicTitle = uri.lastPathSegment?.substringAfterLast('/')?.take(120) ?: "Gallery audio"
             selectedMusicAttribution = "आपके डिवाइस से चुना गया audio"
@@ -2600,28 +2602,29 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     }
     LaunchedEffect(showMusicSearch, musicSearchQuery, session.accessToken) {
         if (!showMusicSearch) return@LaunchedEffect
-        val query = musicSearchQuery.trim().take(160)
-        delay(if (query.isBlank()) 0L else 400L)
+        val query = musicSearchQuery.trim().take(120).ifBlank { "instrumental background music" }
+        delay(if (musicSearchQuery.isBlank()) 0L else 400L)
         musicSearchLoading = true
-        audioLibraryMessage = "Open-license music खोजी जा रही है…"
+        audioLibraryMessage = "Open-license music catalog खोजी जा रही है…"
         try {
             val response = NativeSupabase.invokeFunction(
-                "music-catalog-search",
-                JSONObject().put("query", query),
+                "openverse-audio-search",
+                JSONObject().put("query", query).put("page", 1),
                 session
             )
-            val rows = response.optJSONArray("results") ?: JSONArray()
+            val rows = response.optJSONArray("tracks") ?: JSONArray()
             musicSearchResults = buildList {
                 for (index in 0 until rows.length()) {
                     val track = rows.optJSONObject(index) ?: continue
-                    val url = track.optString("preview_url")
-                    if (url.startsWith("https://") && track.optString("title").isNotBlank()) add(track)
+                    if (track.optString("title").isNotBlank()) add(track)
                 }
             }
             audioLibraryMessage = if (musicSearchResults.isEmpty()) {
-                "इस नाम का कोई उपलब्ध open-license music नहीं मिला। दूसरा नाम खोजें या Browse Files चुनें।"
+                response.optString("notice").ifBlank {
+                    "इस नाम का कोई catalog result नहीं मिला। दूसरा नाम खोजें या Browse Files चुनें।"
+                }
             } else {
-                "${musicSearchResults.size} open-license tracks मिले। Track चुनते ही video preview चलेगा।"
+                "${musicSearchResults.size} catalog results मिले। केवल rights-approved tracks video में जोड़े जा सकते हैं।"
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -2645,6 +2648,15 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             }
         }
     }
+    val catalogPreviewPlayer = remember(catalogPreviewUri) {
+        catalogPreviewUri?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+                playWhenReady = true
+            }
+        }
+    }
     val voicePlayer = remember(voiceoverFile) {
         voiceoverFile?.let { file ->
             ExoPlayer.Builder(context).build().apply {
@@ -2656,8 +2668,15 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     }
     LaunchedEffect(musicPlayer, musicVolume) { musicPlayer?.volume = musicVolume }
     LaunchedEffect(voicePlayer, voiceVolume) { voicePlayer?.volume = voiceVolume }
-    DisposableEffect(musicPlayer, voicePlayer) {
-        onDispose { musicPlayer?.release(); voicePlayer?.release() }
+    DisposableEffect(musicPlayer, voicePlayer, catalogPreviewPlayer) {
+        onDispose {
+            musicPlayer?.release()
+            voicePlayer?.release()
+            catalogPreviewPlayer?.release()
+        }
+    }
+    LaunchedEffect(musicUri, catalogPreviewPlayer) {
+        if (musicUri != null) catalogPreviewPlayer?.pause()
     }
     val latestVoiceRecorder by rememberUpdatedState(voiceRecorder)
     val latestVoiceRecording by rememberUpdatedState(voiceRecording)
@@ -2942,34 +2961,60 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     }
                     Text(audioLibraryMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (musicSearchResults.isNotEmpty()) {
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(musicSearchResults, key = { it.optString("id") }) { track ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        val remoteUrl = track.optString("preview_url")
-                                        if (remoteUrl.startsWith("https://")) {
-                                            musicUri = Uri.parse(remoteUrl)
-                                            selectedMusicTitle = track.optString("title").take(120)
-                                            selectedMusicAttribution = track.optString("attribution")
-                                            selectedMusicLicense = track.optString("license_label")
-                                            showMusicSearch = false
-                                            audioStatus = "‘${selectedMusicTitle}’ चुना गया। Video के साथ music preview चल रहा है।"
-                                        } else {
-                                            audioStatus = "इस track का preview link उपलब्ध नहीं है। दूसरा track चुनें।"
+                                val audioUrl = track.optString("audioUrl")
+                                val canAddToVideo = track.optBoolean("canAddToVideo", false)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("♫", color = androidx.compose.ui.graphics.Color(0xFFFF8A65), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.optString("title"), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                            Text(track.optString("creator").ifBlank { "Unknown creator" }, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "${track.optString("license")} · ${track.optString("source")}",
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary
+                                            )
                                         }
-                                    }.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("♫", color = androidx.compose.ui.graphics.Color(0xFFFF8A65), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(track.optString("title"), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                                        Text(track.optString("creator").ifBlank { "Unknown creator" }, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(
-                                            "${track.optString("license_label")} · ${track.optString("provider")}",
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
+                                    }
+                                    Text(
+                                        if (canAddToVideo) "Rights approved · video sync allowed"
+                                        else "Rights review pending · preview only",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (canAddToVideo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = audioUrl.startsWith("https://"),
+                                            onClick = {
+                                                if (catalogPreviewUri?.toString() == audioUrl && catalogPreviewPlayer?.isPlaying == true) {
+                                                    catalogPreviewPlayer.pause()
+                                                    catalogPreviewUri = null
+                                                } else {
+                                                    previewPlayer?.pause()
+                                                    musicPlayer?.pause()
+                                                    voicePlayer?.pause()
+                                                    catalogPreviewUri = Uri.parse(audioUrl)
+                                                    audioStatus = "‘${track.optString("title")}’ का catalog preview चल रहा है।"
+                                                }
+                                            }
+                                        ) { Text(if (catalogPreviewUri?.toString() == audioUrl && catalogPreviewPlayer?.isPlaying == true) "Stop Preview" else "Preview") }
+                                        if (canAddToVideo) {
+                                            TextButton(
+                                                enabled = audioUrl.startsWith("https://") && !uploading,
+                                                onClick = {
+                                                    catalogPreviewUri = null
+                                                    musicUri = Uri.parse(audioUrl)
+                                                    selectedMusicTitle = track.optString("title").take(120)
+                                                    selectedMusicAttribution = track.optString("attribution")
+                                                    selectedMusicLicense = track.optString("license")
+                                                    showMusicSearch = false
+                                                    audioStatus = "‘${selectedMusicTitle}’ चुना गया। Video के साथ music preview चल रहा है।"
+                                                }
+                                            ) { Text("Add to video") }
+                                        }
                                     }
                                 }
                                 HorizontalDivider()
