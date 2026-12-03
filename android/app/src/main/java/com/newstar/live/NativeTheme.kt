@@ -120,3 +120,23 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }
+
+
+/**
+ * Shared colors for every editable field in New Star.
+ * Entered text and cursor follow the selected app accent; labels and borders
+ * remain readable against the current theme surface.
+ */
+@Composable
+fun newStarTextFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedTextColor = MaterialTheme.colorScheme.primary,
+    unfocusedTextColor = MaterialTheme.colorScheme.primary,
+    disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
+)
