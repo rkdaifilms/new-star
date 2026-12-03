@@ -18,8 +18,8 @@ android {
         applicationId = "com.newstar.live"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.2.2"
+        versionCode = 8
+        versionName = "1.2.3"
         buildConfigField("String", "ADMOB_APP_ID", "\"" + buildConfigString("ADMOB_APP_ID") + "\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_BANNER_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID") + "\"")
@@ -38,12 +38,13 @@ android {
     }
 
     buildTypes {
-        // CI/test APK uses a separate package so it can be installed beside
-        // any previously installed production New Star app. Release keeps
-        // the stable applicationId com.newstar.live.
+        // Each CI test APK gets a distinct package ID. CI debug signing keys are
+        // ephemeral, so a stable .test package can reject a later APK as a
+        // signature mismatch. Versioned suffixes allow the newest test APK to
+        // install without uninstalling an earlier test build or production app.
         getByName("debug") {
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
+            applicationIdSuffix = ".test8"
+            versionNameSuffix = "-test8"
         }
         getByName("release") {
             isMinifyEnabled = false
