@@ -1410,14 +1410,14 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val inboxFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        disabledTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        cursorColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
-        focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB71C1C)
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+        cursorColor = MaterialTheme.colorScheme.primary,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -5100,7 +5100,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
-        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
+        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         if (historyLoading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -5166,13 +5166,14 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             maxLines = 5,
             enabled = !busy,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = androidx.compose.ui.graphics.Color.Red,
-                unfocusedTextColor = androidx.compose.ui.graphics.Color.Red,
-                disabledTextColor = androidx.compose.ui.graphics.Color.Red,
-                cursorColor = androidx.compose.ui.graphics.Color.Red,
-                focusedLabelColor = androidx.compose.ui.graphics.Color.Red,
-                unfocusedLabelColor = androidx.compose.ui.graphics.Color.Red,
-                focusedBorderColor = androidx.compose.ui.graphics.Color.Red
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5217,7 +5218,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     }
                 }
             ) {
-                Text(if (busy) "…" else "➤", color = androidx.compose.ui.graphics.Color.Red, fontSize = 27.sp)
+                Text(if (busy) "…" else "➤", color = MaterialTheme.colorScheme.primary, fontSize = 27.sp)
             }
         }
     }
