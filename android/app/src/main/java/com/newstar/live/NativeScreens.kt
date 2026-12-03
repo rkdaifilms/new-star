@@ -4053,8 +4053,10 @@ internal object NativeVideoUploader {
         val descriptorSize = runCatching {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         }.getOrDefault(-1L)
-        val size = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
-        require(size > 0L) { "वीडियो फ़ाइल का आकार पढ़ा नहीं जा सका।" }
+        // Some Android document providers report SIZE/LENGTH as -1 even
+        // though the selected video stream is readable. Determine the real
+        // byte count from the copied file below instead of rejecting it here.
+        val reportedSize = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
 
         val retriever = MediaMetadataRetriever()
         var thumbnailBytes: ByteArray? = null
@@ -4085,20 +4087,8 @@ internal object NativeVideoUploader {
         } ?: "video.mp4"
         val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4"
 
-        val previousDraft = NativeUploadDraftStore.load(context, session.userId)
-        val savedDraft = previousDraft?.takeIf {
-            it.optString("provider") == "supabase" &&
-                it.optString("uri") == uri.toString() &&
-                it.optLong("size") == size &&
-                it.optString("user_id") == session.userId
-        }
-        if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
         val extension = displayName.substringAfterLast('.', "mp4")
             .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "mp4"
-        val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
-            "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
-        }
-
         val tempDirectory = java.io.File(context.cacheDir, "new-star-video-upload").apply { mkdirs() }
         val tempFile = java.io.File(tempDirectory, "${java.util.UUID.randomUUID()}.$extension")
         try {
@@ -4114,12 +4104,31 @@ internal object NativeVideoUploader {
                         output.write(buffer, 0, count)
                         copied += count
                         withContext(Dispatchers.Main) {
-                            onProgress((copied * 10L / size).toInt().coerceIn(0, 10))
+                            if (reportedSize > 0L) {
+                                onProgress((copied * 10L / reportedSize).toInt().coerceIn(0, 10))
+                            }
                         }
                     }
                     output.flush()
-                    require(copied == size) { "चुनी गई वीडियो फ़ाइल पूरी पढ़ी नहीं जा सकी।" }
+                    require(copied > 0L) { "चुनी गई वीडियो फ़ाइल खाली है या पढ़ी नहीं जा सकी।" }
                 }
+            }
+            // The byte count from the completed local copy is authoritative;
+            // cloud/document providers may return an unknown or stale size.
+            val size = tempFile.length()
+            require(size > 0L && size == copied) { "वीडियो फ़ाइल की local copy पूरी नहीं बन सकी।" }
+            withContext(Dispatchers.Main) { onProgress(10) }
+
+            val previousDraft = NativeUploadDraftStore.load(context, session.userId)
+            val savedDraft = previousDraft?.takeIf {
+                it.optString("provider") == "supabase" &&
+                    it.optString("uri") == uri.toString() &&
+                    it.optLong("size") == size &&
+                    it.optString("user_id") == session.userId
+            }
+            if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
+            val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
+                "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
             }
             val draft = savedDraft ?: JSONObject().apply {
                 put("provider", "supabase")
