@@ -46,7 +46,8 @@ Deno.serve(async(req:Request)=>{
   p_video_ids:ids
  });
  if(scanJobsError)return respond({ok:false,error:"Could not verify copyright media review status"},503);
- const scanByVideo=new Map((scanJobs||[]).map(job=>[String(job.video_id),job]));
+ const scanRows=(scanJobs||[]) as Array<{video_id:string;status:string;original_visibility:string|null}>;
+ const scanByVideo=new Map(scanRows.map((job)=>[String(job.video_id),job]));
  const result:Record<string,string>={};
  for(const row of rows||[]){
   const owner=String(row.user_id),isOwner=!!viewer&&owner===viewer;
