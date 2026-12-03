@@ -399,7 +399,7 @@ fun NativeProfileScreen(
     if (session == null) {
         var showLoginMenu by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
                 IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
                     Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
                 }
@@ -768,7 +768,7 @@ private fun NativeAuthenticatedProfileScreen(
         else {
             if (coverUrl.isNotBlank()) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    Modifier.fillMaxWidth().height(120.dp)
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
                             if (editing) detectTransformGestures { _, pan, zoom, _ ->
@@ -879,7 +879,7 @@ private fun NativeAuthenticatedProfileScreen(
                 // Keep the cover edit affordance inside the Profile header even
                 // before the creator has uploaded a banner image.
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    Modifier.fillMaxWidth().height(120.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
