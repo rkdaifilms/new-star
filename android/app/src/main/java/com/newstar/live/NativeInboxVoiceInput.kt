@@ -77,6 +77,7 @@ internal fun NativeInboxVoiceInputButton(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, NativeInboxSpeechLanguage.tag(selectedLanguage))
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             }
             try {
@@ -146,7 +147,13 @@ internal fun NativeInboxVoiceInputButton(
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice service फिर शुरू हो रही है…"
                             else -> "Voice फिर शुरू हो रही है…"
                         }
-                        handler.postDelayed({ if (sessionActive) startRecognition() }, if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1100L else 500L)
+                        sessionActive = false
+                        status = if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            "आवाज़ साफ़ नहीं मिली। फिर बोलने के लिए माइक दबाएँ।"
+                        } else {
+                            "Voice service उपलब्ध नहीं है। फिर कोशिश करने के लिए माइक दबाएँ।"
+                        }
                     } else {
                         sessionActive = false
                         status = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
@@ -164,12 +171,11 @@ internal fun NativeInboxVoiceInputButton(
                         ?.trim()
                         .orEmpty()
                     if (recognized.isNotBlank()) currentOnRecognized(recognized)
-                    if (sessionActive) {
-                        status = if (recognized.isBlank()) "सुन रहा है… बोलते रहें।" else "सुन रहा है… बोलते रहें।"
-                        handler.postDelayed({ if (sessionActive) startRecognition() }, 350L)
-                    } else {
-                        status = if (recognized.isNotBlank()) "टेक्स्ट जुड़ गया।" else "कोई टेक्स्ट नहीं मिला।"
-                    }
+                    // End this recognition segment instead of automatically opening
+                    // another one. Repeated recognizer restarts can trigger the device's
+                    // recurring start/stop chime ("टन-टन") and delay speech input.
+                    sessionActive = false
+                    status = if (recognized.isNotBlank()) "टेक्स्ट जुड़ गया। फिर बोलने के लिए माइक दबाएँ।" else "कोई टेक्स्ट नहीं मिला। फिर कोशिश करने के लिए माइक दबाएँ।"
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {
                     if (sessionActive) status = "सुन रहा है… बोलते रहें।"

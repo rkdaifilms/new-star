@@ -90,14 +90,16 @@ async function callOpenAI(key: string, messages: ChatMessage[], systemPrompt: st
 async function callGemini(key: string, messages: ChatMessage[], systemPrompt: string) {
   const contents = normalizeGeminiContents(messages);
   if (!contents.length || contents[contents.length - 1].role !== "user") throw new Error("INVALID_GEMINI_TURN_SEQUENCE");
-  // Ground every Creator Studio AI turn with Google Search as requested.
-  const needsCurrentInfo = true;
+  // Keep ordinary creator chat on the fast Flash path. Ground only requests
+  // that explicitly need fresh facts, current prices, news, weather or places.
+  const latestPrompt = messages[messages.length - 1]?.content || "";
+  const needsCurrentInfo = /\b(today|current|latest|now|near me|nearby|location|address|weather|open now|price|news|this week)\b|आज|अभी|ताज़ा|नज़दीक|पास में|लोकेशन|पता|मौसम|खुला है|कीमत|समाचार|इस हफ्ते|अभी कहाँ/i.test(latestPrompt);
   const requestBody: Record<string, unknown> = {
     contents,
     systemInstruction: { parts: [{ text: systemPrompt }] },
-    generationConfig: { temperature: 0.4, maxOutputTokens: 1800 }
+    generationConfig: { temperature: 0.35, maxOutputTokens: 1200 }
   };
-  // Gemini 2.5 Flash Google Search grounding is enabled on every turn.
+  // Search adds latency, so enable grounding only for time-sensitive questions.
   if (needsCurrentInfo) requestBody.tools = [{ google_search: {} }];
   const response = await fetchWithTimeout(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
@@ -295,28 +297,38 @@ Deno.serve(async (req: Request) => {
     try {
       const answer = await provider.run(provider.key, messages, systemPrompt);
       const latestUserMessage = messages[messages.length - 1].content;
-      const { error: conversationError } = await admin
-        .from("new_star_ai_conversations")
-        .upsert({
-          id: conversationId,
-          user_id: userData.user.id,
-          title: `${body.mode === "help" ? "[Help] " : "[AI] "}${latestUserMessage.slice(0, 92)}`,
-          updated_at: new Date().toISOString()
-        }, { onConflict: "id" });
-      let historySaved = !conversationError;
-      if (!conversationError) {
+      // Return the generated answer without waiting for two history database
+      // round-trips. Supabase EdgeRuntime keeps this task alive after response.
+      const historyTask = (async () => {
+        const { error: conversationError } = await admin
+          .from("new_star_ai_conversations")
+          .upsert({
+            id: conversationId,
+            user_id: userData.user.id,
+            title: `${body.mode === "help" ? "[Help] " : "[AI] "}${latestUserMessage.slice(0, 92)}`,
+            updated_at: new Date().toISOString()
+          }, { onConflict: "id" });
+        if (conversationError) {
+          console.error("AI history conversation save failed:", conversationError.code || "DB_ERROR");
+          return;
+        }
         const { error: messageError } = await admin
           .from("new_star_ai_messages")
           .insert([
             { conversation_id: conversationId, user_id: userData.user.id, role: "user", content: latestUserMessage, provider: provider.name },
             { conversation_id: conversationId, user_id: userData.user.id, role: "assistant", content: answer, provider: provider.name }
           ]);
-        historySaved = !messageError;
         if (messageError) console.error("AI history message save failed:", messageError.code || "DB_ERROR");
-      } else {
-        console.error("AI history conversation save failed:", conversationError.code || "DB_ERROR");
-      }
-      return json({ ok: true, provider: provider.name, answer, conversation_id: conversationId, history_saved: historySaved }, 200, headers);
+      })();
+      EdgeRuntime.waitUntil(historyTask);
+      return json({
+        ok: true,
+        provider: provider.name,
+        answer,
+        conversation_id: conversationId,
+        history_saved: null,
+        history_save_queued: true
+      }, 200, headers);
     } catch (error) {
       // Never log prompts, provider responses, or API keys.
       failedProviders.push(`${provider.name}:${error instanceof Error ? error.message : "UNKNOWN"}`);
