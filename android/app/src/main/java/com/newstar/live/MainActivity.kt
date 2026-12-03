@@ -442,7 +442,6 @@ private fun NativeApp(
     // Prevent a slow saved-session restore from overwriting a newer OAuth login.
     var oauthSessionApplied by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("Home") }
-    var profileActionRequest by remember { mutableStateOf("") }
     var selectedCreatorId by remember { mutableStateOf<String?>(null) }
     var selectedSharedVideoId by remember { mutableStateOf<String?>(null) }
     var selectedOfflineVideo by remember { mutableStateOf<NativeVideo?>(null) }
@@ -772,7 +771,23 @@ private fun NativeApp(
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
-    } else if (session == null) {
+    } else if (page == "Profile") {
+        NativeProfileScreen(
+            session = session,
+            onLogout = {
+                val current = session
+                if (current != null) scope.launch {
+                    try { NativeSupabase.deleteSession(context, current) }
+                    finally { session = null; page = "Home" }
+                }
+            },
+            onOpenSettings = { settingsOriginPage = page; page = "Settings" },
+            onOpenMonetization = { page = "Monetization" },
+            onNavigate = { destination -> page = destination },
+            onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" },
+            onOpenLogin = { page = "Login" }
+        )
+    } else if (page == "Login" || session == null) {
         NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
@@ -913,29 +928,12 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(
-                    session = session!!,
-                    onLogout = {
-                        val current = session
-                        if (current != null) scope.launch {
-                            try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
-                        }
-                    },
-                    onOpenSettings = { settingsOriginPage = page; page = "Settings" },
-                    onOpenMonetization = { page = "Monetization" },
-                    onNavigate = { destination -> page = destination },
-                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" },
-                    profileActionRequest = profileActionRequest,
-                    onProfileActionHandled = { profileActionRequest = "" }
-                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
                     onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
                     onNavigate = { page = it },
-                    runtimeConfig = runtimeConfig,
-                    profileSelected = page == "Profile"
+                    runtimeConfig = runtimeConfig
                 )
                 }
             }
@@ -2432,8 +2430,7 @@ private fun NativeHome(
     onOpenCreator: (String) -> Unit,
     onAskAi: (String) -> Unit,
     onNavigate: (String) -> Unit,
-    runtimeConfig: JSONObject = JSONObject(),
-    profileSelected: Boolean = false
+    runtimeConfig: JSONObject = JSONObject()
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
@@ -2473,21 +2470,6 @@ private fun NativeHome(
     var menuExpanded by remember { mutableStateOf(false) }
     var createMenuExpanded by remember { mutableStateOf(false) }
     var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
-    var currentCreatorAvatarUrl by remember(session?.userId) { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(session?.userId) {
-        currentCreatorAvatarUrl = null
-        val currentSession = session ?: return@LaunchedEffect
-        try {
-            val profile = NativeSupabase.get(
-                "/rest/v1/creator_public_profiles?select=avatar_url&user_id=eq.${Uri.encode(currentSession.userId)}&limit=1",
-                currentSession
-            )
-            currentCreatorAvatarUrl = profile.optJSONObject(0)?.optString("avatar_url")?.takeIf { it.isNotBlank() }
-        } catch (_: Exception) {
-            currentCreatorAvatarUrl = null
-        }
-    }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2676,22 +2658,8 @@ private fun NativeHome(
                     NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                     if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
-                        NavigationBarItem(
-                            selected = profileSelected,
-                            onClick = { onNavigate("Profile") },
-                            icon = {
-                                if (!currentCreatorAvatarUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = currentCreatorAvatarUrl,
-                                        contentDescription = "Creator profile photo",
-                                        modifier = Modifier.size(26.dp).clip(CircleShape)
-                                    )
-                                } else {
-                                    Text("👤", style = MaterialTheme.typography.titleLarge)
-                                }
-                            },
-                            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
-                        )
+                        NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
+                            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                     }
                 }
             }
