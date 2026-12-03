@@ -387,14 +387,76 @@ fun NativePasswordRecoveryScreen(
 
 @Composable
 fun NativeProfileScreen(
-    session: NativeSession,
+    session: NativeSession?,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMonetization: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenVideo: (String) -> Unit,
-    profileActionRequest: String = "",
-    onProfileActionHandled: () -> Unit = {}
+    onOpenLogin: () -> Unit
+) {
+    if (session == null) {
+        var showLoginMenu by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+                        IconButton(onClick = { showLoginMenu = true }, modifier = Modifier.size(40.dp)) {
+                            Text("⋮")
+                        }
+                    }
+                    DropdownMenu(expanded = showLoginMenu, onDismissRequest = { showLoginMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Login / Sign Up") },
+                            onClick = { showLoginMenu = false; onOpenLogin() }
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) { Text("●", style = MaterialTheme.typography.headlineMedium) }
+                Column(Modifier.weight(1f)) {
+                    Text("Welcome to New Star", style = MaterialTheme.typography.titleLarge)
+                    Text("Login to add your profile photo and manage your profile.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Text("Login / Sign Up")
+            }
+        }
+        return
+    }
+    NativeAuthenticatedProfileScreen(
+        session = session,
+        onLogout = onLogout,
+        onOpenSettings = onOpenSettings,
+        onOpenMonetization = onOpenMonetization,
+        onNavigate = onNavigate,
+        onOpenVideo = onOpenVideo
+    )
+}
+
+@Composable
+private fun NativeAuthenticatedProfileScreen(
+    session: NativeSession,
+    onLogout: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenVideo: (String) -> Unit
 ) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
@@ -566,13 +628,6 @@ fun NativeProfileScreen(
         }
     }
 
-    LaunchedEffect(profileActionRequest) {
-        when (profileActionRequest) {
-            "edit" -> editing = true
-            "avatar" -> avatarPicker.launch(arrayOf("image/*"))
-        }
-        if (profileActionRequest.isNotBlank()) onProfileActionHandled()
-    }
 
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -720,7 +775,15 @@ fun NativeProfileScreen(
                                 }
                                 .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
-                            // Profile editing and photo actions are available from the bottom Profile tab.
+                            Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                        ) {
+                            IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
+                                Text("✎")
+                            }
+                        }
                         }
                     }
                     Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -730,6 +793,8 @@ fun NativeProfileScreen(
                                 IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                                DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                                    onClick = { showMainMenu = false; onOpenSettings() })
                                 DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
                                 DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
                                 DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
@@ -738,6 +803,15 @@ fun NativeProfileScreen(
                                 DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") }, onClick = { showMainMenu = false; onNavigate("Gaming") })
                                 DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") }, onClick = { showMainMenu = false; onLogout() })
                             }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    ) {
+                        IconButton(onClick = { editing = true }, modifier = Modifier.size(36.dp)) {
+                            Text("✎")
                         }
                     }
                 }
@@ -798,7 +872,15 @@ fun NativeProfileScreen(
                                 }
                                 .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
-                        // Profile editing and photo actions are available from the bottom Profile tab.
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                        ) {
+                            IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
+                                Text("✎")
+                            }
+                        }
                     }
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
