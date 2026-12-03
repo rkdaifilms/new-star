@@ -48,6 +48,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -2768,112 +2769,37 @@ private fun NativeHome(
                     ) {
                     VerticalPager(
                         state = feedPagerState,
-                        modifier = Modifier.fillMaxSize().padding(
-                            top = if (currentVideoIsLong && !isLandscape) 156.dp else 0.dp
-                        ),
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
                         key = { page -> visibleFeed[page].id },
                         beyondViewportPageCount = 0
                     ) { page ->
                         val video = visibleFeed[page]
                         val active = watchVideo == null && feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
-                        if (video.type.equals("long", true) && (expandedLongVideoId == video.id || (isLandscape && feedPagerState.currentPage == page))) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().clipToBounds()
+                                .background(androidx.compose.ui.graphics.Color.Black)
+                        ) {
                             NativeVideoCard(
                                 video = video,
                                 session = session,
                                 isActive = active,
                                 immersive = true,
-                                hideImmersiveActions = isLandscape,
-                                onExitLongFullscreen = { expandedLongVideoId = null },
-                                onOpenCreator = onOpenCreator,
-                                onOpenWatch = { watchVideo = video },
-                                onVideoDeleted = { expandedLongVideoId = null; refresh++ },
-                                onVideoUpdated = { refresh++ },
-                                onNextVideo = if (page < visibleFeed.lastIndex) {
-                                    { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
-                                } else null
-                            )
-                        } else if (video.type.equals("long", true)) {
-                            // YouTube-style Long playback: preserve the encoded 16:9 frame
-                            // and keep the next videos visible below the player.
-                            Column(
-                                Modifier.fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .background(androidx.compose.ui.graphics.Color.Black)
-                            ) {
-                                NativeVideoCard(
-                                    video = video,
-                                    session = session,
-                                    isActive = active,
-                                    immersive = false,
-                                    onOpenLongFullscreen = { expandedLongVideoId = video.id },
-                                    onOpenCreator = onOpenCreator,
-                                    onOpenWatch = { watchVideo = video },
-                                    onVideoDeleted = { refresh++ },
-                                    onVideoUpdated = { refresh++ }
-                                )
-                                Text(
-                                    "Next videos",
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                                    color = androidx.compose.ui.graphics.Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                visibleFeed.drop(page + 1).forEach { nextVideo ->
-                                    Row(
-                                        Modifier.fillMaxWidth()
-                                            .clickable { watchVideo = nextVideo }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            Modifier.size(width = 128.dp, height = 72.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        ) {
-                                            NativeVideoThumbnail(nextVideo)
-                                        }
-                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                            Text(
-                                                nextVideo.caption.ifBlank { "New Star video" },
-                                                color = androidx.compose.ui.graphics.Color.White,
-                                                maxLines = 2,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                "@${nextVideo.username}",
-                                                color = androidx.compose.ui.graphics.Color.LightGray,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                            Text(
-                                                nextVideo.category,
-                                                color = androidx.compose.ui.graphics.Color.LightGray,
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        }
-                                    }
-                                    HorizontalDivider(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
-                                }
-                                if (page == visibleFeed.lastIndex) {
-                                    Text(
-                                        "अभी और वीडियो उपलब्ध नहीं हैं।",
-                                        modifier = Modifier.padding(16.dp),
-                                        color = androidx.compose.ui.graphics.Color.LightGray
-                                    )
-                                }
-                            }
-                        } else {
-                            NativeVideoCard(
-                                video = video,
-                                session = session,
-                                isActive = active,
-                                immersive = true,
+                                hideImmersiveActions = isLandscape && video.type.equals("long", true),
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
+                                onNextVideo = if (video.type.equals("long", true) && page < visibleFeed.lastIndex) {
+                                    { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
+                                } else null,
+                                onExitLongFullscreen = {
+                                    if (expandedLongVideoId == video.id) expandedLongVideoId = null
+                                },
                                 onOpenCreator = onOpenCreator,
                                 onOpenWatch = { watchVideo = video },
-                                onVideoDeleted = { refresh++ },
+                                onVideoDeleted = {
+                                    if (expandedLongVideoId == video.id) expandedLongVideoId = null
+                                    refresh++
+                                },
                                 onVideoUpdated = { refresh++ }
                             )
                         }
