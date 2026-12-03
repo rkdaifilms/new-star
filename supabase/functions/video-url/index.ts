@@ -1,6 +1,18 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const ALLOWED_ORIGINS = new Set(["https://new-star-nepal.netlify.app","https://new-star-delta.vercel.app","https://new-star-rkdaifilms-8858.vercel.app"]);
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") || "";
+  return {
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.has(origin) ? origin : "https://new-star-nepal.netlify.app",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "Vary": "Origin"
+  };
+}
 function objectPath(value: unknown): string|null {
   if(typeof value!=="string"||value.length>4096)return null;
   if(value.startsWith("storage://videos/")){const p=value.slice(17);return p&&!p.startsWith("/")&&!p.split("/").includes("..")?p:null;}
