@@ -847,7 +847,7 @@ private fun NativeApp(
                     session = session!!,
                     onBack = { page = "Settings" }
                 )
-                "Upload" -> NativeUploadScreen(session!!)
+                "Upload" -> NativeUploadScreen(session!!, onBack = { page = "Home" })
                 "Inbox" -> NativeInboxScreen(session!!, inboxTargetId, inboxTargetRequestId) { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
                 "Notifications" -> NativeNotificationsScreen(
                     session!!,
