@@ -3330,87 +3330,71 @@ private fun NativeVideoCard(
                         val seconds = ms.coerceAtLeast(0L) / 1000L
                         return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
                     }
-                    Surface(
+                    // Minimal transparent controls: keep the video visible, with only
+                    // small playback actions and a hairline seek indicator.
+                    Row(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                            .fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(10.dp)
+                            .fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 9.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(38.dp)
-                                .padding(horizontal = 5.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        Box(
+                            Modifier.size(22.dp).clickable {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                playbackPlaying = exoPlayer.isPlaying
+                            },
+                            contentAlignment = androidx.compose.ui.Alignment.Center
                         ) {
+                            Text(if (playbackPlaying) "Ⅱ" else "▶",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("${dockTime(elapsed)} / ${dockTime(duration)}",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        if (onNextVideo != null) {
                             Box(
-                                Modifier.size(30.dp).clip(CircleShape)
-                                    .clickable {
-                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                        playbackPlaying = exoPlayer.isPlaying
-                                    },
+                                Modifier.size(22.dp).clickable(onClick = onNextVideo),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
-                                Text(if (playbackPlaying) "Ⅱ" else "▶",
-                                    color = androidx.compose.ui.graphics.Color.White,
-                                    style = MaterialTheme.typography.titleSmall)
-                            }
-                            if (video.type.equals("long", true)) {
-                                Box(
-                                    Modifier.size(width = 32.dp, height = 30.dp)
-                                        .clickable {
-                                            exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-                                        },
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
-                                ) {
-                                    Text("−10", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            Slider(
-                                modifier = Modifier.weight(1f).padding(horizontal = 3.dp),
-                                value = playbackProgress.coerceIn(0f, 1f),
-                                onValueChange = { value ->
-                                    playbackProgress = value
-                                    if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
-                                }
-                            )
-                            if (video.type.equals("long", true)) {
-                                Box(
-                                    Modifier.size(width = 32.dp, height = 30.dp)
-                                        .clickable {
-                                            exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L)
-                                                .coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE))
-                                        },
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
-                                ) {
-                                    Text("+10", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                            Text("${dockTime(elapsed)}",
-                                color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.labelSmall)
-                            if (onNextVideo != null) {
-                                Box(
-                                    Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onNextVideo),
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
-                                ) {
-                                    Text("⏭", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.titleSmall)
-                                }
-                            }
-                            if (onOpenLongFullscreen != null || onExitLongFullscreen != null) {
-                                Box(
-                                    Modifier.size(30.dp).clip(CircleShape).clickable {
-                                        if (immersive) onExitLongFullscreen?.invoke()
-                                        else onOpenLongFullscreen?.invoke()
-                                    },
-                                    contentAlignment = androidx.compose.ui.Alignment.Center
-                                ) {
-                                    Text("⛶", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.titleSmall)
-                                }
+                                Text("⏭", color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
                         }
+                        if (onOpenLongFullscreen != null || onExitLongFullscreen != null) {
+                            Box(
+                                Modifier.size(22.dp).clickable {
+                                    if (immersive) onExitLongFullscreen?.invoke()
+                                    else onOpenLongFullscreen?.invoke()
+                                },
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                Text("⛶", color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                            .fillMaxWidth().padding(bottom = 1.dp)
+                            .height(2.dp)
+                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.38f))
+                            .pointerInput(duration) {
+                                detectTapGestures { tap ->
+                                    if (duration > 0L && size.width > 0) {
+                                        val fraction = (tap.x / size.width).coerceIn(0f, 1f)
+                                        playbackProgress = fraction
+                                        exoPlayer.seekTo((duration * fraction).toLong())
+                                    }
+                                }
+                            }
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(playbackProgress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
                     }
                 }
                 if (playerError != null) {
