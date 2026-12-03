@@ -169,12 +169,22 @@ jobs:
               grep -E -C 12 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-after-me-tap.txt | tail -n 300 || true
               exit 1
             fi
-            if ! grep -q "Login with Email" android-test-results/me-screen.xml; then
-              echo "Me tab did not expose the expected native login screen on a clean install."
+            if ! grep -q "Welcome to New Star" android-test-results/me-screen.xml || ! grep -q "Login / Sign Up" android-test-results/me-screen.xml; then
+              echo "Me tab did not open the logged-out Profile screen with its in-profile Login action."
               cat android-test-results/me-screen.xml || true
               exit 1
             fi
-            echo "Me tab opened the native login screen and the app remained running."
+            # Open the Profile screen's own three-dot menu and verify its login action.
+            adb shell input tap "$((WIDTH * 91 / 100))" "$((HEIGHT * 12 / 100))"
+            sleep 2
+            adb shell uiautomator dump /sdcard/newstar-profile-menu.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/newstar-profile-menu.xml > android-test-results/profile-menu.xml 2>/dev/null || true
+            if ! grep -q "Login / Sign Up" android-test-results/profile-menu.xml; then
+              echo "Profile three-dot menu did not expose Login / Sign Up."
+              cat android-test-results/profile-menu.xml || true
+              exit 1
+            fi
+            echo "Me tab opened Profile, its three-dot menu worked, and the app remained running."
           else
             echo "Could not determine emulator dimensions for Me-tab tap: $SIZE"
             exit 1
