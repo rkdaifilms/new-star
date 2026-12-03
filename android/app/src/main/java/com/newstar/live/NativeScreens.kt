@@ -665,11 +665,11 @@ fun NativeProfileScreen(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
-                            if (editing) detectDragGestures { change, dragAmount ->
-                                change.consume()
+                            if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                    coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                    coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                    coverScale = (coverScale * zoom).coerceIn(1f, 3.5f)
+                                    coverX = (coverX + pan.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                    coverY = (coverY + pan.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
                         }
@@ -685,7 +685,7 @@ fun NativeProfileScreen(
                         contentScale = ContentScale.Crop
                     )
                     if (avatarUrl.isNotBlank()) {
-                        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
+                        Box(Modifier.align(Alignment.BottomStart).padding(start = 0.dp, bottom = 0.dp).size(88.dp)) {
                             AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
                                 modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
@@ -703,7 +703,7 @@ fun NativeProfileScreen(
                         }
                         Box {
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                                IconButton(onClick = { showMainMenu = !showMainMenu }, modifier = Modifier.size(40.dp)) { Text("⋮") }
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                                 DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
@@ -719,46 +719,39 @@ fun NativeProfileScreen(
                     }
                 }
                 if (editing) {
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
-                    Button(enabled = !coverSaveBusy, onClick = {
-                        scope.launch {
-                            coverSaveBusy = true
-                            error = ""
-                            try {
-                                val user = NativeSupabase.currentUser(session)
-                                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
-                                    .put("x", coverX.coerceIn(-50f, 50f))
-                                    .put("y", coverY.coerceIn(-50f, 50f))
-                                metadata.put("cover_url", coverUrl).put("cover_transform", transform)
-                                NativeSupabase.updateUserMetadata(metadata, session)
-                                NativeSupabase.upsert(
-                                    "/rest/v1/creator_profile_extras",
-                                    JSONObject().put("user_id", session.userId)
-                                        .put("cover_url", coverUrl)
-                                        .put("cover_transform", transform)
-                                        .put("website", socialLinks["website"].orEmpty())
-                                        .put("facebook", socialLinks["facebook"].orEmpty())
-                                        .put("instagram", socialLinks["instagram"].orEmpty())
-                                        .put("youtube", socialLinks["youtube"].orEmpty())
-                                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
-                                    session
-                                )
-                            } catch (e: Exception) {
-                                error = e.message ?: "Cover position सेव नहीं हुई।"
-                            } finally { coverSaveBusy = false }
-                        }
-                    }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
-                }
-                }
-            }
+                    Text("बैनर को उँगली से pinch करके zoom करें और drag करके सही जगह रखें।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset") }
+                        Button(enabled = !coverSaveBusy, onClick = {
+                            scope.launch {
+                                coverSaveBusy = true
+                                error = ""
+                                try {
+                                    val user = NativeSupabase.currentUser(session)
+                                    val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                    val transform = JSONObject().put("scale", coverScale)
+                                        .put("x", coverX).put("y", coverY)
+                                    metadata.put("cover_url", coverUrl).put("cover_transform", transform)
+                                    NativeSupabase.updateUserMetadata(metadata, session)
+                                    NativeSupabase.upsert(
+                                        "/rest/v1/creator_profile_extras",
+                                        JSONObject().put("user_id", session.userId)
+                                            .put("cover_url", coverUrl).put("cover_transform", transform)
+                                            .put("website", socialLinks["website"].orEmpty())
+                                            .put("facebook", socialLinks["facebook"].orEmpty())
+                                            .put("instagram", socialLinks["instagram"].orEmpty())
+                                            .put("youtube", socialLinks["youtube"].orEmpty())
+                                            .put("tiktok", socialLinks["tiktok"].orEmpty()),
+                                        session
+                                    )
+                                } catch (e: Exception) { error = e.message ?: "Cover position सेव नहीं हुई।" }
+                                finally { coverSaveBusy = false }
+                            }
+                        }) { Text(if (coverSaveBusy) "Saving…" else "Save banner") }
+                    }
+                }            }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
