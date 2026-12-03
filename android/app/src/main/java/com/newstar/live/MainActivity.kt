@@ -2603,7 +2603,8 @@ private fun NativeHome(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
         bottomBar = {
-            NavigationBar {
+            if (!autoLandscapeLong) {
+                NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
@@ -2625,6 +2626,7 @@ private fun NativeHome(
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
                 }
             }
         }
@@ -2735,7 +2737,9 @@ private fun NativeHome(
                     ) {
                     VerticalPager(
                         state = feedPagerState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(
+                            top = if (currentVideoIsLong && !isLandscape) 100.dp else 0.dp
+                        ),
                         key = { page -> visibleFeed[page].id },
                         beyondViewportPageCount = 0
                     ) { page ->
@@ -2748,6 +2752,7 @@ private fun NativeHome(
                                 session = session,
                                 isActive = active,
                                 immersive = true,
+                                hideImmersiveActions = isLandscape,
                                 onExitLongFullscreen = { expandedLongVideoId = null },
                                 onOpenCreator = onOpenCreator,
                                 onOpenWatch = { watchVideo = video },
@@ -2843,7 +2848,9 @@ private fun NativeHome(
                         }
                     }
 
-                    // Transparent home controls float above the full-bleed video.
+                    // Shorts keep their existing floating controls. Long portrait videos reserve
+                    // a clear header lane so these controls never cover the 16:9 picture.
+                    if (!autoLandscapeLong) {
                     Row(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                             .fillMaxWidth().statusBarsPadding().height(56.dp)
@@ -2938,6 +2945,7 @@ private fun NativeHome(
                             }
                         }
                     }
+                    }
                     if (loadingMore) {
                         Surface(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(12.dp),
@@ -3020,6 +3028,7 @@ private fun NativeVideoCard(
     onOpenVideoFullscreen: (() -> Unit)? = null,
     onOpenWatch: (() -> Unit)? = null,
     watchCompact: Boolean = false,
+    hideImmersiveActions: Boolean = false,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3374,7 +3383,7 @@ private fun NativeVideoCard(
                             useController = false
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
-                            resizeMode = if (immersive)
+                            resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         } },
@@ -3382,7 +3391,7 @@ private fun NativeVideoCard(
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = false
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
-                            view.resizeMode = if (immersive)
+                            view.resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
@@ -3587,7 +3596,7 @@ private fun NativeVideoCard(
                     }
                 }
             }
-            if (immersive || profileShortOverlay) {
+            if ((immersive || profileShortOverlay) && !hideImmersiveActions) {
                 // Shorts-style overlay: keep the video edge-to-edge and place
                 // real actions on top of the video instead of below a clipped player.
                 Column(
