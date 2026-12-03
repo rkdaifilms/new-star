@@ -706,7 +706,7 @@ fun NativeProfileScreen(
                                 IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                                DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
+                                DropdownMenuItem(text = { Text("Profile Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; editing = true })
                                 DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
                                 DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
                                 DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
@@ -719,14 +719,7 @@ fun NativeProfileScreen(
                     }
                 }
                 if (editing) {
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
                     Button(enabled = !coverSaveBusy, onClick = {
                         scope.launch {
                             coverSaveBusy = true
