@@ -465,6 +465,14 @@ private fun NativeApp(
     BackHandler(enabled = isSettingsFlowPage) {
         page = if (page == "Settings") settingsOriginPage else "Settings"
     }
+    // Logged-out navigation destinations return to Home; Login opened from Me
+    // returns to Profile instead of unexpectedly exiting the app.
+    BackHandler(enabled = page == "Login") {
+        page = "Profile"
+    }
+    BackHandler(enabled = session == null && page != "Home" && page != "Profile" && page != "Login") {
+        page = "Home"
+    }
 
     LaunchedEffect(page, runtimeConfig.toString()) {
         val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
