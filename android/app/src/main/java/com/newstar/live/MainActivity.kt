@@ -1510,7 +1510,8 @@ private fun NativeLiveGuestControls(session: NativeSession, roomId: String, isHo
                 label = { Text("Creator name या username खोजें") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
-            )
+            
+    colors = newStarTextFieldColors(),)
             OutlinedButton(
                 enabled = !busy && !searchingCreators && creatorQuery.trim().length >= 2,
                 onClick = {
@@ -1782,7 +1783,8 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                         keyboard?.hide()
                     }
                 )
-            )
+            
+    colors = newStarTextFieldColors(),)
             Button(
                 enabled = chatState.draft.isNotBlank() && !chatState.sending,
                 onClick = {
@@ -2698,7 +2700,8 @@ private fun NativeHome(
                             searchExpanded = false
                         }) { Text("Clear") }
                     }
-                )
+                
+    colors = newStarTextFieldColors(),)
             }
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai") && search.trim().isNotEmpty()) {
                 TextButton(onClick = { onAskAi(search.trim()) },
@@ -4294,7 +4297,8 @@ private fun NativeVideoCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Title") },
                         enabled = !videoManagerState.busy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoDescription,
                         onValueChange = { editVideoDescription = it.take(4000) },
@@ -4302,14 +4306,16 @@ private fun NativeVideoCard(
                         label = { Text("Description") },
                         minLines = 3,
                         enabled = !videoManagerState.busy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoTags,
                         onValueChange = { editVideoTags = it.take(1000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Hashtags") },
                         enabled = !videoManagerState.busy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     Text("Visibility")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { option ->
@@ -4512,7 +4518,8 @@ private fun NativeVideoCard(
                             minLines = 2,
                             maxLines = 4,
                             enabled = !reportState.isSubmitting
-                        )
+                        
+    colors = newStarTextFieldColors(),)
                         if (reportState.error != null) {
                             Text(reportState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         }
@@ -4827,7 +4834,8 @@ private fun NativeVideoCard(
                         label = { Text(if (replyTarget == null) "अपना Comment लिखें" else "अपना Reply लिखें") },
                         minLines = 2,
                         enabled = session != null && !commentBusy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                 }
             },
             confirmButton = {
