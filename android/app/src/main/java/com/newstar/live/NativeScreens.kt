@@ -850,6 +850,25 @@ private fun NativeAuthenticatedProfileScreen(
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
                 }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Box {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+                            IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                        }
+                        DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                                onClick = { showMainMenu = false; onOpenSettings() })
+                            DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
+                            DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
+                            DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
+                            DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") }, onClick = { showMainMenu = false; onOpenMonetization() })
+                            DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") }, onClick = { showMainMenu = false; onNavigate("Live") })
+                            DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") }, onClick = { showMainMenu = false; onNavigate("Gaming") })
+                            DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") }, onClick = { showMainMenu = false; onLogout() })
+                        }
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
