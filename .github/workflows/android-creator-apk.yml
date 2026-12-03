@@ -16,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Share one concurrency slot between push and pull_request runs for the same source branch.
-  group: new-star-creator-android-v3-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request builds in separate groups. A PR event must not
+  # cancel the APK build started by the branch push for the same commit.
+  group: new-star-creator-android-v4-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +38,6 @@ jobs:
         with:
           gradle-version: "8.9"
       # Keep APK assembly independent from Robolectric's external Maven downloads.
-      # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
         run: gradle -p android :app:assembleDebug --no-daemon --build-cache --parallel
       - name: Verify APK
@@ -77,8 +77,6 @@ jobs:
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
             AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort -V | tail -n 1)"
           fi
-          # GitHub-hosted runners already include most Android SDK tools. Avoid
-          # reinstalling large components on every run; only fetch what is missing.
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           if ! command -v adb >/dev/null 2>&1; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
@@ -98,13 +96,10 @@ jobs:
             timeout 22m "$SDKMANAGER" "system-images;android-30;google_apis;x86_64"
           fi
           command -v adb
-          # Keep AVD creation and emulator lookup on the same explicit directory.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-30;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
           "$AVDMANAGER" list avd | tee android-test-results/avd-list.txt
-          # GitHub runners may expose /dev/kvm without granting the runner user access.
-          # Grant this job access so x86_64 emulator can use hardware acceleration.
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
             ls -l /dev/kvm
@@ -157,7 +152,7 @@ jobs:
           echo "New Star stayed running for 35 seconds after launch."
       - name: Run JVM unit tests
         timeout-minutes: 12
-        if: always()
+        if: ${{ !cancelled() }}
         run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
       - name: Upload Android emulator diagnostics
         if: always()
