@@ -46,7 +46,17 @@ internal fun NativeInboxVoiceInputButton(
     val handler = remember { Handler(Looper.getMainLooper()) }
     val available = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val recognizer = remember(context, available) {
-        if (available) SpeechRecognizer.createSpeechRecognizer(context) else null
+        if (!available) null else runCatching {
+            // Prefer Android on-device recognition where supported; it avoids handing
+            // speech to a cloud recognizer and generally avoids its start/stop chimes.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            ) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+        }.getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
     }
 
     lateinit var startRecognition: () -> Unit
