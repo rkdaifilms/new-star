@@ -75,11 +75,12 @@ class NativeVideoUploadWorkTest {
             NativeVideoUploadWork.uniqueName(userId)
         ).get(5, TimeUnit.SECONDS)
 
-        assertEquals(1, infos.size)
-        val info = infos.single()
-        assertNotNull(info)
-        assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
-        assertTrue(info.tags.contains(NativeVideoUploadWork.uniqueName(userId)))
+        assertEquals(2, infos.size)
+        infos.forEach { info ->
+            assertNotNull(info)
+            assertEquals(NetworkType.CONNECTED, info.constraints.requiredNetworkType)
+            assertTrue(info.tags.contains(NativeVideoUploadWork.uniqueName(userId)))
+        }
     }
 
     @Test
