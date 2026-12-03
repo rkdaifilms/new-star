@@ -182,7 +182,8 @@ fun NativeAuthScreen(
                 label = { Text("6-digit OTP") },
                 singleLine = true,
                 enabled = !busy
-            )
+            
+    colors = newStarTextFieldColors(),)
             Spacer(Modifier.height(12.dp))
             Button(
                 enabled = !busy && otp.length == 6,
@@ -245,7 +246,8 @@ fun NativeAuthScreen(
                 label = { Text("Email address") },
                 singleLine = true,
                 enabled = !busy
-            )
+            
+    colors = newStarTextFieldColors(),)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = password,
@@ -254,7 +256,8 @@ fun NativeAuthScreen(
                 label = { Text(if (signup) "Password (कम से कम 8 अक्षर)" else "Password") },
                 singleLine = true,
                 enabled = !busy
-            )
+            
+    colors = newStarTextFieldColors(),)
             if (signup) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -264,7 +267,8 @@ fun NativeAuthScreen(
                     label = { Text("Confirm Password") },
                     singleLine = true,
                     enabled = !busy
-                )
+                
+    colors = newStarTextFieldColors(),)
             } else {
                 TextButton(
                     enabled = !busy && email.contains("@"),
@@ -354,13 +358,15 @@ fun NativePasswordRecoveryScreen(
             value = password, onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("New Password") },
             singleLine = true, enabled = !busy
-        )
+        
+    colors = newStarTextFieldColors(),)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = confirm, onValueChange = { confirm = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Confirm Password") },
             singleLine = true, enabled = !busy
-        )
+        
+    colors = newStarTextFieldColors(),)
         Spacer(Modifier.height(12.dp))
         Button(
             modifier = Modifier.fillMaxWidth(),
@@ -932,9 +938,12 @@ private fun NativeAuthenticatedProfileScreen(
                         Text("✎ Cover photo")
                     }
                 }
-                OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
-                OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-                OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
+                OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3
+    colors = newStarTextFieldColors(),)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -957,7 +966,8 @@ private fun NativeAuthenticatedProfileScreen(
                             locationQuery = ""; selectedLocation = null; locationResults = emptyList()
                         }) { Text("Clear") }
                     }
-                )
+                
+    colors = newStarTextFieldColors(),)
                 if (locationSearching) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -1010,7 +1020,8 @@ private fun NativeAuthenticatedProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(label) },
                         singleLine = true
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !saving && username.matches(Regex("[A-Za-z0-9_.]{3,30}")), onClick = {
@@ -1249,7 +1260,8 @@ private fun NativeAuthenticatedProfileScreen(
                         minLines = 2,
                         maxLines = 4,
                         enabled = !videoManagerState.busy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoTags,
                         onValueChange = { editVideoTags = it.take(1000) },
@@ -1257,7 +1269,8 @@ private fun NativeAuthenticatedProfileScreen(
                         label = { Text("Hashtags (comma separated)") },
                         supportingText = { Text("अधिकतम 30 hashtags; # अपने आप जोड़ा जाएगा।") },
                         enabled = !videoManagerState.busy
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !videoManagerState.busy,
@@ -1996,7 +2009,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Creator का नाम या @username खोजें") },
             singleLine = true,
-            colors = inboxFieldColors
+            colors = newStarTextFieldColors()
         )
         if (creatorResults.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2065,7 +2078,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         Text("Selected creator: " + (peerProfiles[peer]?.optString("full_name").orEmpty()
             .ifBlank { peerProfiles[peer]?.optString("username").orEmpty().ifBlank { peer } }))
         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text("Message") }, minLines = 2, colors = inboxFieldColors)
+            label = { Text("Message") }, minLines = 2, colors = newStarTextFieldColors())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(
@@ -2119,7 +2132,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("External HTTPS link (optional)") },
             singleLine = true,
-            colors = inboxFieldColors
+            colors = newStarTextFieldColors()
         )
         Text("Private attachments Supabase Storage में upload होते हैं और केवल chat के सदस्यों को उपलब्ध रहते हैं। अधिकतम 20 MB।",
             style = MaterialTheme.typography.labelSmall)
@@ -3051,7 +3064,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         singleLine = true,
                         label = { Text("गाना खोजें") },
                         placeholder = { Text("Song या artist का नाम लिखें") }
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     Text(audioLibraryMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val filteredMusic = deviceMusic.filter { it.first.contains(musicSearchQuery, true) || it.second.contains(musicSearchQuery, true) }
                     if (filteredMusic.isNotEmpty()) {
@@ -3168,7 +3182,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { editing = false }) { Text("Close") }
             }
-            OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
+            OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading
+    colors = newStarTextFieldColors(),)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
                 val input = selected ?: return@Button
                 val start = trimStartSeconds.toLongOrNull()
@@ -3242,8 +3257,10 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 }
             }) { Text("Split into 2 clips") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = trimStartSeconds, onValueChange = { trimStartSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim start (sec)") }, singleLine = true, enabled = !uploading)
-                OutlinedTextField(value = trimEndSeconds, onValueChange = { trimEndSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim end (sec)") }, singleLine = true, enabled = !uploading)
+                OutlinedTextField(value = trimStartSeconds, onValueChange = { trimStartSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim start (sec)") }, singleLine = true, enabled = !uploading
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(value = trimEndSeconds, onValueChange = { trimEndSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim end (sec)") }, singleLine = true, enabled = !uploading
+    colors = newStarTextFieldColors(),)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }, enabled = !uploading) { Text("Rotate left") }
@@ -3402,7 +3419,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 label = { Text("Video text overlay (optional)") },
                 maxLines = 2,
                 enabled = !uploading
-            )
+            
+    colors = newStarTextFieldColors(),)
             Text("Subtitle Timing · preview और exported MP4 में समय लागू होगा", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -3412,7 +3430,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     label = { Text("Show from (sec)") },
                     singleLine = true,
                     enabled = !uploading && overlayText.isNotBlank()
-                )
+                
+    colors = newStarTextFieldColors(),)
                 OutlinedTextField(
                     value = subtitleEndSeconds,
                     onValueChange = { subtitleEndSeconds = it.filter(Char::isDigit).take(6) },
@@ -3420,7 +3439,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     label = { Text("Hide at (sec)") },
                     singleLine = true,
                     enabled = !uploading && overlayText.isNotBlank()
-                )
+                
+    colors = newStarTextFieldColors(),)
             }
             Text("Subtitle preview: ${previewPositionMs / 1000f}s · समय चुने हुए source video के अनुसार है।", style = MaterialTheme.typography.bodySmall)
             Text("Text Size · $overlayTextSize px", style = MaterialTheme.typography.labelLarge)
@@ -3536,7 +3556,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") }
+    colors = newStarTextFieldColors(),)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Hashtags और Description", style = MaterialTheme.typography.titleSmall)
@@ -3548,11 +3569,13 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     placeholder = { Text("#NewStar, #Creator, #Video") },
                     supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
                     enabled = !uploading
-                )
+                
+    colors = newStarTextFieldColors(),)
                 OutlinedTextField(
                     description, { description = it }, Modifier.fillMaxWidth(),
                     label = { Text("Description") }, minLines = 3, enabled = !uploading
-                )
+                
+    colors = newStarTextFieldColors(),)
             }
         }
         Box(Modifier.fillMaxWidth()) {
@@ -3600,7 +3623,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             label = { Text("City, region या country") },
             singleLine = true,
             enabled = !uploading
-        )
+        
+    colors = newStarTextFieldColors(),)
         if (locationResults.isNotEmpty()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 locationResults.forEach { feature ->
@@ -3620,7 +3644,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
-            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
+            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading
+    colors = newStarTextFieldColors(),)
         if (advancedUploadSettingsOpen) {
             Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
             Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
@@ -4339,7 +4364,8 @@ fun NativeGamingScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Gaming room title") },
             enabled = !state.preparing && !state.streaming
-        )
+        
+    colors = newStarTextFieldColors(),)
         Button(
             enabled = !state.preparing && !state.streaming && state.title.trim().isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
@@ -4484,7 +4510,8 @@ fun NativeGamingScreen(
                         label = { Text("Username या creator name") },
                         singleLine = true,
                         enabled = !state.creatorSearching
-                    )
+                    
+    colors = newStarTextFieldColors(),)
                     Button(
                         onClick = { gamingViewModel.searchCreators() },
                         enabled = !state.creatorSearching && state.creatorQuery.trim().length >= 2,
@@ -4546,7 +4573,8 @@ fun NativeGamingScreen(
                     label = { Text("Message (max 500)") },
                     enabled = !state.chatSending,
                     maxLines = 3
-                )
+                
+    colors = newStarTextFieldColors(),)
                 Button(
                     enabled = !state.chatSending && state.chatText.isNotBlank(),
                     onClick = { gamingViewModel.sendMessage(roomId) }
@@ -5165,16 +5193,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             minLines = 2,
             maxLines = 5,
             enabled = !busy,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                cursorColor = MaterialTheme.colorScheme.primary,
-                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-            )
+            colors = newStarTextFieldColors()
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeInboxVoiceInputButton(enabled = !busy, stopSignal = voiceStopSignal) { spoken ->
