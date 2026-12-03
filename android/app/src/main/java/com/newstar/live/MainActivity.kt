@@ -136,6 +136,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Draw the native feed behind transparent system bars; the feed's own
+        // overlay applies status-bar insets to its controls, not to the video.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         gamingStatusReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 val state = intent?.getStringExtra("status").orEmpty()
@@ -2358,11 +2367,12 @@ private fun NativeHome(
     val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels"
 
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Black,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
         bottomBar = {}
-
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    ) { _ ->
+        Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && search.trim().length >= 2) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                     Text("Creator खोज", style = MaterialTheme.typography.titleMedium)
