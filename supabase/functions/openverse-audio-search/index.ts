@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, providers: [], query, countryCode, languageTag, page, pageCount: 1, total: 0, tracks: [], notice: "Device country is unavailable. Set a supported country to check music rights territories." }, 200, cors);
   }
 
-  // Only CC0 / Public Domain Mark tracks can enter the creator-facing Shorts music picker.
+  // Only verified CC0 / Public Domain Mark tracks can enter the creator-facing music picker for Shorts and Long videos.
   // CC BY, NC, ND, ShareAlike, unreviewed provider previews and device files are excluded.
   const searchTerm = query.replace(/[^\p{L}\p{N}\s'-]/gu, " ").replace(/\s+/g, " ").trim();
   if (!searchTerm) {
@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
 
   const { data, error, count } = await catalogQuery;
   if (error) {
-    console.error("Approved Shorts music catalog search failed", error.message);
+    console.error("Approved music catalog search failed", error.message);
     return reply({ ok: false, error: "Approved music catalog is temporarily unavailable." }, 503, cors);
   }
 
