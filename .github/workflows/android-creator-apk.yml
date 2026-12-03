@@ -16,7 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-star-creator-android-v3-${{ github.ref }}
+  # Share one concurrency slot between push and pull_request runs for the same source branch.
+  group: new-star-creator-android-v3-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -126,7 +127,7 @@ jobs:
             exit 1
           fi
           READY=0
-          for attempt in $(seq 1 96); do
+          for attempt in $(seq 1 60); do
             STATE="$(adb get-state 2>/dev/null || true)"
             BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then READY=1; break; fi
