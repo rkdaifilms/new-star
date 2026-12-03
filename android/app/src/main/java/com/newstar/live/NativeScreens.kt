@@ -398,7 +398,6 @@ fun NativeProfileScreen(
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
-    var coverScale by remember { mutableFloatStateOf(1f) }
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -577,7 +576,7 @@ fun NativeProfileScreen(
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("cover_url", url)
-                metadata.put("cover_transform", JSONObject().put("scale", coverScale).put("x", coverX).put("y", coverY))
+                metadata.put("cover_transform", JSONObject().put("x", coverX).put("y", coverY))
                 NativeSupabase.updateUserMetadata(metadata, session)
                 NativeSupabase.upsert(
                     "/rest/v1/creator_profile_extras",
@@ -631,7 +630,6 @@ fun NativeProfileScreen(
                 ?: metadata.optString("cover_url").orEmpty()
             val coverTransform = extras?.optJSONObject("cover_transform")
                 ?: metadata.optJSONObject("cover_transform") ?: JSONObject()
-            coverScale = coverTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
             coverX = coverTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
             coverY = coverTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
             socialLinks = socialLinks.mapValues { (key, _) ->
@@ -677,8 +675,6 @@ fun NativeProfileScreen(
                     AsyncImage(
                         model = coverUrl, contentDescription = "Profile cover preview",
                         modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
                             translationX = coverX / 100f * coverPreviewSize.width
                             translationY = coverY / 100f * coverPreviewSize.height
                         },
@@ -727,7 +723,7 @@ fun NativeProfileScreen(
                             try {
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
+                                val transform = JSONObject()
                                     .put("x", coverX.coerceIn(-50f, 50f))
                                     .put("y", coverY.coerceIn(-50f, 50f))
                                 metadata.put("cover_url", coverUrl).put("cover_transform", transform)
@@ -884,7 +880,7 @@ fun NativeProfileScreen(
                                     "/rest/v1/creator_profile_extras",
                                     JSONObject().put("user_id", session.userId)
                                         .put("cover_url", coverUrl.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-                                        .put("cover_transform", JSONObject().put("scale", coverScale)
+                                        .put("cover_transform", JSONObject()
                                             .put("x", coverX).put("y", coverY))
                                         .put("website", socialLinks["website"].orEmpty().trim())
                                         .put("facebook", socialLinks["facebook"].orEmpty().trim())
