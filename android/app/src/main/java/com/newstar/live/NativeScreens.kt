@@ -876,22 +876,48 @@ private fun NativeAuthenticatedProfileScreen(
                 }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    NativeProfileOverflowMenu(
-                        expanded = showMainMenu,
-                        onExpandedChange = { showMainMenu = it },
-                        onOpenSettings = onOpenSettings,
-                        onOpenMonetization = onOpenMonetization,
-                        onNavigate = onNavigate,
-                        onLogout = onLogout
+                // Keep the cover edit affordance inside the Profile header even
+                // before the creator has uploaded a banner image.
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Text(
+                        "Add cover photo",
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        NativeProfileOverflowMenu(
+                            expanded = showMainMenu,
+                            onExpandedChange = { showMainMenu = it },
+                            onOpenSettings = onOpenSettings,
+                            onOpenMonetization = onOpenMonetization,
+                            onNavigate = onNavigate,
+                            onLogout = onLogout
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    ) {
+                        IconButton(onClick = { editing = true }, modifier = Modifier.size(36.dp)) {
+                            Text("✎")
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
-                    Box(Modifier.size(84.dp)) {
+                if (coverUrl.isBlank()) {
+                    Box(
+                        Modifier.size(84.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        if (avatarUrl.isNotBlank()) {
                         AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
                             modifier = Modifier.fillMaxSize().clip(CircleShape)
                                 .pointerInput(editing, avatarScale) {
@@ -909,6 +935,7 @@ private fun NativeAuthenticatedProfileScreen(
                                 }
                                 .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
+                        }
                         Surface(
                             modifier = Modifier.align(Alignment.BottomEnd),
                             shape = CircleShape,
