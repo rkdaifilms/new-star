@@ -4093,11 +4093,11 @@ internal object NativeVideoUploader {
         val tempFile = java.io.File(tempDirectory, "${java.util.UUID.randomUUID()}.$extension")
         try {
             withContext(Dispatchers.Main) { onStatus("वीडियो तैयार हो रहा है…") }
+            var copied = 0L
             context.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "वीडियो फ़ाइल पढ़ी नहीं जा सकी।" }
                 java.io.FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(1024 * 1024)
-                    var copied = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
