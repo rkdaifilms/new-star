@@ -4833,14 +4833,23 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                 }
             }
             override fun onDone(utteranceId: String?) {
-                mainHandler.post { speakingMessageIndex = -1 }
+                val completedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == completedIndex) speakingMessageIndex = -1
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                mainHandler.post { speakingMessageIndex = -1 }
+                val failedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == failedIndex) speakingMessageIndex = -1
+                }
             }
             override fun onError(utteranceId: String?, errorCode: Int) {
-                mainHandler.post { speakingMessageIndex = -1 }
+                val failedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == failedIndex) speakingMessageIndex = -1
+                }
             }
         })
         speechEngine = engine
