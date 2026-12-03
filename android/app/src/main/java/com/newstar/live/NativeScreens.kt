@@ -141,26 +141,6 @@ fun NativeAuthScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val isShortMusicEligible = sourceDurationSeconds in 1..60 &&
-        sourceWidth > 0 && sourceHeight > sourceWidth &&
-        kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (9f / 16f)) <= 0.04f
-    val isLongMusicEligible = sourceDurationSeconds in 61..600 ||
-        (sourceDurationSeconds in 1..600 && sourceWidth > sourceHeight &&
-            kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (16f / 9f)) <= 0.04f)
-    val isMusicEligible = isShortMusicEligible || isLongMusicEligible
-    LaunchedEffect(isMusicEligible) {
-        if (!isMusicEligible) {
-            showMusicSearch = false
-            musicSearchResults = emptyList()
-            musicSearchPage = 1
-            musicSearchPageCount = 1
-            musicUri = null
-            catalogPreviewUri = null
-            selectedMusicTitle = ""
-            selectedMusicAttribution = ""
-            selectedMusicLicense = ""
-        }
-    }
 
     if (step == "recovery_password" && recoverySession != null) {
         NativePasswordRecoveryScreen(recoverySession!!) {
@@ -2458,6 +2438,26 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceRecording by remember { mutableStateOf(false) }
     var audioStatus by remember { mutableStateOf("Music चुनें या Voice recording शुरू करें।") }
+    val isShortMusicEligible = sourceDurationSeconds in 1..60 &&
+        sourceWidth > 0 && sourceHeight > sourceWidth &&
+        kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (9f / 16f)) <= 0.04f
+    val isLongMusicEligible = sourceDurationSeconds in 61..600 ||
+        (sourceDurationSeconds in 1..600 && sourceWidth > sourceHeight &&
+            kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (16f / 9f)) <= 0.04f)
+    val isMusicEligible = isShortMusicEligible || isLongMusicEligible
+    LaunchedEffect(isMusicEligible) {
+        if (!isMusicEligible) {
+            showMusicSearch = false
+            musicSearchResults = emptyList()
+            musicSearchPage = 1
+            musicSearchPageCount = 1
+            musicUri = null
+            catalogPreviewUri = null
+            selectedMusicTitle = ""
+            selectedMusicAttribution = ""
+            selectedMusicLicense = ""
+        }
+    }
     fun inspectSelectedVideo(uri: Uri) {
         try {
             val resolver = context.contentResolver
