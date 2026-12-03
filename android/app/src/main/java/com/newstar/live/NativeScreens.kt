@@ -392,7 +392,9 @@ fun NativeProfileScreen(
     onOpenSettings: () -> Unit,
     onOpenMonetization: () -> Unit,
     onNavigate: (String) -> Unit,
-    onOpenVideo: (String) -> Unit
+    onOpenVideo: (String) -> Unit,
+    profileActionRequest: String = "",
+    onProfileActionHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var profile by remember { mutableStateOf<JSONObject?>(null) }
@@ -402,11 +404,12 @@ fun NativeProfileScreen(
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverScale by remember { mutableFloatStateOf(1f) }
+    var avatarX by remember { mutableFloatStateOf(0f) }
+    var avatarY by remember { mutableFloatStateOf(0f) }
     var avatarScale by remember { mutableFloatStateOf(1f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
-    var showProfileMenu by remember { mutableStateOf(false) }
     var showMainMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
@@ -563,6 +566,14 @@ fun NativeProfileScreen(
         }
     }
 
+    LaunchedEffect(profileActionRequest) {
+        when (profileActionRequest) {
+            "edit" -> editing = true
+            "avatar" -> avatarPicker.launch(arrayOf("image/*"))
+        }
+        if (profileActionRequest.isNotBlank()) onProfileActionHandled()
+    }
+
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             photoBusy = true
@@ -625,6 +636,8 @@ fun NativeProfileScreen(
             val user = NativeSupabase.currentUser(session)
             val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
             val avatarTransform = metadata.optJSONObject("avatar_transform") ?: JSONObject()
+            avatarX = avatarTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
+            avatarY = avatarTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
             avatarScale = avatarTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 4f)
             val extrasRows = NativeSupabase.get(
                 "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$id",
@@ -692,33 +705,22 @@ fun NativeProfileScreen(
                         Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
                             AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
                                 modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                .pointerInput(editing) {
-                                    if (editing) detectTransformGestures { _, _, zoom, _ ->
+                                .pointerInput(editing, avatarScale) {
+                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                         avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
+                                        avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
+                                        avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
                                     }
                                 }
-                                .graphicsLayer { scaleX = avatarScale; scaleY = avatarScale }
+                                .graphicsLayer {
+                                    translationX = avatarX / 100f * size.width
+                                    translationY = avatarY / 100f * size.height
+                                    scaleX = avatarScale
+                                    scaleY = avatarScale
+                                }
                                 .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
-                            Box(Modifier.align(Alignment.BottomEnd)) {
-
-                                Surface(modifier = Modifier.size(27.dp).clickable { showProfileMenu = true },
-
-                                    shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
-
-                                    Box(contentAlignment = Alignment.Center) { Text("⚙", style = MaterialTheme.typography.labelMedium) }
-
-                                }
-
-                                DropdownMenu(expanded = showProfileMenu, onDismissRequest = { showProfileMenu = false }) {
-
-                                    DropdownMenuItem(text = { Text("Profile Settings") }, onClick = { showProfileMenu = false; editing = true })
-
-                                    DropdownMenuItem(text = { Text("Change Profile Photo") }, onClick = { showProfileMenu = false; avatarPicker.launch(arrayOf("image/*")) })
-
-                                }
-
-                            }
+                            // Profile editing and photo actions are available from the bottom Profile tab.
                         }
                     }
                     Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -782,32 +784,21 @@ fun NativeProfileScreen(
                         AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
                             modifier = Modifier.fillMaxSize().clip(CircleShape)
                                 .pointerInput(editing, avatarScale) {
-                                    if (editing) detectTransformGestures { _, _, zoom, _ ->
+                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                         avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
+                                        avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
+                                        avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
                                     }
                                 }
-                                .graphicsLayer { scaleX = avatarScale; scaleY = avatarScale }
+                                .graphicsLayer {
+                                    translationX = avatarX / 100f * size.width
+                                    translationY = avatarY / 100f * size.height
+                                    scaleX = avatarScale
+                                    scaleY = avatarScale
+                                }
                                 .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
-                        Box(Modifier.align(Alignment.BottomEnd)) {
-
-                            Surface(modifier = Modifier.size(27.dp).clickable { showProfileMenu = true },
-
-                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
-
-                                Box(contentAlignment = Alignment.Center) { Text("⚙", style = MaterialTheme.typography.labelMedium) }
-
-                            }
-
-                            DropdownMenu(expanded = showProfileMenu, onDismissRequest = { showProfileMenu = false }) {
-
-                                DropdownMenuItem(text = { Text("Profile Settings") }, onClick = { showProfileMenu = false; editing = true })
-
-                                DropdownMenuItem(text = { Text("Change Profile Photo") }, onClick = { showProfileMenu = false; avatarPicker.launch(arrayOf("image/*")) })
-
-                            }
-
-                        }
+                        // Profile editing and photo actions are available from the bottom Profile tab.
                     }
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -918,7 +909,10 @@ fun NativeProfileScreen(
                                 val cleanBio = bio.trim()
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                metadata.put("avatar_transform", JSONObject().put("scale", avatarScale.coerceIn(1f, 4f)))
+                                metadata.put("avatar_transform", JSONObject()
+                                    .put("x", avatarX.coerceIn(-50f, 50f))
+                                    .put("y", avatarY.coerceIn(-50f, 50f))
+                                    .put("scale", avatarScale.coerceIn(1f, 4f)))
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
