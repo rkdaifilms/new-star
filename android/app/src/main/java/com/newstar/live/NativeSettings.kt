@@ -189,7 +189,8 @@ fun NativeSettingsScreen(session: NativeSession, onBack: () -> Unit, onLogout: (
         Text("02 · Account", style = MaterialTheme.typography.titleLarge)
         Text("Signed-in email: ${session.email}")
         OutlinedTextField(value = newEmail, onValueChange = { newEmail = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("New email address") }, singleLine = true)
+            modifier = Modifier.fillMaxWidth(), label = { Text("New email address") }, singleLine = true
+    colors = newStarTextFieldColors(),)
         Button(onClick = {
             val email = newEmail.trim()
             if (!email.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
@@ -206,10 +207,12 @@ fun NativeSettingsScreen(session: NativeSession, onBack: () -> Unit, onLogout: (
         }, enabled = !busy) { Text("Change Email") }
         OutlinedTextField(value = newPassword, onValueChange = { newPassword = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("New password (minimum 8 characters)") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
+            visualTransformation = PasswordVisualTransformation()
+    colors = newStarTextFieldColors(),)
         OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
+            visualTransformation = PasswordVisualTransformation()
+    colors = newStarTextFieldColors(),)
         Button(onClick = {
             when {
                 newPassword.length < 8 -> status = "Password कम-से-कम 8 अक्षर का होना चाहिए।"
