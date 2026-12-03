@@ -582,8 +582,9 @@ fun NativeInboxScreen(
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(2000) },
                     modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
-                    maxLines = 4, enabled = !vm.sending
-                )
+                    maxLines = 4, enabled = !vm.sending,
+                
+    colors = newStarTextFieldColors(),)
                 IconButton(onClick = {
                     val text = draft
                     if (text.isNotBlank()) { vm.sendText(text); draft = "" }
