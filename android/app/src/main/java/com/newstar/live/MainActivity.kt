@@ -1509,7 +1509,7 @@ private fun NativeLiveGuestControls(session: NativeSession, roomId: String, isHo
                 onValueChange = { creatorQuery = it.take(80) },
                 label = { Text("Creator name या username खोजें") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             
     colors = newStarTextFieldColors(),)
             OutlinedButton(
@@ -1782,7 +1782,7 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                         chatViewModel.sendMessage()
                         keyboard?.hide()
                     }
-                )
+                ),
             
     colors = newStarTextFieldColors(),)
             Button(
@@ -2699,7 +2699,7 @@ private fun NativeHome(
                             search = ""
                             searchExpanded = false
                         }) { Text("Clear") }
-                    }
+                    },
                 
     colors = newStarTextFieldColors(),)
             }
@@ -4296,7 +4296,7 @@ private fun NativeVideoCard(
                         onValueChange = { editVideoTitle = it.take(2000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Title") },
-                        enabled = !videoManagerState.busy
+                        enabled = !videoManagerState.busy,
                     
     colors = newStarTextFieldColors(),)
                     OutlinedTextField(
@@ -4305,7 +4305,7 @@ private fun NativeVideoCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Description") },
                         minLines = 3,
-                        enabled = !videoManagerState.busy
+                        enabled = !videoManagerState.busy,
                     
     colors = newStarTextFieldColors(),)
                     OutlinedTextField(
@@ -4313,7 +4313,7 @@ private fun NativeVideoCard(
                         onValueChange = { editVideoTags = it.take(1000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Hashtags") },
-                        enabled = !videoManagerState.busy
+                        enabled = !videoManagerState.busy,
                     
     colors = newStarTextFieldColors(),)
                     Text("Visibility")
@@ -4517,7 +4517,7 @@ private fun NativeVideoCard(
                             label = { Text("अतिरिक्त जानकारी (वैकल्पिक)") },
                             minLines = 2,
                             maxLines = 4,
-                            enabled = !reportState.isSubmitting
+                            enabled = !reportState.isSubmitting,
                         
     colors = newStarTextFieldColors(),)
                         if (reportState.error != null) {
@@ -4833,7 +4833,7 @@ private fun NativeVideoCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(if (replyTarget == null) "अपना Comment लिखें" else "अपना Reply लिखें") },
                         minLines = 2,
-                        enabled = session != null && !commentBusy
+                        enabled = session != null && !commentBusy,
                     
     colors = newStarTextFieldColors(),)
                 }
