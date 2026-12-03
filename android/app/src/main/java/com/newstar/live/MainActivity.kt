@@ -1957,6 +1957,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 val transform = extras?.optJSONObject("cover_transform") ?: JSONObject()
                 val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
                 val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
+                val coverScale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 4f)
                 AsyncImage(
                     model = cover,
                     contentDescription = "Creator profile cover",
@@ -1965,6 +1966,8 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         .graphicsLayer {
                             translationX = offsetX / 100f * size.width
                             translationY = offsetY / 100f * size.height
+                            scaleX = coverScale
+                            scaleY = coverScale
                         },
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
