@@ -565,7 +565,7 @@ object NativeSupabase {
             setRequestProperty("apikey", SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
             setRequestProperty("Content-Type", mimeType)
-            setRequestProperty("x-upsert", "false")
+            setRequestProperty("x-upsert", "true")
         }
         try {
             var transferred = 0L
