@@ -44,6 +44,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -2558,16 +2560,12 @@ private fun NativeHome(
         topBar = {
             TopAppBar(
                 title = {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            Text("★", color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.headlineSmall)
-                        }
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.newstar_launcher_foreground),
+                        contentDescription = "New Star",
+                        modifier = Modifier.size(44.dp),
+                        contentScale = ContentScale.Fit
+                    )
                 },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
