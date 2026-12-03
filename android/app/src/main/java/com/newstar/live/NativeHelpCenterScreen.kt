@@ -206,6 +206,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     val vm: NativeHelpCenterViewModel = viewModel(key = "help-center-${session.userId}")
     val state = vm.uiState
     var draft by remember(session.userId) { mutableStateOf("") }
+    var voiceStopSignal by remember { mutableIntStateOf(0) }
     val messageListState = rememberLazyListState()
 
     LaunchedEffect(session.userId) { vm.loadHistory(session) }
@@ -213,6 +214,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     fun sendDraft() {
         val question = draft.trim()
         if (question.isNotBlank() && !state.isLoading) {
+            voiceStopSignal++
             vm.send(session, question)
             draft = ""
         }
@@ -334,7 +336,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 colors = newStarTextFieldColors()
             )
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                NativeInboxVoiceInputButton(enabled = !state.isLoading) { spoken ->
+                NativeInboxVoiceInputButton(enabled = !state.isLoading, stopSignal = voiceStopSignal) { spoken ->
                     draft = listOf(draft.trim(), spoken.trim())
                         .filter { it.isNotBlank() }
                         .joinToString(" ")
