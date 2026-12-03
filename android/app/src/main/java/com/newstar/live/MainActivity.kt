@@ -2818,7 +2818,7 @@ private fun NativeHome(
                                 modifier = Modifier.size(44.dp).clickable { menuExpanded = true },
                                 contentScale = ContentScale.Fit)
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                listOf("My Profile" to "Profile", "Settings" to "Settings",
+                                listOf("My Profile" to "Profile", "Main Settings" to "Settings",
                                     "AI Engine" to "AI Engine", "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload", "Inbox / Messages" to "Inbox",
                                     "Notifications" to "Notifications", "Wallet / Coins" to "Wallet",
