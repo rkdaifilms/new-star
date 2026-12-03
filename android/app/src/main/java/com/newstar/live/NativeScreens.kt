@@ -674,7 +674,7 @@ fun NativeProfileScreen(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
-                            if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                            if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
                                     coverScale = (coverScale * zoom).coerceIn(1f, 3.5f)
                                     coverX = (coverX + pan.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
@@ -699,7 +699,7 @@ fun NativeProfileScreen(
                                 modifier = Modifier.fillMaxSize().clip(CircleShape)
                                     .onSizeChanged { avatarPreviewSize = it }
                                     .pointerInput(avatarPreviewSize, editing) {
-                                        if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                                        if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                             if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
                                                 avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
                                                 avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
@@ -787,7 +787,7 @@ fun NativeProfileScreen(
                             modifier = Modifier.fillMaxSize().clip(CircleShape)
                                 .onSizeChanged { avatarPreviewSize = it }
                                 .pointerInput(avatarPreviewSize, editing) {
-                                    if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                         if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
                                             avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
                                             avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
