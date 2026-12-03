@@ -2745,12 +2745,14 @@ fun NativeUploadScreen(session: NativeSession) {
         return
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().then(
+            if (selected == null) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selected == null) {
             Row(
-                Modifier.fillMaxWidth().fillMaxHeight(),
+                Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
