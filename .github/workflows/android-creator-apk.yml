@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   # Share one concurrency slot between push and pull_request runs for the same source branch.
-  group: new-star-creator-android-v3-${{ github.event.pull_request.head.ref || github.ref }}
+  group: new-star-creator-android-v3-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
