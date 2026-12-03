@@ -443,7 +443,6 @@ private fun NativeApp(
     var oauthSessionApplied by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("Home") }
     var profileActionRequest by remember { mutableStateOf("") }
-    var showProfileActionMenu by remember { mutableStateOf(false) }
     var selectedCreatorId by remember { mutableStateOf<String?>(null) }
     var selectedSharedVideoId by remember { mutableStateOf<String?>(null) }
     var selectedOfflineVideo by remember { mutableStateOf<NativeVideo?>(null) }
@@ -935,7 +934,10 @@ private fun NativeApp(
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
                     onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
                     onNavigate = { page = it },
-                    runtimeConfig = runtimeConfig
+                    runtimeConfig = runtimeConfig,
+                    profileSelected = page == "Profile",
+                    onProfileSettings = { profileActionRequest = "edit"; page = "Profile" },
+                    onChangeProfilePhoto = { profileActionRequest = "avatar"; page = "Profile" }
                 )
                 }
             }
@@ -2432,7 +2434,10 @@ private fun NativeHome(
     onOpenCreator: (String) -> Unit,
     onAskAi: (String) -> Unit,
     onNavigate: (String) -> Unit,
-    runtimeConfig: JSONObject = JSONObject()
+    runtimeConfig: JSONObject = JSONObject(),
+    profileSelected: Boolean = false,
+    onProfileSettings: () -> Unit = {},
+    onChangeProfilePhoto: () -> Unit = {}
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
@@ -2471,6 +2476,7 @@ private fun NativeHome(
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
     var createMenuExpanded by remember { mutableStateOf(false) }
+    var showProfileActionMenu by remember { mutableStateOf(false) }
     var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
 
     LaunchedEffect(runtimeConfig.toString()) {
@@ -2661,20 +2667,20 @@ private fun NativeHome(
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                     if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
                         NavigationBarItem(
-                            selected = page == "Profile",
+                            selected = profileSelected,
                             onClick = { onNavigate("Profile") },
                             icon = {
                                 Box {
-                                    Text("●", modifier = Modifier.align(Alignment.Center))
+                                    Text("●", modifier = Modifier.align(androidx.compose.ui.Alignment.Center))
                                     Surface(
-                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
                                             .size(19.dp)
                                             .clickable { showProfileActionMenu = true },
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.surface,
                                         shadowElevation = 2.dp
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
                                             Text("✎", style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
@@ -2686,16 +2692,14 @@ private fun NativeHome(
                                             text = { Text("Profile Settings") },
                                             onClick = {
                                                 showProfileActionMenu = false
-                                                profileActionRequest = "edit"
-                                                onNavigate("Profile")
+                                                onProfileSettings()
                                             }
                                         )
                                         DropdownMenuItem(
                                             text = { Text("Change Profile Photo") },
                                             onClick = {
                                                 showProfileActionMenu = false
-                                                profileActionRequest = "avatar"
-                                                onNavigate("Profile")
+                                                onChangeProfilePhoto()
                                             }
                                         )
                                     }
