@@ -3298,7 +3298,7 @@ private fun NativeVideoCard(
                             useController = false
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
-                            resizeMode = if (immersive && !video.type.equals("long", true))
+                            resizeMode = if (immersive)
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         } },
@@ -3306,7 +3306,7 @@ private fun NativeVideoCard(
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = false
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
-                            view.resizeMode = if (immersive && !video.type.equals("long", true))
+                            view.resizeMode = if (immersive)
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             else AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
