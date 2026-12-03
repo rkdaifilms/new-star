@@ -450,6 +450,40 @@ fun NativeProfileScreen(
 }
 
 @Composable
+private fun NativeProfileOverflowMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onLogout: () -> Unit
+) {
+    Box {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+            IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                onClick = { onExpandedChange(false); onOpenSettings() })
+            DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
+                onClick = { onExpandedChange(false); onNavigate("Upload") })
+            DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
+                onClick = { onExpandedChange(false); onNavigate("Wallet") })
+            DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
+                onClick = { onExpandedChange(false); onNavigate("Inbox") })
+            DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
+                onClick = { onExpandedChange(false); onOpenMonetization() })
+            DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
+                onClick = { onExpandedChange(false); onNavigate("Live") })
+            DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
+                onClick = { onExpandedChange(false); onNavigate("Gaming") })
+            DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
+                onClick = { onExpandedChange(false); onLogout() })
+        }
+    }
+}
+
+@Composable
 @androidx.compose.runtime.NonRestartableComposable
 private fun NativeAuthenticatedProfileScreen(
     session: NativeSession,
@@ -787,24 +821,15 @@ private fun NativeAuthenticatedProfileScreen(
                         }
                         }
                     }
-                    Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
-                            }
-                            DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                                DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
-                                    onClick = { showMainMenu = false; onOpenSettings() })
-                                DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
-                                DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
-                                DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
-                                DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") }, onClick = { showMainMenu = false; onOpenMonetization() })
-                                DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") }, onClick = { showMainMenu = false; onNavigate("Live") })
-                                DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") }, onClick = { showMainMenu = false; onNavigate("Gaming") })
-                                DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") }, onClick = { showMainMenu = false; onLogout() })
-                            }
-                        }
+                    Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        NativeProfileOverflowMenu(
+                            expanded = showMainMenu,
+                            onExpandedChange = { showMainMenu = it },
+                            onOpenSettings = onOpenSettings,
+                            onOpenMonetization = onOpenMonetization,
+                            onNavigate = onNavigate,
+                            onLogout = onLogout
+                        )
                     }
                     Surface(
                         modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
@@ -852,22 +877,14 @@ private fun NativeAuthenticatedProfileScreen(
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Box {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                            IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
-                        }
-                        DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
-                                onClick = { showMainMenu = false; onOpenSettings() })
-                            DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
-                            DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
-                            DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
-                            DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") }, onClick = { showMainMenu = false; onOpenMonetization() })
-                            DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") }, onClick = { showMainMenu = false; onNavigate("Live") })
-                            DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") }, onClick = { showMainMenu = false; onNavigate("Gaming") })
-                            DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") }, onClick = { showMainMenu = false; onLogout() })
-                        }
-                    }
+                    NativeProfileOverflowMenu(
+                        expanded = showMainMenu,
+                        onExpandedChange = { showMainMenu = it },
+                        onOpenSettings = onOpenSettings,
+                        onOpenMonetization = onOpenMonetization,
+                        onNavigate = onNavigate,
+                        onLogout = onLogout
+                    )
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
