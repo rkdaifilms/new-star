@@ -405,48 +405,6 @@ fun NativeProfileScreen(
     var showProfileMenu by remember { mutableStateOf(false) }
     var showMainMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    fun speakAiMessage(index: Int, text: String) {
-        val engine = speechEngine ?: return
-        if (!speechReady) {
-            error = "स्पीकर अभी तैयार नहीं है। कृपया एक क्षण बाद फिर कोशिश करें।"
-            return
-        }
-        if (speakingMessageIndex == index) {
-            engine.stop()
-            speakingMessageIndex = -1
-            return
-        }
-        engine.stop()
-        speakingMessageIndex = -1
-        val targetLocale = when {
-            Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale.forLanguageTag("hi-IN")
-            Regex("[\\u0980-\\u09FF]").containsMatchIn(text) -> Locale.forLanguageTag("bn-IN")
-            Regex("[\\u0B80-\\u0BFF]").containsMatchIn(text) -> Locale.forLanguageTag("ta-IN")
-            Regex("[\\u0C00-\\u0C7F]").containsMatchIn(text) -> Locale.forLanguageTag("te-IN")
-            Regex("[\\u0C80-\\u0CFF]").containsMatchIn(text) -> Locale.forLanguageTag("kn-IN")
-            Regex("[\\u0D00-\\u0D7F]").containsMatchIn(text) -> Locale.forLanguageTag("ml-IN")
-            else -> Locale.forLanguageTag(if (currentAppLanguage().startsWith("en")) "en-US" else "en")
-        }
-        val languageResult = engine.setLanguage(targetLocale)
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            val fallback = Locale.forLanguageTag(currentAppLanguage())
-            val fallbackResult = engine.setLanguage(fallback)
-            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA ||
-                fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(Locale.getDefault())
-            }
-        }
-        engine.setSpeechRate(1.0f)
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ai-message-$index")
-        if (result == TextToSpeech.ERROR) {
-            speakingMessageIndex = -1
-            error = "इस भाषा की आवाज़ उपलब्ध नहीं है। डिवाइस की Text-to-Speech सेटिंग जाँचें।"
-        } else {
-            error = ""
-            speakingMessageIndex = index
-        }
-    }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
@@ -4864,6 +4822,48 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     var messages by remember { mutableStateOf<List<NativeAiMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    fun speakAiMessage(index: Int, text: String) {
+        val engine = speechEngine ?: return
+        if (!speechReady) {
+            error = "स्पीकर अभी तैयार नहीं है। कृपया एक क्षण बाद फिर कोशिश करें।"
+            return
+        }
+        if (speakingMessageIndex == index) {
+            engine.stop()
+            speakingMessageIndex = -1
+            return
+        }
+        engine.stop()
+        speakingMessageIndex = -1
+        val targetLocale = when {
+            Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale.forLanguageTag("hi-IN")
+            Regex("[\\u0980-\\u09FF]").containsMatchIn(text) -> Locale.forLanguageTag("bn-IN")
+            Regex("[\\u0B80-\\u0BFF]").containsMatchIn(text) -> Locale.forLanguageTag("ta-IN")
+            Regex("[\\u0C00-\\u0C7F]").containsMatchIn(text) -> Locale.forLanguageTag("te-IN")
+            Regex("[\\u0C80-\\u0CFF]").containsMatchIn(text) -> Locale.forLanguageTag("kn-IN")
+            Regex("[\\u0D00-\\u0D7F]").containsMatchIn(text) -> Locale.forLanguageTag("ml-IN")
+            else -> Locale.forLanguageTag(if (currentAppLanguage().startsWith("en")) "en-US" else "en")
+        }
+        val languageResult = engine.setLanguage(targetLocale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            val fallback = Locale.forLanguageTag(currentAppLanguage())
+            val fallbackResult = engine.setLanguage(fallback)
+            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA ||
+                fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale.getDefault())
+            }
+        }
+        engine.setSpeechRate(1.0f)
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ai-message-$index")
+        if (result == TextToSpeech.ERROR) {
+            speakingMessageIndex = -1
+            error = "इस भाषा की आवाज़ उपलब्ध नहीं है। डिवाइस की Text-to-Speech सेटिंग जाँचें।"
+        } else {
+            error = ""
+            speakingMessageIndex = index
+        }
+    }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
