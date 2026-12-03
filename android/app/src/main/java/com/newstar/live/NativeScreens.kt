@@ -657,39 +657,7 @@ fun NativeProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(onClick = { editing = !editing }) {
-                    Text("✎", style = MaterialTheme.typography.headlineSmall)
-                }
-                Box {
-                    IconButton(onClick = { showMainMenu = true }) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
-                    }
-                    DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                        DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
-                            onClick = { showMainMenu = false; onOpenSettings() })
-                        DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
-                            onClick = { showMainMenu = false; onNavigate("Upload") })
-                        DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
-                            onClick = { showMainMenu = false; onNavigate("Wallet") })
-                        DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
-                            onClick = { showMainMenu = false; onNavigate("Inbox") })
-                        DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
-                            onClick = { showMainMenu = false; onOpenMonetization() })
-                        DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
-                            onClick = { showMainMenu = false; onNavigate("Live") })
-                        DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
-                            onClick = { showMainMenu = false; onNavigate("Gaming") })
-                        DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
-                            onClick = { showMainMenu = false; onLogout() })
-                    }
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
@@ -717,18 +685,39 @@ fun NativeProfileScreen(
                         contentScale = ContentScale.Crop
                     )
                     if (avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = avatarUrl,
-                            contentDescription = "Profile photo — tap to enlarge",
-                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                                .size(84.dp).clip(CircleShape)
-                                .clickable { showAvatarPreview = true },
-                            contentScale = ContentScale.Crop
-                        )
+                        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
+                            AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                                contentScale = ContentScale.Crop)
+                            Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
+                                .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                                shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
+                                Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+                            IconButton(onClick = { editing = !editing }, modifier = Modifier.size(40.dp)) { Text("✎") }
+                        }
+                        Box {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                            }
+                            DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                                DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
+                                DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") }, onClick = { showMainMenu = false; onNavigate("Upload") })
+                                DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") }, onClick = { showMainMenu = false; onNavigate("Wallet") })
+                                DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") }, onClick = { showMainMenu = false; onNavigate("Inbox") })
+                                DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") }, onClick = { showMainMenu = false; onOpenMonetization() })
+                                DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") }, onClick = { showMainMenu = false; onNavigate("Live") })
+                                DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") }, onClick = { showMainMenu = false; onNavigate("Gaming") })
+                                DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") }, onClick = { showMainMenu = false; onLogout() })
+                            }
+                        }
                     }
                 }
-                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
-                    style = MaterialTheme.typography.bodySmall)
                 if (editing) {
                 Text("Zoom")
                 Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
@@ -774,17 +763,23 @@ fun NativeProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = "Profile photo — tap to enlarge",
-                        modifier = Modifier.size(84.dp).clip(CircleShape)
-                            .clickable { showAvatarPreview = true },
-                        contentScale = ContentScale.Crop
-                    )
+                    Box(Modifier.size(84.dp)) {
+                        AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
+                            modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                            contentScale = ContentScale.Crop)
+                        Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
+                            .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                            shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
+                            Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
-                    Text("@$username")
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(fullName.ifBlank { username.ifBlank { session.email } }, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text("@$username", modifier = Modifier.weight(1f), maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (editing) {
@@ -951,7 +946,7 @@ fun NativeProfileScreen(
                 Text(bio)
 
             }
-            OutlinedButton(onClick = { giftHistoryOpen = true }) {
+            TextButton(onClick = { giftHistoryOpen = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
                 Text("🎁 Gifts received · Gift history")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
@@ -969,14 +964,22 @@ fun NativeProfileScreen(
                     Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
-                    FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
+                    Column(Modifier.weight(1f).clickable { videoTab = tab }.padding(vertical = 9.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(tab, maxLines = 1, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (videoTab == tab) FontWeight.Bold else FontWeight.Normal,
+                            color = if (videoTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(5.dp))
+                        Divider(Modifier.fillMaxWidth().height(2.dp),
+                            color = if (videoTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    }
                 }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 filteredVideos.chunked(3).forEach { videoRow ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
