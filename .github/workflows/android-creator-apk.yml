@@ -188,15 +188,15 @@ jobs:
 
             # Verify the logged-out Login action inside the Profile menu.
             read -r LOGIN_X LOGIN_Y < <(python3 - android-test-results/profile-menu.xml "Login / Sign Up" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-for node in root.iter():
-    if node.attrib.get("text") == sys.argv[2]:
-        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
-        if m:
-            a,b,c,d = map(int,m.groups()); print((a+c)//2,(b+d)//2); break
-else: raise SystemExit(1)
-PY
+          import re, sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          for node in root.iter():
+              if node.attrib.get("text") == sys.argv[2]:
+                  m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+                  if m:
+                      a,b,c,d = map(int,m.groups()); print((a+c)//2,(b+d)//2); break
+          else: raise SystemExit(1)
+          PY
 )
             adb shell input tap "$LOGIN_X" "$LOGIN_Y"
             sleep 3
@@ -253,15 +253,15 @@ PY
             for FEED_TAB in "For You" "All videos" "Long videos" "Shorts"; do
               dump_ui
               read -r TAB_X TAB_Y < <(python3 - android-test-results/tab-check.xml "$FEED_TAB" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1]).getroot()
-for node in root.iter():
-    if node.attrib.get("text") == sys.argv[2]:
-        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
-        if m:
-            a,b,c,d = map(int,m.groups()); print((a+c)//2,(b+d)//2); break
-else: raise SystemExit(1)
-PY
+          import re, sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          for node in root.iter():
+              if node.attrib.get("text") == sys.argv[2]:
+                  m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
+                  if m:
+                      a,b,c,d = map(int,m.groups()); print((a+c)//2,(b+d)//2); break
+          else: raise SystemExit(1)
+          PY
 )
               adb shell input tap "$TAB_X" "$TAB_Y"
               sleep 1
