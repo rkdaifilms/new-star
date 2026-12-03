@@ -467,6 +467,9 @@ private fun NativeApp(
     }
     // Logged-out navigation destinations return to Home; Login opened from Me
     // returns to Profile instead of unexpectedly exiting the app.
+    BackHandler(enabled = page == "Profile") {
+        page = "Home"
+    }
     BackHandler(enabled = page == "Login") {
         page = "Profile"
     }
@@ -790,6 +793,7 @@ private fun NativeApp(
                 }
             },
             onOpenSettings = { settingsOriginPage = page; page = "Settings" },
+            onBack = { page = "Home" },
             onOpenMonetization = { page = "Monetization" },
             onNavigate = { destination -> page = destination },
             onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" },
@@ -804,7 +808,7 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            if (page != "Upload") {
+            if (page != "Upload" && page != "Settings") {
                 Row(
                     Modifier.fillMaxWidth()
                         .background(androidx.compose.ui.graphics.Color.Transparent)
@@ -853,6 +857,7 @@ private fun NativeApp(
                 when (targetPage) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
+                    onBack = { page = settingsOriginPage },
                     onOpenDeveloperReports = { page = "Developer Reports" },
                     onOpenHelpCenter = { page = "Help Center" },
                     onLogout = {
