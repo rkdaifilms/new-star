@@ -3694,31 +3694,22 @@ internal object NativeVideoUploader {
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
             } ?: -1L
         }.getOrDefault(-1L)
-        val assetDescriptorSize = runCatching {
-            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
-                descriptor.length
-            } ?: -1L
+        val descriptorSize = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         }.getOrDefault(-1L)
-        val parcelDescriptorSize = runCatching {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                descriptor.statSize
-            } ?: -1L
-        }.getOrDefault(-1L)
-        val size = listOf(queriedSize, assetDescriptorSize, parcelDescriptorSize)
-            .firstOrNull { it > 0 } ?: -1L
-        require(size > 0) { "फ़ाइल का आकार पढ़ा नहीं जा सका। वीडियो को डिवाइस में सेव करके फिर चुनें।" }
+        val size = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
+        require(size > 0L) { "वीडियो फ़ाइल का आकार पढ़ा नहीं जा सका।" }
+
         val retriever = MediaMetadataRetriever()
-        var localThumbnailBytes: ByteArray? = null
-        val (durationSecondsExact, width, height) = try {
+        var thumbnailBytes: ByteArray? = null
+        val (durationExact, width, height) = try {
             retriever.setDataSource(context, uri)
             val frame = runCatching {
                 retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }.getOrNull()
             if (frame != null) {
                 val output = ByteArrayOutputStream()
-                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
-                    localThumbnailBytes = output.toByteArray()
-                }
+                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) thumbnailBytes = output.toByteArray()
                 frame.recycle()
             }
             Triple(
@@ -3727,319 +3718,162 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
-        } finally { retriever.release() }
-        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationSecondsExact)
-        val duration = kotlin.math.ceil(durationSecondsExact).toInt()
+        } finally {
+            retriever.release()
+        }
+        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationExact)
+        val duration = kotlin.math.ceil(durationExact).toInt()
         require(width > 0 && height > 0) { "वीडियो metadata अमान्य है।" }
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
-        val metadata = listOf(
-            "maxDurationSeconds " + b64(duration.toString()),
-            "name " + b64(name.take(180)),
-            "filetype " + b64(context.contentResolver.getType(uri) ?: "video/mp4")
-        ).joinToString(",")
-        val savedDraft = NativeUploadDraftStore.load(context, session.userId)?.takeIf {
-            it.optString("uri") == uri.toString() && it.optLong("size") == size &&
+        val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4"
+
+        val previousDraft = NativeUploadDraftStore.load(context, session.userId)
+        val savedDraft = previousDraft?.takeIf {
+            it.optString("provider") == "supabase" &&
+                it.optString("uri") == uri.toString() &&
+                it.optLong("size") == size &&
                 it.optString("user_id") == session.userId
         }
-        val finalizedVideoId = savedDraft?.optString("video_id").orEmpty()
-        val createUrl = URL("https://uzsusgoetrkujmofxcmb.supabase.co/functions/v1/cloudflare-tus-proxy")
-        var streamId = savedDraft?.optString("stream_id").orEmpty()
-        var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
-        if (savedDraft == null) {
-            NativeUploadDraftStore.clear(context, session.userId)
-            val create = (createUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000
-                setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
-                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
-                setRequestProperty("Origin", "https://new-star-delta.vercel.app")
-                setRequestProperty("Tus-Resumable", "1.0.0")
-                setRequestProperty("Upload-Length", size.toString())
-                setRequestProperty("Upload-Metadata", metadata)
-                setRequestProperty("Cache-Control", "no-store")
-            }
-            val code = create.responseCode
-            if (code !in 200..299) {
-                val error = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                create.disconnect()
-                throw IllegalStateException("Upload session नहीं बनी ($code): ${error.take(500)}")
-            }
-            val locationHeader = create.getHeaderField("Location")
-            streamId = create.getHeaderField("stream-media-id").orEmpty()
-            create.disconnect()
-            require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
-            require(streamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
-            uploadUrl = URL(createUrl, locationHeader)
-        } else {
-            withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Cloudflare से सुरक्षित offset जाँचा जा रहा है…") }
+        if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
+        val extension = displayName.substringAfterLast('.', "mp4")
+            .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "mp4"
+        val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
+            "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
         }
-        val resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
-        require(resolvedUploadUrl.protocol == "https" && resolvedUploadUrl.host.isNotBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
-        require(resolvedUploadUrl.host == "api.cloudflare.com" || resolvedUploadUrl.host.endsWith(".cloudflarestream.com") ||
-            resolvedUploadUrl.host.endsWith(".videodelivery.net")) { "Cloudflare ने असुरक्षित या अपरिचित upload host लौटाया।" }
 
-        val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(120, TimeUnit.SECONDS)
-            .build()
-        val draft = savedDraft ?: JSONObject().apply {
-            put("user_id", session.userId)
-            put("uri", uri.toString())
-            put("size", size)
-            put("upload_url", resolvedUploadUrl.toString())
-            put("stream_id", streamId)
-            put("offset", 0L)
-            put("title", title)
-            put("description", description)
-            put("hashtags", tags.joinToString(","))
-            put("category", category)
-            put("visibility", visibility)
-            put("audience_type", audienceType)
-            put("media_kind", mediaKind)
-            put("affiliate_link", affiliateLink)
-            put("location", location ?: JSONObject.NULL)
-            put("location_visibility", locationVisibility)
-            put("duration", duration)
-            put("width", width)
-            put("height", height)
-            put("file_name", name)
-        }
-        draft.put("title", title)
-        draft.put("description", description)
-        draft.put("hashtags", tags.joinToString(","))
-        draft.put("category", category)
-        draft.put("visibility", visibility)
-        draft.put("audience_type", audienceType)
-        draft.put("media_kind", mediaKind)
-        draft.put("affiliate_link", affiliateLink)
-        draft.put("location", location ?: JSONObject.NULL)
-        draft.put("location_visibility", locationVisibility)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size)
-        require(offset in 0L..size) { "Cloudflare ने upload का अमान्य resume offset दिया।" }
-        draft.put("offset", offset)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        withContext(Dispatchers.Main) { onProgress(((offset * 100L) / size).toInt().coerceIn(0, 100)) }
-        if (finalizedVideoId.isBlank()) {
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "वीडियो फ़ाइल पढ़ नहीं सकी।" }
-            var skipped = 0L
-            while (skipped < offset) {
-                val count = input.skip(offset - skipped)
-                if (count <= 0L) {
-                    val consumed = input.read()
-                    if (consumed < 0) throw IllegalStateException("Resume offset तक वीडियो फ़ाइल नहीं पढ़ सके।")
-                    skipped++
-                } else skipped += count
-            }
-            val chunkSize = 8 * 1024 * 1024
-            while (offset < size) {
-                val wanted = minOf(chunkSize.toLong(), size - offset).toInt()
-                val chunk = ByteArray(wanted)
-                var read = 0
-                while (read < wanted) {
-                    val count = input.read(chunk, read, wanted - read)
-                    if (count < 0) throw IllegalStateException("वीडियो पढ़ते समय फ़ाइल अधूरी मिली।")
-                    read += count
-                }
-
-                val expectedOffset = offset + wanted
-                var accepted = false
-                var retry = 0
-                var lastFailure: Exception? = null
-                while (!accepted && retry < 4) {
-                    try {
-                        val request = Request.Builder().url(resolvedUploadUrl)
-                            .header("Tus-Resumable", "1.0.0")
-                            .header("Upload-Offset", offset.toString())
-                            .patch(chunk.toRequestBody("application/offset+octet-stream".toMediaType()))
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            val responseOffset = response.header("Upload-Offset")?.toLongOrNull()
-                            if (response.isSuccessful && responseOffset == expectedOffset) {
-                                offset = expectedOffset
-                                accepted = true
-                            } else {
-                                if (response.code in 400..499 && response.code !in setOf(408, 409, 425, 429)) {
-                                    throw IllegalStateException(
-                                        "Cloudflare ने upload रोक दिया (${response.code}): ${response.body?.string().orEmpty().take(240)}"
-                                    )
-                                }
-                                lastFailure = IllegalStateException(
-                                    "Chunk response ${response.code}; server offset verify किया जा रहा है।"
-                                )
-                            }
-                        }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        if (error.message?.startsWith("Cloudflare ने upload रोक दिया") == true) throw error
-                        lastFailure = error
-                    }
-
-                    if (!accepted) {
-                        val serverOffset = try {
-                            readTusOffset(client, resolvedUploadUrl, size)
-                        } catch (headError: Exception) {
-                            lastFailure = IllegalStateException(
-                                "Upload connection और server offset दोनों verify नहीं हुए: ${headError.message ?: "network error"}",
-                                lastFailure
-                            )
-                            -1L
-                        }
-                        when (serverOffset) {
-                            expectedOffset -> {
-                                // PATCH reached Cloudflare, but its response was lost.
-                                offset = expectedOffset
-                                accepted = true
-                            }
-                            offset -> {
-                                // Cloudflare did not accept this chunk; resend identical bytes.
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            -1L -> {
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            else -> throw IllegalStateException(
-                                "Cloudflare का resumable offset अमान्य है ($serverOffset); expected $offset या $expectedOffset।",
-                                lastFailure
-                            )
+        val tempDirectory = java.io.File(context.cacheDir, "new-star-video-upload").apply { mkdirs() }
+        val tempFile = java.io.File(tempDirectory, "${java.util.UUID.randomUUID()}.$extension")
+        try {
+            withContext(Dispatchers.Main) { onStatus("वीडियो तैयार हो रहा है…") }
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "वीडियो फ़ाइल पढ़ी नहीं जा सकी।" }
+                java.io.FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        copied += count
+                        withContext(Dispatchers.Main) {
+                            onProgress((copied * 10L / size).toInt().coerceIn(0, 10))
                         }
                     }
+                    output.flush()
+                    require(copied == size) { "चुनी गई वीडियो फ़ाइल पूरी पढ़ी नहीं जा सकी।" }
                 }
-                if (!accepted) {
-                    throw IllegalStateException(
-                        "वीडियो upload चार कोशिशों के बाद भी जारी नहीं हो सका। नेटवर्क ठीक करके दोबारा Publish करें।",
-                        lastFailure
-                    )
-                }
-                draft.put("offset", offset)
-                NativeUploadDraftStore.save(context, session.userId, draft)
-                val percent = ((offset * 100) / size).toInt()
-                withContext(Dispatchers.Main) { onProgress(percent) }
             }
-        }
-        }
-        val username = runCatching {
-            val profileRows = NativeSupabase.get(
-                "/rest/v1/profiles?select=username&user_id=eq.${Uri.encode(session.userId)}&limit=1", session
-            )
-            profileRows.optJSONObject(0)?.optString("username").orEmpty()
-        }.getOrDefault("").ifBlank { session.email.substringBefore("@").ifBlank { "New Star Creator" } }
-        val caption = listOf(title.trim(), description.trim()).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { "New Star Video" }
-        val safeAffiliate = affiliateLink.trim().takeIf { it.isNotEmpty() }?.also {
-            val parsed = java.net.URI(it)
-            require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Affiliate link के लिए HTTPS URL जरूरी है।" }
-        }
-        require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
-        require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
-        require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
-        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
-        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
-            runCatching {
-                NativeSupabase.uploadPublicObject(
-                    "avatars",
-                    "${session.userId}/video-thumbnails/$streamId.jpg",
-                    bytes,
-                    "image/jpeg",
-                    session,
-                    upsert = true
+            val draft = savedDraft ?: JSONObject().apply {
+                put("provider", "supabase")
+                put("user_id", session.userId)
+                put("uri", uri.toString())
+                put("size", size)
+                put("storage_path", storagePath)
+            }
+            draft.put("provider", "supabase")
+            draft.put("storage_path", storagePath)
+            NativeUploadDraftStore.save(context, session.userId, draft)
+
+            withContext(Dispatchers.Main) { onStatus("Supabase Storage पर वीडियो अपलोड हो रहा है…") }
+            val videoUrl = NativeSupabase.uploadVideoFile(
+                storagePath, tempFile, session, mimeType
+            ) { percent ->
+                withContext(Dispatchers.Main) { onProgress(10 + (percent * 85 / 100)) }
+            }
+
+            val username = runCatching {
+                val rows = NativeSupabase.get(
+                    "/rest/v1/profiles?select=username&user_id=eq.${Uri.encode(session.userId)}&limit=1",
+                    session
                 )
-            }.getOrNull()
-        } ?: cloudflareThumbnailUrl
-        val row = JSONObject().apply {
-            put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
-            put("thumbnail_url", thumbnailUrl)
-            put("video_provider", "cloudflare"); put("provider_video_id", streamId)
-            put("provider_status", "processing"); put("processing_status", "processing")
-            put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
-            put("category", category.trim().ifBlank { "General" })
-            put("username", username); put("likes_count", 0); put("views_count", 0)
-            put("duration_seconds", duration); put("width", width); put("height", height)
-            put("video_type", videoType)
-            put("visibility", visibility); put("audience_type", audienceType)
-            put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
-            put("aspect_ratio_setting", "original")
-            put("quality_preference", "original"); put("source_quality", "${width}x$height")
-            put("frame_fit", "contain")
-            put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            put("location_latitude", location?.optDouble("latitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
-            put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
-            put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
-        }
-        val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
-            // A process can die after Postgres commits but before video_id is
-            // persisted in the encrypted local draft. Use the provider identity
-            // as the database idempotency key so retry never creates a second row.
-            val conflictTarget = "video_provider,provider_video_id"
+                rows.optJSONObject(0)?.optString("username").orEmpty()
+            }.getOrDefault("").ifBlank { session.email.substringBefore("@").ifBlank { "New Star Creator" } }
+            val caption = listOf(title.trim(), description.trim()).filter { it.isNotBlank() }
+                .joinToString("\n\n").ifBlank { "New Star Video" }
+            val safeAffiliate = affiliateLink.trim().takeIf { it.isNotEmpty() }?.also {
+                val parsed = java.net.URI(it)
+                require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) {
+                    "Affiliate link के लिए HTTPS URL जरूरी है।"
+                }
+            }
+            require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
+            require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
+            require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
+
+            val thumbnailUrl = thumbnailBytes?.let { bytes ->
+                runCatching {
+                    NativeSupabase.uploadPublicObject(
+                        "avatars",
+                        "${session.userId}/video-thumbnails/${storagePath.substringAfterLast('/')}.jpg",
+                        bytes,
+                        "image/jpeg",
+                        session,
+                        upsert = true
+                    )
+                }.getOrNull()
+            }
+            val row = JSONObject().apply {
+                put("user_id", session.userId)
+                put("video_url", videoUrl)
+                put("video_provider", "supabase")
+                put("provider_video_id", storagePath)
+                put("provider_status", "ready")
+                put("processing_status", "published")
+                if (thumbnailUrl != null) put("thumbnail_url", thumbnailUrl)
+                put("caption", caption)
+                put("tags", JSONArray(tags.distinct().take(30)))
+                put("category", category.trim().ifBlank { "General" })
+                put("username", username)
+                put("likes_count", 0)
+                put("views_count", 0)
+                put("duration_seconds", duration)
+                put("width", width)
+                put("height", height)
+                put("video_type", videoType)
+                put("visibility", visibility)
+                put("audience_type", audienceType)
+                put("media_kind", mediaKind)
+                put("affiliate_link", safeAffiliate)
+                put("aspect_ratio_setting", "original")
+                put("quality_preference", "original")
+                put("source_quality", "${width}x$height")
+                put("frame_fit", "contain")
+                put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+                put("location_latitude", location?.optDouble("latitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+                put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+                put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+                put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
+            }
             val savedRows = JSONArray(
                 NativeSupabase.upsert(
-                    "/rest/v1/videos?on_conflict=$conflictTarget",
+                    "/rest/v1/videos?on_conflict=video_provider,provider_video_id",
                     row,
-                    session,
-                    ignoreDuplicates = true
+                    session
                 )
             )
             val insertedId = savedRows.optJSONObject(0)?.optString("id").orEmpty()
-            val existingId = if (insertedId.isNotBlank()) insertedId else {
-                val existingRows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id&video_provider=eq.cloudflare" +
-                        "&provider_video_id=eq.${Uri.encode(streamId)}" +
+            val videoId = if (insertedId.isNotBlank()) insertedId else {
+                val existing = NativeSupabase.get(
+                    "/rest/v1/videos?select=id&video_provider=eq.supabase" +
+                        "&provider_video_id=eq.${Uri.encode(storagePath)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     session
                 )
-                existingRows.optJSONObject(0)?.optString("id").orEmpty()
+                existing.optJSONObject(0)?.optString("id").orEmpty()
             }
-            require(existingId.isNotBlank()) {
-                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Stream ID: $streamId"
-            }
-            draft.put("video_id", existingId)
+            require(videoId.isNotBlank()) { "Supabase upload पूरा हुआ, लेकिन वीडियो रिकॉर्ड सेव नहीं हुआ।" }
+            draft.put("video_id", videoId)
+            draft.put("upload_complete", true)
             NativeUploadDraftStore.save(context, session.userId, draft)
-            existingId
-        }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Thumbnail और Cloudflare processing जाँची जा रही है…") }
-        var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
-        for (attempt in 0 until 6) {
-            try {
-                NativeSupabase.invokeFunction(
-                    "video-url",
-                    JSONObject().put("video_ids", JSONArray().put(videoId)),
-                    session
-                )
-                val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=processing_status,provider_status&id=eq.${Uri.encode(videoId)}&limit=1",
-                    session
-                )
-                val rowStatus = rows.optJSONObject(0)
-                val processing = rowStatus?.optString("processing_status").orEmpty()
-                val provider = rowStatus?.optString("provider_status").orEmpty()
-                if (processing == "published" && provider == "ready") {
-                    finalStatus = "वीडियो सफलतापूर्वक तैयार और प्रकाशित हो गया है।"
-                    break
-                }
-                if (processing == "failed" || provider == "error") {
-                    finalStatus = "Cloudflare processing असफल हुआ। वीडियो रिकॉर्ड सुरक्षित है; Stream ID: $streamId"
-                    break
-                }
-                finalStatus = "वीडियो upload पूरा है। Cloudflare processing जारी है (${attempt + 1}/6)…"
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                finalStatus = "वीडियो upload सुरक्षित है। Processing status अभी नहीं मिल सका: ${error.message?.take(160) ?: "अस्थायी त्रुटि"}"
+            withContext(Dispatchers.Main) {
+                onProgress(100)
+                onStatus("वीडियो Supabase Storage में अपलोड और प्रकाशित हो गया है।")
             }
-            if (attempt < 5) kotlinx.coroutines.delay(5000)
+        } finally {
+            tempFile.delete()
         }
-        // Keep a completion marker until WorkManager commits SUCCEEDED.
-        // If Android kills the process in this tiny interval, the retry sees
-        // video_id + upload_complete and cannot create another Cloudflare upload.
-        draft.put("upload_complete", true)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        withContext(Dispatchers.Main) { onStatus(finalStatus) }
     }
 
     private fun readTusOffset(client: OkHttpClient, uploadUrl: URL, expectedSize: Long): Long {
