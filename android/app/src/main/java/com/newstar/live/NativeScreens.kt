@@ -402,6 +402,10 @@ fun NativeProfileScreen(
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
+    var avatarScale by remember { mutableFloatStateOf(1f) }
+    var avatarX by remember { mutableFloatStateOf(0f) }
+    var avatarY by remember { mutableFloatStateOf(0f) }
+    var avatarPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
@@ -622,6 +626,10 @@ fun NativeProfileScreen(
             } else null
             val user = NativeSupabase.currentUser(session)
             val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+            val avatarTransform = metadata.optJSONObject("avatar_transform") ?: JSONObject()
+            avatarScale = avatarTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
+            avatarX = avatarTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
+            avatarY = avatarTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
             val extrasRows = NativeSupabase.get(
                 "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$id",
                 session
@@ -687,7 +695,23 @@ fun NativeProfileScreen(
                     if (avatarUrl.isNotBlank()) {
                         Box(Modifier.align(Alignment.BottomStart).padding(start = 0.dp, bottom = 0.dp).size(88.dp)) {
                             AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    .onSizeChanged { avatarPreviewSize = it }
+                                    .pointerInput(avatarPreviewSize, editing) {
+                                        if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                                            if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
+                                                avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
+                                                avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                                avatarY = (avatarY + pan.y / avatarPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                            }
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        scaleX = avatarScale; scaleY = avatarScale
+                                        translationX = avatarX / 100f * avatarPreviewSize.width
+                                        translationY = avatarY / 100f * avatarPreviewSize.height
+                                    }
+                                    .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
                             Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
                                 .clickable { avatarPicker.launch(arrayOf("image/*")) },
@@ -719,7 +743,7 @@ fun NativeProfileScreen(
                     }
                 }
                 if (editing) {
-                    Text("बैनर को उँगली से pinch करके zoom करें और drag करके सही जगह रखें।",
+                    Text("फोटो और बैनर को उँगली से pinch करके zoom करें और drag करके सही जगह रखें।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -751,14 +775,31 @@ fun NativeProfileScreen(
                             }
                         }) { Text(if (coverSaveBusy) "Saving…" else "Save banner") }
                     }
-                }            }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
                     Box(Modifier.size(84.dp)) {
                         AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                .onSizeChanged { avatarPreviewSize = it }
+                                .pointerInput(avatarPreviewSize, editing) {
+                                    if (editing) androidx.compose.foundation.gestures.detectTransformGestures { _, pan, zoom, _ ->
+                                        if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
+                                            avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
+                                            avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                            avatarY = (avatarY + pan.y / avatarPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                        }
+                                    }
+                                }
+                                .graphicsLayer {
+                                    scaleX = avatarScale; scaleY = avatarScale
+                                    translationX = avatarX / 100f * avatarPreviewSize.width
+                                    translationY = avatarY / 100f * avatarPreviewSize.height
+                                }
+                                .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
                         Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
                             .clickable { avatarPicker.launch(arrayOf("image/*")) },
@@ -878,6 +919,8 @@ fun NativeProfileScreen(
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
+                                    .put("avatar_transform", JSONObject().put("scale", avatarScale)
+                                        .put("x", avatarX).put("y", avatarY))
                                 socialLinks.forEach { (key, value) -> metadata.put(key, value.trim()) }
                                 NativeSupabase.updateUserMetadata(metadata, session)
                                 NativeSupabase.upsert(
