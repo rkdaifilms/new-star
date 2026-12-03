@@ -4116,7 +4116,29 @@ private fun NativeVideoCard(
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
                             }
                         }
-                    }) { Text("Comments") }
+                    }) { Text("Comment") }
+                    TextButton(
+                        enabled = session != null && !giftBusy,
+                        onClick = {
+                            giftDialogOpen = true
+                            giftBalance = -1
+                            giftMessage = null
+                            val current = session ?: return@TextButton
+                            scope.launch {
+                                try {
+                                    val result = NativeSupabase.invokeFunction(
+                                        "video-gift", JSONObject().put("action", "balance"), current
+                                    )
+                                    if (!result.optBoolean("success")) {
+                                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
+                                    }
+                                    giftBalance = result.optInt("balance", 0)
+                                } catch (e: Exception) {
+                                    giftMessage = e.message ?: "Wallet balance लोड नहीं हुआ।"
+                                }
+                            }
+                        }
+                    )
                     TextButton(
                         onClick = {
                             val shareText = buildString {
@@ -4205,28 +4227,7 @@ private fun NativeVideoCard(
                             }
                         ) { Text("Block creator") }
                     }
-                    TextButton(
-                        enabled = session != null && !giftBusy,
-                        onClick = {
-                            giftDialogOpen = true
-                            giftBalance = -1
-                            giftMessage = null
-                            val current = session ?: return@TextButton
-                            scope.launch {
-                                try {
-                                    val result = NativeSupabase.invokeFunction(
-                                        "video-gift", JSONObject().put("action", "balance"), current
-                                    )
-                                    if (!result.optBoolean("success")) {
-                                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
-                                    }
-                                    giftBalance = result.optInt("balance", 0)
-                                } catch (e: Exception) {
-                                    giftMessage = e.message ?: "Wallet balance लोड नहीं हुआ।"
-                                }
-                            }
-                        }
-                    ) { Text("🎁 Gift") }
+                     { Text("🎁 Gift") }
                 }
             }
         }
