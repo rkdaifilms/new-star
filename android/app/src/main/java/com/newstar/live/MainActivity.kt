@@ -5065,6 +5065,10 @@ private object NativeFeed {
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
                 "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}" +
                 (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}") +
+                // A creator must not receive their own uploads in the Shorts/Reels feed.
+                // Keep this filter scoped to short-feed requests; profile queries stay unchanged.
+                (if (videoType.equals("short", ignoreCase = true) && !session?.userId.isNullOrBlank())
+                    "&user_id=neq.${Uri.encode(session!!.userId)}" else "") +
                 (if (category == "All") "" else "&category=eq.${Uri.encode(category)}")
             try {
                 val direct = NativeSupabase.get(
