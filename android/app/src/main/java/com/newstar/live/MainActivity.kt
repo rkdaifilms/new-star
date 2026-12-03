@@ -3394,6 +3394,18 @@ private fun NativeVideoCard(
                                         style = MaterialTheme.typography.titleSmall)
                                 }
                             }
+                            if (onOpenLongFullscreen != null || onExitLongFullscreen != null) {
+                                Box(
+                                    Modifier.size(30.dp).clip(CircleShape).clickable {
+                                        if (immersive) onExitLongFullscreen?.invoke()
+                                        else onOpenLongFullscreen?.invoke()
+                                    },
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
+                                    Text("⛶", color = androidx.compose.ui.graphics.Color.White,
+                                        style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
                         }
                     }
                 }
