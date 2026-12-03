@@ -2473,6 +2473,21 @@ private fun NativeHome(
     var menuExpanded by remember { mutableStateOf(false) }
     var createMenuExpanded by remember { mutableStateOf(false) }
     var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
+    var currentCreatorAvatarUrl by remember(session?.userId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(session?.userId) {
+        currentCreatorAvatarUrl = null
+        val currentSession = session ?: return@LaunchedEffect
+        try {
+            val profile = NativeSupabase.get(
+                "/rest/v1/creator_public_profiles?select=avatar_url&user_id=eq.${Uri.encode(currentSession.userId)}&limit=1",
+                currentSession
+            )
+            currentCreatorAvatarUrl = profile.optJSONObject(0)?.optString("avatar_url")?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            currentCreatorAvatarUrl = null
+        }
+    }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2665,7 +2680,15 @@ private fun NativeHome(
                             selected = profileSelected,
                             onClick = { onNavigate("Profile") },
                             icon = {
-                                Text("●")
+                                if (!currentCreatorAvatarUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = currentCreatorAvatarUrl,
+                                        contentDescription = "Creator profile photo",
+                                        modifier = Modifier.size(26.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Text("👤", style = MaterialTheme.typography.titleLarge)
+                                }
                             },
                             label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
                         )
