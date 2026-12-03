@@ -86,13 +86,9 @@ internal fun NativeInboxVoiceInputButton(
                 status = "सुन रहा है… बोलते रहें।"
                 engine.startListening(intent)
             } catch (error: Exception) {
+                sessionActive = false
                 listening = false
-                if (sessionActive) {
-                    status = "Voice फिर शुरू हो रही है…"
-                    handler.postDelayed({ if (sessionActive) startRecognition() }, 900L)
-                } else {
-                    status = error.message ?: "Voice typing शुरू नहीं हुई।"
-                }
+                status = error.message ?: "Voice typing शुरू नहीं हुई। फिर माइक दबाएँ।"
             }
         }
     }
