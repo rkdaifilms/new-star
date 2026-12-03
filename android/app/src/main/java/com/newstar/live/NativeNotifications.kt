@@ -189,7 +189,7 @@ fun NativeNotificationsScreen(
         if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error)
         }
-        if (!loading && notifications.isEmpty() && error.isBlank()) {
+        if (activeTab == "notifications" && !loading && notifications.isEmpty() && error.isBlank()) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
                 Text("अभी कोई Notification नहीं है। नई activity आने पर यहाँ दिखाई देगी।",
                     Modifier.fillMaxWidth().padding(20.dp),
