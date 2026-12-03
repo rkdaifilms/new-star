@@ -254,7 +254,7 @@ object NativeSupabase {
             setRequestProperty("apikey", SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
             setRequestProperty("Content-Type", normalizedMime)
-            setRequestProperty("x-upsert", "false")
+            setRequestProperty("x-upsert", "true")
         }
         connection.outputStream.use { it.write(bytes) }
         val code = connection.responseCode
