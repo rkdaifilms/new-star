@@ -399,7 +399,7 @@ fun NativeProfileScreen(
     if (session == null) {
         var showLoginMenu by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(240.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant)) {
                 IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
                     Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
                 }
