@@ -2738,7 +2738,7 @@ private fun NativeHome(
                     VerticalPager(
                         state = feedPagerState,
                         modifier = Modifier.fillMaxSize().padding(
-                            top = if (currentVideoIsLong && !isLandscape) 100.dp else 0.dp
+                            top = if (currentVideoIsLong && !isLandscape) 156.dp else 0.dp
                         ),
                         key = { page -> visibleFeed[page].id },
                         beyondViewportPageCount = 0
