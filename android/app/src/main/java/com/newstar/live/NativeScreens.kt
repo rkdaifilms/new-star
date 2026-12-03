@@ -2675,9 +2675,6 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             catalogPreviewPlayer?.release()
         }
     }
-    LaunchedEffect(musicUri, catalogPreviewPlayer) {
-        if (musicUri != null) catalogPreviewPlayer?.pause()
-    }
     val latestVoiceRecorder by rememberUpdatedState(voiceRecorder)
     val latestVoiceRecording by rememberUpdatedState(voiceRecording)
     val latestVoiceRecordingFile by rememberUpdatedState(voiceRecordingFile)
@@ -2944,7 +2941,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         Text(if (musicUri == null) "♫  Add Music" else "♫  Change Music")
                     }
                     if (musicUri != null) {
-                        Text("Music selected", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(selectedMusicTitle.ifBlank { "Music selected" }, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                     }
                 }
                 if (showMusicSearch) {
