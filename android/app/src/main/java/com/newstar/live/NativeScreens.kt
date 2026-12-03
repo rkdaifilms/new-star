@@ -579,7 +579,7 @@ fun NativeProfileScreen(
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("cover_url", url)
-                metadata.put("cover_transform", JSONObject().put("x", coverX).put("y", coverY))
+                metadata.put("cover_transform", JSONObject().put("x", coverX).put("y", coverY).put("scale", coverScale))
                 NativeSupabase.updateUserMetadata(metadata, session)
                 NativeSupabase.upsert(
                     "/rest/v1/creator_profile_extras",
@@ -668,7 +668,7 @@ fun NativeProfileScreen(
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
-                        .pointerInput(coverPreviewSize, editing, coverScale) {
+                        .pointerInput(coverPreviewSize, editing) {
                             if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                 coverScale = (coverScale * zoom).coerceIn(1f, 4f)
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
@@ -692,7 +692,7 @@ fun NativeProfileScreen(
                         Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
                             AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
                                 modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                .pointerInput(editing, avatarScale) {
+                                .pointerInput(editing) {
                                     if (editing) detectTransformGestures { _, _, zoom, _ ->
                                         avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
                                     }
