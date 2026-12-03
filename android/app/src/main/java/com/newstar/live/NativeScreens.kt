@@ -714,7 +714,7 @@ fun NativeProfileScreen(
                                     .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
                             Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
-                                .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                                .clickable { editing = true },
                                 shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                                 Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
                             }
@@ -802,7 +802,7 @@ fun NativeProfileScreen(
                                 .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
                         Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
-                            .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                            .clickable { editing = true },
                             shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                             Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
                         }
