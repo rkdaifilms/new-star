@@ -2584,7 +2584,7 @@ private fun NativeHome(
                             TextButton(onClick = { onNavigate("Creator AI") }) { Text("✦  AI Engine") }
                         }
                         IconButton(onClick = { onNavigate("Notifications") }) {
-                            Text("♧", style = MaterialTheme.typography.headlineSmall)
+                            Text("🔔", style = MaterialTheme.typography.titleLarge)
                         }
                         Box {
                             IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
