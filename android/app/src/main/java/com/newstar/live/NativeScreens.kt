@@ -2593,6 +2593,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             catalogPreviewUri = null
+            showMusicSearch = false
             musicUri = uri
             selectedMusicTitle = uri.lastPathSegment?.substringAfterLast('/')?.take(120) ?: "Gallery audio"
             selectedMusicAttribution = "आपके डिवाइस से चुना गया audio"
@@ -2668,6 +2669,12 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     }
     LaunchedEffect(musicPlayer, musicVolume) { musicPlayer?.volume = musicVolume }
     LaunchedEffect(voicePlayer, voiceVolume) { voicePlayer?.volume = voiceVolume }
+    LaunchedEffect(showMusicSearch, catalogPreviewPlayer) {
+        if (!showMusicSearch) {
+            catalogPreviewPlayer?.pause()
+            if (catalogPreviewUri != null) catalogPreviewUri = null
+        }
+    }
     DisposableEffect(musicPlayer, voicePlayer, catalogPreviewPlayer) {
         onDispose {
             musicPlayer?.release()
