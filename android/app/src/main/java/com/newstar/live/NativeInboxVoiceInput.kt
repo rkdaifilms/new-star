@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 @Composable
 internal fun NativeInboxVoiceInputButton(
     enabled: Boolean,
+    stopSignal: Int = 0,
     onRecognized: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -93,6 +94,17 @@ internal fun NativeInboxVoiceInputButton(
         } else {
             sessionActive = false
             status = "Voice typing के लिए Microphone permission चाहिए।"
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(stopSignal) {
+        if (stopSignal > 0) {
+            sessionActive = false
+            handler.removeCallbacksAndMessages(null)
+            // cancel() closes the microphone immediately without waiting for another speech segment.
+            runCatching { recognizer?.cancel() }
+            listening = false
+            status = "Voice typing रोक दी गई।"
         }
     }
 
