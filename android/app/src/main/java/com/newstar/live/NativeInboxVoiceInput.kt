@@ -147,7 +147,13 @@ internal fun NativeInboxVoiceInputButton(
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice service फिर शुरू हो रही है…"
                             else -> "Voice फिर शुरू हो रही है…"
                         }
-                        handler.postDelayed({ if (sessionActive) startRecognition() }, if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1100L else 500L)
+                        sessionActive = false
+                        status = if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            "आवाज़ साफ़ नहीं मिली। फिर बोलने के लिए माइक दबाएँ।"
+                        } else {
+                            "Voice service उपलब्ध नहीं है। फिर कोशिश करने के लिए माइक दबाएँ।"
+                        }
                     } else {
                         sessionActive = false
                         status = if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
