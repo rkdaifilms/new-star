@@ -793,43 +793,6 @@ private fun NativeAuthenticatedProfileScreen(
                         },
                         contentScale = ContentScale.Crop
                     )
-                    if (avatarUrl.isNotBlank()) {
-                        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
-                            AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                .pointerInput(editing, avatarScale) {
-                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
-                                        avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
-                                        avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
-                                        avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
-                                    }
-                                }
-                                .graphicsLayer {
-                                    translationX = avatarX / 100f * size.width
-                                    translationY = avatarY / 100f * size.height
-                                    scaleX = avatarScale
-                                    scaleY = avatarScale
-                                }
-                                .clickable { showAvatarPreview = true },
-                                contentScale = ContentScale.Crop)
-                            IconButton(
-                                onClick = { editing = true },
-                                modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
-                            ) { Text("✎") }
-                        }
-                    } else {
-                        Box(
-                            Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)
-                                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("●", style = MaterialTheme.typography.headlineMedium)
-                            IconButton(
-                                onClick = { editing = true },
-                                modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
-                            ) { Text("✎") }
-                        }
-                    }
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                         NativeProfileOverflowMenu(
                             expanded = showMainMenu,
@@ -910,46 +873,55 @@ private fun NativeAuthenticatedProfileScreen(
                     Text("Edit profile", style = MaterialTheme.typography.titleMedium)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (coverUrl.isBlank()) {
-                    Box(
-                        Modifier.size(84.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        if (avatarUrl.isNotBlank()) {
-                        AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                .pointerInput(editing, avatarScale) {
-                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
-                                        avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
-                                        avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
-                                        avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
-                                    }
+            // Keep the avatar and identity block entirely below the cover banner.
+            Box(
+                Modifier.padding(top = 12.dp).size(84.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (avatarUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = avatarUrl,
+                        contentDescription = "Profile photo — tap to enlarge",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                            .pointerInput(editing, avatarScale) {
+                                if (editing) detectTransformGestures { _, pan, zoom, _ ->
+                                    avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
+                                    avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
+                                    avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
                                 }
-                                .graphicsLayer {
-                                    translationX = avatarX / 100f * size.width
-                                    translationY = avatarY / 100f * size.height
-                                    scaleX = avatarScale
-                                    scaleY = avatarScale
-                                }
-                                .clickable { showAvatarPreview = true },
-                            contentScale = ContentScale.Crop)
-                        }
-                        IconButton(
-                            onClick = { editing = true },
-                            modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
-                        ) { Text("✎") }
-                    }
+                            }
+                            .graphicsLayer {
+                                translationX = avatarX / 100f * size.width
+                                translationY = avatarY / 100f * size.height
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                            }
+                            .clickable { showAvatarPreview = true },
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Text("●", style = MaterialTheme.typography.headlineMedium)
                 }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(fullName.ifBlank { username.ifBlank { session.email } }, modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                    Text("@$username", modifier = Modifier.weight(1f), maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                IconButton(
+                    onClick = { editing = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                ) { Text("✎") }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    fullName.ifBlank { username.ifBlank { session.email } },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "@${username}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (editing) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
