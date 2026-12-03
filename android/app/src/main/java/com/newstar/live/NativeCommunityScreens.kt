@@ -325,8 +325,9 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                     value = title, onValueChange = { title = it.take(120) },
                     label = { androidx.compose.material3.Text("LIVE room title") },
                     modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                    singleLine = true,
+                
+    colors = newStarTextFieldColors(),)
                 androidx.compose.material3.Text("Guest video seats")
                 androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                     listOf(1).forEach { count ->
@@ -497,8 +498,9 @@ internal fun NativeLiveHostControls(session: NativeSession) {
                                 modifier = Modifier.weight(1f),
                                 label = { androidx.compose.material3.Text("Message") },
                                 maxLines = 3,
-                                enabled = !liveChatState.sending
-                            )
+                                enabled = !liveChatState.sending,
+                            
+    colors = newStarTextFieldColors(),)
                             androidx.compose.material3.Button(
                                 enabled = liveChatState.draft.trim().isNotEmpty() && !liveChatState.sending,
                                 onClick = liveChatViewModel::sendMessage
