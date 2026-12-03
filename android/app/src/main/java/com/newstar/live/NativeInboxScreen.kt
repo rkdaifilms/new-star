@@ -552,11 +552,43 @@ fun NativeInboxScreen(
                                     LaunchedEffect(message.mediaPath) {
                                         try { signed = vm.signedMediaUrl(message.mediaPath) } catch (_: Exception) { signed = "" }
                                     }
-                                    if (signed.isNotBlank()) TextButton(onClick = {
-                                        try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(signed))) }
-                                        catch (_: Exception) { }
-                                    }) { Text("Open secure attachment") }
-                                    else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
+                                    if (signed.isNotBlank()) {
+                                        val mediaName = message.mediaPath.substringAfterLast('/').lowercase()
+                                        val isImage = mediaName.endsWith(".jpg") || mediaName.endsWith(".jpeg") ||
+                                            mediaName.endsWith(".png") || mediaName.endsWith(".webp") ||
+                                            mediaName.endsWith(".gif") || mediaName.endsWith(".heic") || mediaName.endsWith(".heif")
+                                        val mediaMime = when {
+                                            isImage -> "image/*"
+                                            mediaName.endsWith(".mp4") || mediaName.endsWith(".mov") || mediaName.endsWith(".webm") -> "video/*"
+                                            mediaName.endsWith(".m4a") || mediaName.endsWith(".mp3") || mediaName.endsWith(".aac") || mediaName.endsWith(".wav") -> "audio/*"
+                                            mediaName.endsWith(".pdf") -> "application/pdf"
+                                            else -> "*/*"
+                                        }
+                                        if (isImage) {
+                                            AsyncImage(
+                                                model = signed,
+                                                contentDescription = "Shared photo",
+                                                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                                                    .clip(RoundedCornerShape(10.dp)).clickable {
+                                                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(Uri.parse(signed), mediaMime)) }
+                                                    }
+                                            )
+                                        }
+                                        TextButton(onClick = {
+                                            try {
+                                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                                    .setDataAndType(Uri.parse(signed), mediaMime)
+                                                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                            } catch (_: Exception) { }
+                                        }) {
+                                            Text(when {
+                                                mediaMime == "video/*" -> "▶ Play video"
+                                                mediaMime == "audio/*" -> "▶ Play voice message"
+                                                isImage -> "Open photo"
+                                                else -> "Open attachment"
+                                            })
+                                        }
+                                    } else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
                                 }
                                 Text(
                                     try { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date.from(java.time.Instant.parse(message.createdAt))) }
@@ -578,6 +610,10 @@ fun NativeInboxScreen(
                     onRecognized = { recognized ->
                         draft = draft.trimEnd().let { existing -> (if (existing.isBlank()) recognized else "$existing $recognized").take(2000) }
                     }
+                )
+                NativeInboxVoiceMessageButton(
+                    enabled = !vm.sending && !mediaLoading,
+                    onSend = { name, bytes, mime -> vm.sendAttachment(name, bytes, mime) }
                 )
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(2000) },
