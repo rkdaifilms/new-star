@@ -2772,6 +2772,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         when {
             cameraStudioOpen -> cameraStudioOpen = false
             editing -> editing = false
+            showMusicSearch -> showMusicSearch = false
             showUploadMenu -> showUploadMenu = false
             selected != null -> {
                 deleteNativeEditorTemp(context, selected)
@@ -2971,7 +2972,14 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         IconButton(onClick = { exportSpeed = when (exportSpeed) { 0.5f -> 1f; 1f -> 1.5f; 1.5f -> 2f; else -> 0.5f } }) {
                             Text("${exportSpeed}x", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
                         }
-                        IconButton(onClick = { showMusicSearch = true; showUploadMenu = false }) { Text("♫", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = {
+                            showUploadMenu = false
+                            showMusicSearch = true
+                            val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+                            val granted = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                            hasAudioLibraryPermission = granted
+                            if (!granted) audioPermissionLauncher.launch(permission)
+                        }) { Text("♫", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
                         IconButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) { Text("⚙", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
                         IconButton(onClick = { showUploadMenu = false }) { Text("✓", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
                     }
