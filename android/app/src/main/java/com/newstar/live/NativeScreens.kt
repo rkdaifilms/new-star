@@ -698,12 +698,12 @@ fun NativeProfileScreen(
                     }
                     Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                            IconButton(onClick = { editing = !editing }, modifier = Modifier.size(40.dp)) { Text("✎") }
+                        IconButton(onClick = { editing = !editing }, modifier = Modifier.size(40.dp)) {
+                            Text("✎", color = androidx.compose.ui.graphics.Color.White)
                         }
                         Box {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                            IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) {
+                                Text("⋮", color = androidx.compose.ui.graphics.Color.White)
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                                 DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
@@ -2422,9 +2422,15 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var musicUri by remember { mutableStateOf<Uri?>(null) }
     var showMusicSearch by remember { mutableStateOf(false) }
     var musicSearchQuery by remember { mutableStateOf("") }
-    var deviceMusic by remember { mutableStateOf<List<Triple<String, String, Uri>>>(emptyList()) }
-    var audioLibraryMessage by remember { mutableStateOf("फोन में उपलब्ध गाने लोड हो रहे हैं…") }
-    var hasAudioLibraryPermission by remember { mutableStateOf(false) }
+    var musicSearchResults by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var musicSearchLoading by remember { mutableStateOf(false) }
+    var musicSearchPage by remember { mutableIntStateOf(1) }
+    var musicSearchPageCount by remember { mutableIntStateOf(1) }
+    var audioLibraryMessage by remember { mutableStateOf("Open-license music खोजें।") }
+    var selectedMusicTitle by remember { mutableStateOf("") }
+    var selectedMusicAttribution by remember { mutableStateOf("") }
+    var selectedMusicLicense by remember { mutableStateOf("") }
+    var catalogPreviewUri by remember { mutableStateOf<Uri?>(null) }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
     var voiceoverFile by remember { mutableStateOf<File?>(null) }
@@ -2432,6 +2438,26 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceRecording by remember { mutableStateOf(false) }
     var audioStatus by remember { mutableStateOf("Music चुनें या Voice recording शुरू करें।") }
+    val isShortMusicEligible = sourceDurationSeconds in 1..60 &&
+        sourceWidth > 0 && sourceHeight > sourceWidth &&
+        kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (9f / 16f)) <= 0.04f
+    val isLongMusicEligible = sourceDurationSeconds in 61..600 ||
+        (sourceDurationSeconds in 1..600 && sourceWidth > sourceHeight &&
+            kotlin.math.abs(sourceWidth.toFloat() / sourceHeight.toFloat() - (16f / 9f)) <= 0.04f)
+    val isMusicEligible = isShortMusicEligible || isLongMusicEligible
+    LaunchedEffect(isMusicEligible) {
+        if (!isMusicEligible) {
+            showMusicSearch = false
+            musicSearchResults = emptyList()
+            musicSearchPage = 1
+            musicSearchPageCount = 1
+            musicUri = null
+            catalogPreviewUri = null
+            selectedMusicTitle = ""
+            selectedMusicAttribution = ""
+            selectedMusicLicense = ""
+        }
+    }
     fun inspectSelectedVideo(uri: Uri) {
         try {
             val resolver = context.contentResolver
@@ -2588,45 +2614,59 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            catalogPreviewUri = null
+            showMusicSearch = false
             musicUri = uri
-            audioStatus = "Music चुना गया। Play दबाकर Preview सुनें।"
+            selectedMusicTitle = uri.lastPathSegment?.substringAfterLast('/')?.take(120) ?: "Gallery audio"
+            selectedMusicAttribution = "आपके डिवाइस से चुना गया audio"
+            selectedMusicLicense = "Device file"
+            audioStatus = "Music चुना गया। Video preview के साथ अपने-आप चलेगा।"
         }
     }
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasAudioLibraryPermission = granted
-        if (!granted) audioLibraryMessage = "गानों की सूची के लिए अनुमति दें या Browse Files से audio चुनें।"
-    }
-    LaunchedEffect(showMusicSearch, hasAudioLibraryPermission) {
-        if (showMusicSearch && hasAudioLibraryPermission) {
-            audioLibraryMessage = "फोन के गाने खोजे जा रहे हैं…"
-            deviceMusic = withContext(Dispatchers.IO) {
-                runCatching {
-                    val found = mutableListOf<Triple<String, String, Uri>>()
-                    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                    val projection = arrayOf(
-                        MediaStore.Audio.Media._ID,
-                        MediaStore.Audio.Media.TITLE,
-                        MediaStore.Audio.Media.ARTIST
-                    )
-                    context.contentResolver.query(
-                        collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
-                        "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-                    )?.use { cursor ->
-                        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-                        val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-                        val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-                        while (cursor.moveToNext() && found.size < 500) {
-                            val id = cursor.getLong(idColumn)
-                            val titleText = cursor.getString(titleColumn).orEmpty().ifBlank { "Unknown track" }
-                            val artistText = cursor.getString(artistColumn).orEmpty()
-                            val contentUri = android.content.ContentUris.withAppendedId(collection, id)
-                            found.add(Triple(titleText, artistText, contentUri))
-                        }
-                    }
-                    found
-                }.getOrElse { emptyList() }
+    LaunchedEffect(showMusicSearch, musicSearchQuery, musicSearchPage, session.accessToken) {
+        if (!showMusicSearch) return@LaunchedEffect
+        val query = musicSearchQuery.trim().take(120).ifBlank { "instrumental background music" }
+        delay(if (musicSearchQuery.isBlank()) 0L else 400L)
+        musicSearchLoading = true
+        if (musicSearchPage == 1) audioLibraryMessage = "दुनिया भर के open-license music catalogs खोजे जा रहे हैं…"
+        try {
+            val response = NativeSupabase.invokeFunction(
+                "openverse-audio-search",
+                JSONObject()
+                    .put("query", query)
+                    .put("page", musicSearchPage)
+                    .put("countryCode", Locale.getDefault().country)
+                    .put("languageTag", Locale.getDefault().toLanguageTag()),
+                session
+            )
+            val rows = response.optJSONArray("tracks") ?: JSONArray()
+            val pageRows = buildList {
+                for (index in 0 until rows.length()) {
+                    val track = rows.optJSONObject(index) ?: continue
+                    if (track.optString("title").isNotBlank()) add(track)
+                }
             }
-            audioLibraryMessage = if (deviceMusic.isEmpty()) "फोन में कोई audio file नहीं मिली। Browse Files से गाना चुनें।" else "${deviceMusic.size} गाने उपलब्ध हैं।"
+            musicSearchResults = if (musicSearchPage == 1) {
+                pageRows.distinctBy { it.optString("id") }
+            } else {
+                (musicSearchResults + pageRows).distinctBy { it.optString("id") }
+            }
+            musicSearchPageCount = response.optInt("pageCount", 1).coerceIn(1, 5)
+            audioLibraryMessage = if (musicSearchResults.isEmpty()) {
+                response.optString("notice").ifBlank {
+                    "इस नाम का कोई catalog result नहीं मिला। दूसरा नाम खोजें या Browse Files चुनें।"
+                }
+            } else {
+                val approved = musicSearchResults.count { it.optBoolean("canAddToVideo", false) }
+                "$approved rights-approved tracks video में जोड़े जा सकते हैं · ${musicSearchResults.size} tracks मिले"
+            }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (musicSearchPage == 1) musicSearchResults = emptyList()
+            audioLibraryMessage = error.message?.take(220) ?: "Music catalog अभी उपलब्ध नहीं है। Browse Files से audio चुनें।"
+        } finally {
+            musicSearchLoading = false
         }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -2642,6 +2682,15 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             }
         }
     }
+    val catalogPreviewPlayer = remember(catalogPreviewUri) {
+        catalogPreviewUri?.let { uri ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(uri))
+                prepare()
+                playWhenReady = true
+            }
+        }
+    }
     val voicePlayer = remember(voiceoverFile) {
         voiceoverFile?.let { file ->
             ExoPlayer.Builder(context).build().apply {
@@ -2653,14 +2702,18 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     }
     LaunchedEffect(musicPlayer, musicVolume) { musicPlayer?.volume = musicVolume }
     LaunchedEffect(voicePlayer, voiceVolume) { voicePlayer?.volume = voiceVolume }
-    LaunchedEffect(editing) {
-        if (!editing) {
-            musicPlayer?.pause()
-            voicePlayer?.pause()
+    LaunchedEffect(showMusicSearch, catalogPreviewPlayer) {
+        if (!showMusicSearch) {
+            catalogPreviewPlayer?.pause()
+            if (catalogPreviewUri != null) catalogPreviewUri = null
         }
     }
-    DisposableEffect(musicPlayer, voicePlayer) {
-        onDispose { musicPlayer?.release(); voicePlayer?.release() }
+    DisposableEffect(musicPlayer, voicePlayer, catalogPreviewPlayer) {
+        onDispose {
+            musicPlayer?.release()
+            voicePlayer?.release()
+            catalogPreviewPlayer?.release()
+        }
     }
     val latestVoiceRecorder by rememberUpdatedState(voiceRecorder)
     val latestVoiceRecording by rememberUpdatedState(voiceRecording)
@@ -2807,6 +2860,42 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             delay(100)
         }
     }
+    LaunchedEffect(previewPlayer, musicUri, voiceoverFile) {
+        if (previewPlayer != null && (musicUri != null || voiceoverFile != null)) {
+            previewPlayer.seekTo(0L)
+            previewPlayer.play()
+        }
+    }
+    LaunchedEffect(previewPlayer, musicPlayer, voicePlayer, musicVolume, voiceVolume, originalAudioVolume, muteOriginalAudio) {
+        val video = previewPlayer ?: return@LaunchedEffect
+        video.volume = if (muteOriginalAudio) 0f else originalAudioVolume.coerceIn(0f, 1f)
+        musicPlayer?.volume = musicVolume.coerceIn(0f, 1f)
+        voicePlayer?.volume = voiceVolume.coerceIn(0f, 1f)
+        while (true) {
+            val videoPosition = video.currentPosition.coerceAtLeast(0L)
+            if (video.isPlaying) {
+                musicPlayer?.let { audio ->
+                    val duration = audio.duration
+                    val target = if (duration > 0L) videoPosition % duration else videoPosition
+                    if (kotlin.math.abs(audio.currentPosition - target) > 450L) audio.seekTo(target)
+                    if (!audio.isPlaying) audio.play()
+                }
+                voicePlayer?.let { audio ->
+                    val duration = audio.duration
+                    if (duration <= 0L || videoPosition < duration) {
+                        if (kotlin.math.abs(audio.currentPosition - videoPosition) > 450L) audio.seekTo(videoPosition)
+                        if (!audio.isPlaying && audio.playbackState != androidx.media3.common.Player.STATE_ENDED) audio.play()
+                    } else {
+                        audio.pause()
+                    }
+                }
+            } else {
+                musicPlayer?.pause()
+                voicePlayer?.pause()
+            }
+            delay(120L)
+        }
+    }
     if (cameraStudioOpen) {
         NativeCameraStudio(
             onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
@@ -2880,58 +2969,119 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         }
         if (previewPlayer != null) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = {
-                        showMusicSearch = !showMusicSearch
-                        if (!showMusicSearch) musicSearchQuery = ""
-                        else {
-                            val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-                            val granted = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-                            hasAudioLibraryPermission = granted
-                            if (!granted) audioPermissionLauncher.launch(permission)
+                if (isMusicEligible) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = {
+                            if (showMusicSearch) {
+                                showMusicSearch = false
+                                musicSearchQuery = ""
+                                musicSearchPage = 1
+                                musicSearchPageCount = 1
+                                musicSearchResults = emptyList()
+                            } else {
+                                showMusicSearch = true
+                            }
+                        }, enabled = !uploading) {
+                            Text(if (musicUri == null) "♫  Add Music" else "♫  Change Music")
                         }
-                    }, enabled = !uploading) {
-                        Text(if (musicUri == null) "♫  Add Music" else "♫  Change Music")
+                        if (musicUri != null) {
+                            Text(selectedMusicTitle.ifBlank { "Music selected" }, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                        }
                     }
-                    if (musicUri != null) {
-                        Text("Music selected", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
+                } else {
+                    Text(
+                        "New Star music catalog Shorts (1 मिनट तक) और Long videos (10 मिनट तक) दोनों के लिए उपलब्ध है।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                if (showMusicSearch) {
+                if (showMusicSearch && isMusicEligible) {
                     OutlinedTextField(
                         value = musicSearchQuery,
-                        onValueChange = { musicSearchQuery = it },
+                        onValueChange = {
+                            musicSearchQuery = it
+                            musicSearchPage = 1
+                            musicSearchPageCount = 1
+                            musicSearchResults = emptyList()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("गाना खोजें") },
                         placeholder = { Text("Song या artist का नाम लिखें") }
                     )
+                    if (musicSearchLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                     Text(audioLibraryMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val filteredMusic = deviceMusic.filter { it.first.contains(musicSearchQuery, true) || it.second.contains(musicSearchQuery, true) }
-                    if (filteredMusic.isNotEmpty()) {
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 176.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            items(filteredMusic, key = { it.third.toString() }) { track ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        musicUri = track.third
-                                        showMusicSearch = false
-                                        audioStatus = "‘${track.first}’ चुना गया। Play दबाकर Preview सुनें।"
-                                    }.padding(horizontal = 8.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("♫", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(track.first, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                                        Text(track.second.ifBlank { "Unknown artist" }, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (musicSearchResults.isNotEmpty()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(musicSearchResults, key = { it.optString("id") }) { track ->
+                                val audioUrl = track.optString("audioUrl")
+                                val canAddToVideo = track.optBoolean("canAddToVideo", false)
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("♫", color = androidx.compose.ui.graphics.Color(0xFFFF8A65), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(track.optString("title"), maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                            Text(track.optString("creator").ifBlank { "Unknown creator" }, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                "${track.optString("license")} · ${track.optString("source")}",
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.tertiary
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        if (canAddToVideo) "Rights approved · video sync allowed"
+                                        else "Rights review pending · preview only",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (canAddToVideo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = audioUrl.startsWith("https://"),
+                                            onClick = {
+                                                if (catalogPreviewUri?.toString() == audioUrl && catalogPreviewPlayer?.isPlaying == true) {
+                                                    catalogPreviewPlayer.pause()
+                                                    catalogPreviewUri = null
+                                                } else {
+                                                    previewPlayer?.pause()
+                                                    musicPlayer?.pause()
+                                                    voicePlayer?.pause()
+                                                    catalogPreviewUri = Uri.parse(audioUrl)
+                                                    audioStatus = "‘${track.optString("title")}’ का catalog preview चल रहा है।"
+                                                }
+                                            }
+                                        ) { Text(if (catalogPreviewUri?.toString() == audioUrl && catalogPreviewPlayer?.isPlaying == true) "Stop Preview" else "Preview") }
+                                        if (canAddToVideo) {
+                                            TextButton(
+                                                enabled = audioUrl.startsWith("https://") && !uploading,
+                                                onClick = {
+                                                    catalogPreviewUri = null
+                                                    musicUri = Uri.parse(audioUrl)
+                                                    selectedMusicTitle = track.optString("title").take(120)
+                                                    selectedMusicAttribution = track.optString("attribution")
+                                                    selectedMusicLicense = track.optString("license")
+                                                    showMusicSearch = false
+                                                    audioStatus = "‘${selectedMusicTitle}’ चुना गया। Video के साथ music preview चल रहा है।"
+                                                }
+                                            ) { Text("Add to video") }
+                                        }
                                     }
                                 }
                                 HorizontalDivider()
                             }
                         }
-                    } else if (hasAudioLibraryPermission && musicSearchQuery.isNotBlank()) {
-                        Text("इस नाम का गाना नहीं मिला।", style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) { Text("Browse Files") }
+                    if (musicSearchPage < musicSearchPageCount) {
+                        TextButton(
+                            onClick = { musicSearchPage = (musicSearchPage + 1).coerceAtMost(musicSearchPageCount) },
+                            enabled = !musicSearchLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (musicSearchLoading) "Loading…" else "Load more tracks") }
+                    }
+                    TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) { Text("Browse Files / Gallery Audio") }
                 }
             }
             Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
@@ -2946,46 +3096,42 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     },
                     update = { it.player = previewPlayer }
                 )
+                if (showUploadMenu) {
+                    Column(
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(58.dp)
+                            .verticalScroll(rememberScrollState())
+                            .background(androidx.compose.ui.graphics.Color(0x99000000), RoundedCornerShape(24.dp))
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(onClick = { editing = !editing }) { Text("✂", color = androidx.compose.ui.graphics.Color(0xFFFFB74D), fontSize = 22.sp) }
+                        IconButton(onClick = {
+                            if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!)
+                        }) { Text("ⓘ", color = androidx.compose.ui.graphics.Color(0xFF4DD0E1), fontSize = 22.sp) }
+                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }) { Text("↶", color = androidx.compose.ui.graphics.Color(0xFF81C784), fontSize = 22.sp) }
+                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("↷", color = androidx.compose.ui.graphics.Color(0xFF64B5F6), fontSize = 22.sp) }
+                        IconButton(onClick = { muteOriginalAudio = !muteOriginalAudio }) { Text(if (muteOriginalAudio) "🔇" else "🔊", color = androidx.compose.ui.graphics.Color(0xFFFF8A80), fontSize = 20.sp) }
+                        IconButton(onClick = { centerCrop = !centerCrop }) { Text("▣", color = androidx.compose.ui.graphics.Color(0xFFBA68C8), fontSize = 22.sp) }
+                        IconButton(onClick = { exportSpeed = when (exportSpeed) { 0.5f -> 1f; 1f -> 1.5f; 1.5f -> 2f; else -> 0.5f } }) {
+                            Text("${exportSpeed}x", color = androidx.compose.ui.graphics.Color(0xFFFF8A65), fontSize = 14.sp)
+                        }
+                        IconButton(onClick = {
+                            showUploadMenu = false
+                            showMusicSearch = true
+                        }) { Text("♫", color = androidx.compose.ui.graphics.Color(0xFFF06292), fontSize = 22.sp) }
+                        IconButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) { Text("⚙", color = androidx.compose.ui.graphics.Color(0xFFFFD54F), fontSize = 22.sp) }
+                        IconButton(onClick = { showUploadMenu = false }) { Text("✓", color = androidx.compose.ui.graphics.Color(0xFF69F0AE), fontSize = 22.sp) }
+                    }
+                }
                 TextButton(
                     onClick = { showUploadMenu = !showUploadMenu },
                     modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
                     enabled = !uploading
                 ) {
-                    Text("⋮", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
-                }
-                if (showUploadMenu) {
-                    Column(
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .width(54.dp)
-                            .verticalScroll(rememberScrollState())
-                            .background(androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        IconButton(onClick = { editing = !editing }) { Text("✂", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = {
-                            if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!)
-                        }) { Text("ⓘ", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }) { Text("↶", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("↷", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { muteOriginalAudio = !muteOriginalAudio }) { Text(if (muteOriginalAudio) "🔇" else "🔊", fontSize = 20.sp) }
-                        IconButton(onClick = { centerCrop = !centerCrop }) { Text("▣", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { exportSpeed = when (exportSpeed) { 0.5f -> 1f; 1f -> 1.5f; 1.5f -> 2f; else -> 0.5f } }) {
-                            Text("${exportSpeed}x", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
-                        }
-                        IconButton(onClick = {
-                            showUploadMenu = false
-                            showMusicSearch = true
-                            val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-                            val granted = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-                            hasAudioLibraryPermission = granted
-                            if (!granted) audioPermissionLauncher.launch(permission)
-                        }) { Text("♫", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) { Text("⚙", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                        IconButton(onClick = { showUploadMenu = false }) { Text("✓", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
-                    }
+                    Text("⋮", color = androidx.compose.ui.graphics.Color(0xFFFFC107), style = MaterialTheme.typography.headlineMedium)
                 }
                 val subtitleStartMsForPreview = subtitleStartSeconds.toLongOrNull()?.times(1000L)
                 val subtitleEndMsForPreview = subtitleEndSeconds.toLongOrNull()?.times(1000L)
@@ -3017,6 +3163,17 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     }
                 }
             }
+        if (musicUri != null && isMusicEligible) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text("Music Volume · ${(musicVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Slider(value = musicVolume, onValueChange = { musicVolume = it }, enabled = !uploading)
+                Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading)
+            }
+        }
         if (editing && selected != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
@@ -3131,8 +3288,6 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     FilterChip(selected = exportSpeed == speed, onClick = { exportSpeed = speed }, enabled = !uploading, label = { Text("${speed}x") })
                 }
             }
-            Text("Original Video Volume · ${(originalAudioVolume * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
             Text("Audio & Music Preview", style = MaterialTheme.typography.titleMedium)
             Text("Apply edits पर चुना हुआ Music और Voiceover, video audio के साथ final MP4 में mix होंगे। Music पूरे वीडियो में loop होगा।", style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3141,17 +3296,19 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 }
                 Button(
                     onClick = {
-                        val player = musicPlayer
-                        if (player == null) audioStatus = "पहले audio file चुनें।"
-                        else if (player.isPlaying) { player.pause(); audioStatus = "Music Preview paused." }
-                        else { player.play(); audioStatus = "Music Preview चल रहा है।" }
+                        if (musicPlayer == null) audioStatus = "पहले music चुनें।"
+                        else if (previewPlayer?.isPlaying == true) {
+                            previewPlayer.pause()
+                            audioStatus = "Video और Music Preview paused."
+                        } else {
+                            previewPlayer?.play()
+                            audioStatus = "Video और Music Preview साथ चल रहे हैं।"
+                        }
                     },
                     enabled = musicPlayer != null && !uploading,
                     modifier = Modifier.weight(1f)
-                ) { Text(if (musicPlayer?.isPlaying == true) "Pause Music" else "Play Music") }
+                ) { Text(if (previewPlayer?.isPlaying == true) "Pause Music" else "Play Music + Video") }
             }
-            Text("Background Music Volume · ${(musicVolume * 100).toInt()}%")
-            Slider(value = musicVolume, onValueChange = { musicVolume = it }, enabled = musicPlayer != null && !uploading)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
@@ -3227,13 +3384,18 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         onClick = {
                             val player = voicePlayer
                             if (player != null) {
-                                if (player.isPlaying) { player.pause(); audioStatus = "Voice Preview paused." }
-                                else { player.play(); audioStatus = "Voice Preview चल रहा है।" }
+                                if (previewPlayer?.isPlaying == true) {
+                                    previewPlayer.pause()
+                                    audioStatus = "Video और Voice Preview paused."
+                                } else {
+                                    previewPlayer?.play()
+                                    audioStatus = "Video और Voice Preview साथ चल रहे हैं।"
+                                }
                             }
                         },
                         enabled = !uploading,
                         modifier = Modifier.weight(1f)
-                    ) { Text(if (voicePlayer?.isPlaying == true) "Pause Voice" else "Play Voice") }
+                    ) { Text(if (previewPlayer?.isPlaying == true) "Pause Voice" else "Play Voice + Video") }
                     OutlinedButton(
                         onClick = {
                             voicePlayer?.pause()
@@ -3249,6 +3411,14 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 Slider(value = voiceVolume, onValueChange = { voiceVolume = it }, enabled = !uploading)
             }
             Text(audioStatus, style = MaterialTheme.typography.bodySmall)
+            if (selectedMusicAttribution.isNotBlank()) {
+                Text(
+                    "Music credit: $selectedMusicAttribution" + if (selectedMusicLicense.isNotBlank()) " · $selectedMusicLicense" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3
+                )
+            }
             OutlinedTextField(
                 value = overlayText,
                 onValueChange = { overlayText = it.take(100) },
@@ -3364,6 +3534,9 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                             voicePlayer?.pause()
                             musicUri = null
                             voiceoverFile = null
+                            selectedMusicTitle = ""
+                            selectedMusicAttribution = ""
+                            selectedMusicLicense = ""
                             audioStatus = "Music और Voiceover final video में mix हो गए।"
                         }
                         status = "Edited video तैयार है। अब Publish दबाएँ।"
@@ -3506,7 +3679,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             try {
                 val selectedMusic = musicUri
                 val selectedVoice = voiceoverFile
-                if (selectedMusic != null || selectedVoice != null) {
+                if (selectedMusic != null || selectedVoice != null || muteOriginalAudio || originalAudioVolume < 0.999f) {
                     uploading = true
                     editingProgress = 0
                     status = "Add Music / Voiceover वीडियो में जोड़ा जा रहा है…"
@@ -3514,7 +3687,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         try {
                             val output = NativeVideoEditor.export(
                                 context, uri, 0L, sourceDurationSeconds * 1000L, 0,
-                                false, "none", false, 1f, "",
+                                muteOriginalAudio, "none", false, 1f, "",
                                 textSizePx = overlayTextSize,
                                 textColorHex = overlayTextColor,
                                 textPosition = "center",
@@ -3522,7 +3695,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                                 textPositionY = 0f,
                                 subtitleStartMs = 0L,
                                 subtitleEndMs = 0L,
-                                sourceVolume = 1f,
+                                sourceVolume = originalAudioVolume,
                                 musicUri = selectedMusic,
                                 voiceoverFile = selectedVoice,
                                 musicVolume = musicVolume,
@@ -3538,6 +3711,11 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                             voicePlayer?.pause()
                             musicUri = null
                             voiceoverFile = null
+                            selectedMusicTitle = ""
+                            selectedMusicAttribution = ""
+                            selectedMusicLicense = ""
+                            muteOriginalAudio = false
+                            originalAudioVolume = 1f
                             enqueueVideoUpload(preparedUri)
                         } catch (error: Exception) {
                             uploading = false
@@ -3875,8 +4053,10 @@ internal object NativeVideoUploader {
         val descriptorSize = runCatching {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         }.getOrDefault(-1L)
-        val size = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
-        require(size > 0L) { "वीडियो फ़ाइल का आकार पढ़ा नहीं जा सका।" }
+        // Some Android document providers report SIZE/LENGTH as -1 even
+        // though the selected video stream is readable. Determine the real
+        // byte count from the copied file below instead of rejecting it here.
+        val reportedSize = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
 
         val retriever = MediaMetadataRetriever()
         var thumbnailBytes: ByteArray? = null
@@ -3907,41 +4087,48 @@ internal object NativeVideoUploader {
         } ?: "video.mp4"
         val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4"
 
-        val previousDraft = NativeUploadDraftStore.load(context, session.userId)
-        val savedDraft = previousDraft?.takeIf {
-            it.optString("provider") == "supabase" &&
-                it.optString("uri") == uri.toString() &&
-                it.optLong("size") == size &&
-                it.optString("user_id") == session.userId
-        }
-        if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
         val extension = displayName.substringAfterLast('.', "mp4")
             .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "mp4"
-        val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
-            "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
-        }
-
         val tempDirectory = java.io.File(context.cacheDir, "new-star-video-upload").apply { mkdirs() }
         val tempFile = java.io.File(tempDirectory, "${java.util.UUID.randomUUID()}.$extension")
         try {
             withContext(Dispatchers.Main) { onStatus("वीडियो तैयार हो रहा है…") }
+            var copied = 0L
             context.contentResolver.openInputStream(uri).use { input ->
                 requireNotNull(input) { "वीडियो फ़ाइल पढ़ी नहीं जा सकी।" }
                 java.io.FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(1024 * 1024)
-                    var copied = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         copied += count
                         withContext(Dispatchers.Main) {
-                            onProgress((copied * 10L / size).toInt().coerceIn(0, 10))
+                            if (reportedSize > 0L) {
+                                onProgress((copied * 10L / reportedSize).toInt().coerceIn(0, 10))
+                            }
                         }
                     }
                     output.flush()
-                    require(copied == size) { "चुनी गई वीडियो फ़ाइल पूरी पढ़ी नहीं जा सकी।" }
+                    require(copied > 0L) { "चुनी गई वीडियो फ़ाइल खाली है या पढ़ी नहीं जा सकी।" }
                 }
+            }
+            // The byte count from the completed local copy is authoritative;
+            // cloud/document providers may return an unknown or stale size.
+            val size = tempFile.length()
+            require(size > 0L && size == copied) { "वीडियो फ़ाइल की local copy पूरी नहीं बन सकी।" }
+            withContext(Dispatchers.Main) { onProgress(10) }
+
+            val previousDraft = NativeUploadDraftStore.load(context, session.userId)
+            val savedDraft = previousDraft?.takeIf {
+                it.optString("provider") == "supabase" &&
+                    it.optString("uri") == uri.toString() &&
+                    it.optLong("size") == size &&
+                    it.optString("user_id") == session.userId
+            }
+            if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
+            val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
+                "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
             }
             val draft = savedDraft ?: JSONObject().apply {
                 put("provider", "supabase")
