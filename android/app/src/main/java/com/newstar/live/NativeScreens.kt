@@ -3667,7 +3667,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         }
         LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         Text("$progress%")
-        Button(enabled = selected != null && !voiceRecording, onClick = {
+        Button(enabled = selected != null && !uploading && activeUploadWork == null && !voiceRecording, onClick = {
             val uri = selected ?: return@Button
             if (editing) {
                 status = "पहले ⚙ Editor में बदलाव Apply edits and save करें, फिर Publish करें।"
