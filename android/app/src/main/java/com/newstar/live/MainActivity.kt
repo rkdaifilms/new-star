@@ -2812,7 +2812,10 @@ private fun NativeHome(
                             }
                         }
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .background(androidx.compose.ui.graphics.Color.Black)
+                    ) {
                     VerticalPager(
                         state = feedPagerState,
                         modifier = Modifier.fillMaxSize(),
@@ -3256,8 +3259,9 @@ private fun NativeVideoCard(
         modifier = if (immersive) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (immersive) androidx.compose.ui.graphics.Color.Black
-                else MaterialTheme.colorScheme.surfaceVariant
+            // Keep the player surround black; never show a second theme-colored card
+            // behind a 16:9 video when the feed viewport is taller than the video.
+            containerColor = androidx.compose.ui.graphics.Color.Black
         )
     ) {
         Column(modifier = if (immersive) Modifier.fillMaxSize() else Modifier) {
