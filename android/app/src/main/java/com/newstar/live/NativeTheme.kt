@@ -84,9 +84,11 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
     }
 
     val basePalette = nativePalettes[selected] ?: nativePalettes.getValue("dark")
+    // High contrast changes text/background contrast, but must never erase the
+    // accent selected in Main Settings. Keep the user's theme color across the app.
     val palette = if (highContrast) {
-        if (selected == "light") basePalette.copy(foreground = "#000000", muted = "#222222", accent = "#000000")
-        else basePalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff", accent = "#ffffff")
+        if (selected == "light") basePalette.copy(foreground = "#000000", muted = "#222222")
+        else basePalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff")
     } else basePalette
     val colors = if (selected == "light") {
         lightColorScheme(
