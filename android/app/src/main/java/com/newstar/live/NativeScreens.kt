@@ -2737,10 +2737,36 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
+    if (cameraStudioOpen) {
+        NativeCameraStudio(
+            onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
+            onClose = { cameraStudioOpen = false }
+        )
+        return
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (selected == null) {
+            Row(
+                Modifier.fillMaxWidth().fillMaxHeight(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { picker.launch(arrayOf("video/*")) },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.size(88.dp)
+                ) { Text("▣", fontSize = 38.sp) }
+                Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { cameraStudioOpen = true },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.size(88.dp)
+                ) { Text("📹", fontSize = 38.sp) }
+            }
+        } else {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2754,7 +2780,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
                 Box {
                     IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⚙", style = MaterialTheme.typography.headlineMedium)
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
                     }
                     DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
                         DropdownMenuItem(
@@ -2780,17 +2806,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        if (cameraStudioOpen) {
-            NativeCameraStudio(
-                onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
-                onClose = { cameraStudioOpen = false }
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("New Star Camera Studio") }
-        }
-        if (selected == null) Text("कोई वीडियो नहीं चुना गया")
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -3391,6 +3406,7 @@ fun NativeUploadScreen(session: NativeSession) {
             }) { Text("Discard saved upload") }
         }
         Text(status, color = if (status.contains("असफल") || status.contains("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
