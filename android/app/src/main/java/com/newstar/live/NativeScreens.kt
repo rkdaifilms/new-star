@@ -768,7 +768,7 @@ private fun NativeAuthenticatedProfileScreen(
         else {
             if (coverUrl.isNotBlank()) {
                 Box(
-                    Modifier.fillMaxWidth().height(240.dp)
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
                             if (editing) detectTransformGestures { _, pan, zoom, _ ->
@@ -879,7 +879,7 @@ private fun NativeAuthenticatedProfileScreen(
                 // Keep the cover edit affordance inside the Profile header even
                 // before the creator has uploaded a banner image.
                 Box(
-                    Modifier.fillMaxWidth().height(240.dp)
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
