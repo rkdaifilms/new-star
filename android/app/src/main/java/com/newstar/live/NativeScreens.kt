@@ -404,10 +404,8 @@ fun NativeProfileScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                        IconButton(onClick = { showLoginMenu = true }, modifier = Modifier.size(40.dp)) {
-                            Text("⋮")
-                        }
+                    IconButton(onClick = { showLoginMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Text("⋮")
                     }
                     DropdownMenu(expanded = showLoginMenu, onDismissRequest = { showLoginMenu = false }) {
                         DropdownMenuItem(
@@ -459,12 +457,8 @@ private fun NativeProfileOverflowMenu(
     onLogout: () -> Unit
 ) {
     Box {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-            IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) { Text("⋮") }
-        }
+        IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) { Text("⋮") }
         DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
-                onClick = { onExpandedChange(false); onOpenSettings() })
             DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
                 onClick = { onExpandedChange(false); onNavigate("Upload") })
             DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
@@ -810,15 +804,10 @@ private fun NativeAuthenticatedProfileScreen(
                                 }
                                 .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
-                            Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                        ) {
-                            IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
-                                Text("✎")
-                            }
-                        }
+                            IconButton(
+                                onClick = { editing = true },
+                                modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                            ) { Text("✎") }
                         }
                     } else {
                         Box(
@@ -827,15 +816,10 @@ private fun NativeAuthenticatedProfileScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text("●", style = MaterialTheme.typography.headlineMedium)
-                            Surface(
-                                modifier = Modifier.align(Alignment.BottomEnd),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                            ) {
-                                IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
-                                    Text("✎")
-                                }
-                            }
+                            IconButton(
+                                onClick = { editing = true },
+                                modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                            ) { Text("✎") }
                         }
                     }
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
@@ -847,15 +831,6 @@ private fun NativeAuthenticatedProfileScreen(
                             onNavigate = onNavigate,
                             onLogout = onLogout
                         )
-                    }
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                    ) {
-                        IconButton(onClick = { editing = true }, modifier = Modifier.size(36.dp)) {
-                            Text("✎")
-                        }
                     }
                 }
                 if (editing) {
@@ -915,15 +890,6 @@ private fun NativeAuthenticatedProfileScreen(
                             onLogout = onLogout
                         )
                     }
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                    ) {
-                        IconButton(onClick = { editing = true }, modifier = Modifier.size(36.dp)) {
-                            Text("✎")
-                        }
-                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
@@ -953,15 +919,10 @@ private fun NativeAuthenticatedProfileScreen(
                                 .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
                         }
-                        Surface(
-                            modifier = Modifier.align(Alignment.BottomEnd),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                        ) {
-                            IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
-                                Text("✎")
-                            }
-                        }
+                        IconButton(
+                            onClick = { editing = true },
+                            modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                        ) { Text("✎") }
                     }
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
