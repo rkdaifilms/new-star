@@ -231,7 +231,7 @@ jobs:
             restart_home
             dump_ui
             for FEED_TAB in "For You" "All videos" "Long videos" "Shorts"; do
-              grep -q "text="$FEED_TAB"" android-test-results/tab-check.xml
+              grep -Fq "text=\"$FEED_TAB\"" android-test-results/tab-check.xml
             done
             for X_PERCENT in 8 26 48 70; do
               adb shell input tap "$((WIDTH * X_PERCENT / 100))" "$((HEIGHT * 19 / 100))"
