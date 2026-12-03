@@ -34,7 +34,7 @@ import java.io.File
 @Composable
 internal fun NativeInboxVoiceMessageButton(
     enabled: Boolean,
-    onSend: (String, ByteArray, String) -> Unit
+    onRecorded: (String, ByteArray, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -63,8 +63,8 @@ internal fun NativeInboxVoiceMessageButton(
             try {
                 val bytes = withContext(Dispatchers.IO) { file.readBytes() }
                 require(bytes.size <= NativeInboxAttachmentPolicy.MAX_BYTES) { "Voice message 20 MB से छोटी होनी चाहिए।" }
-                onSend("voice-message.m4a", bytes, "audio/mp4")
-                status = "Voice message भेज दिया गया।"
+                onRecorded("voice-message.m4a", bytes, "audio/mp4")
+                status = "Voice तैयार है। भेजने के लिए Send arrow दबाएँ।"
             } catch (e: Exception) {
                 status = e.message ?: "Voice message नहीं भेजा गया।"
             } finally {
