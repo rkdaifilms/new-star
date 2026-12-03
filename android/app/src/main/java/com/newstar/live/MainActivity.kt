@@ -1955,7 +1955,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             val cover = extras?.optString("cover_url").orEmpty()
             if (cover.startsWith("https://")) {
                 val transform = extras?.optJSONObject("cover_transform") ?: JSONObject()
-                val scale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
                 val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
                 val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
                 AsyncImage(
@@ -1964,8 +1963,6 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(12.dp))
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
                             translationX = offsetX / 100f * size.width
                             translationY = offsetY / 100f * size.height
                         },
