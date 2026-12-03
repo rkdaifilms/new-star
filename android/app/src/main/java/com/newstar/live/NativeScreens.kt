@@ -29,6 +29,11 @@ import android.webkit.MimeTypeMap
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Handler
+import android.os.Looper
+import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -4771,6 +4776,82 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
 
     var prompt by remember { mutableStateOf(initialPrompt) }
     var voiceStopSignal by remember { mutableIntStateOf(0) }
+    var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    var speechReady by remember { mutableStateOf(false) }
+    var speakingMessageIndex by remember { mutableIntStateOf(-1) }
+    DisposableEffect(context) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val engine = TextToSpeech(context.applicationContext) { status ->
+            mainHandler.post { speechReady = status == TextToSpeech.SUCCESS }
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post {
+                    speakingMessageIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                }
+            }
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post { speakingMessageIndex = -1 }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                mainHandler.post { speakingMessageIndex = -1 }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                mainHandler.post { speakingMessageIndex = -1 }
+            }
+        })
+        speechEngine = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            speechEngine = null
+            speechReady = false
+            speakingMessageIndex = -1
+        }
+    }
+    fun speakAiMessage(index: Int, text: String) {
+        val engine = speechEngine ?: return
+        if (!speechReady) {
+            error = "स्पीकर अभी तैयार नहीं है। कृपया एक क्षण बाद फिर कोशिश करें।"
+            return
+        }
+        if (speakingMessageIndex == index) {
+            engine.stop()
+            speakingMessageIndex = -1
+            return
+        }
+        engine.stop()
+        speakingMessageIndex = -1
+        val targetLocale = when {
+            Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale.forLanguageTag("hi-IN")
+            Regex("[\\u0980-\\u09FF]").containsMatchIn(text) -> Locale.forLanguageTag("bn-IN")
+            Regex("[\\u0B80-\\u0BFF]").containsMatchIn(text) -> Locale.forLanguageTag("ta-IN")
+            Regex("[\\u0C00-\\u0C7F]").containsMatchIn(text) -> Locale.forLanguageTag("te-IN")
+            Regex("[\\u0C80-\\u0CFF]").containsMatchIn(text) -> Locale.forLanguageTag("kn-IN")
+            Regex("[\\u0D00-\\u0D7F]").containsMatchIn(text) -> Locale.forLanguageTag("ml-IN")
+            else -> Locale.forLanguageTag(if (currentAppLanguage().startsWith("en")) "en-US" else "en")
+        }
+        val languageResult = engine.setLanguage(targetLocale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            val fallback = Locale.forLanguageTag(currentAppLanguage())
+            val fallbackResult = engine.setLanguage(fallback)
+            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA ||
+                fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale.getDefault())
+            }
+        }
+        engine.setSpeechRate(1.0f)
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ai-message-$index")
+        if (result == TextToSpeech.ERROR) {
+            speakingMessageIndex = -1
+            error = "इस भाषा की आवाज़ उपलब्ध नहीं है। डिवाइस की Text-to-Speech सेटिंग जाँचें।"
+        } else {
+            error = ""
+            speakingMessageIndex = index
+        }
+    }
     var messages by remember { mutableStateOf<List<NativeAiMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -4889,6 +4970,23 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         Text(if (item.role == "user") "You · Sent" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
                         Text(item.content, color = MaterialTheme.colorScheme.onSurface)
+                        if (item.role == "assistant") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { speakAiMessage(index, item.content) },
+                                    enabled = speechReady
+                                ) {
+                                    Text(
+                                        if (speakingMessageIndex == index) "■ रोकें" else "🔊 सुनें",
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
