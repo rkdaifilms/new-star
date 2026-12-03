@@ -698,12 +698,12 @@ fun NativeProfileScreen(
                     }
                     Row(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                            IconButton(onClick = { editing = !editing }, modifier = Modifier.size(40.dp)) { Text("✎") }
+                        IconButton(onClick = { editing = !editing }, modifier = Modifier.size(40.dp)) {
+                            Text("✎", color = androidx.compose.ui.graphics.Color.White)
                         }
                         Box {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                            IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) {
+                                Text("⋮", color = androidx.compose.ui.graphics.Color.White)
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                                 DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
