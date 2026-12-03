@@ -3298,8 +3298,12 @@ private fun NativeVideoCard(
         } else {
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    // Stop this video's playback immediately when its media source fails.
+                    // Keep the creator's post/account untouched; only this player instance stops.
+                    player.playWhenReady = false
+                    player.pause()
                     playerError = error.localizedMessage
-                        ?: "वीडियो चल नहीं सका। नेटवर्क जाँचकर दोबारा कोशिश करें।"
+                        ?: "वीडियो सोर्स उपलब्ध नहीं है। यह वीडियो रोक दिया गया है।"
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == androidx.media3.common.Player.STATE_READY) playerError = null
