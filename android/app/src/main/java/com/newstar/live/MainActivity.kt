@@ -1784,6 +1784,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var following by remember { mutableStateOf(false) }
+    var allNotificationsEnabled by remember(creatorId, session.userId) { mutableStateOf(false) }
     var followRequestPending by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -1879,6 +1880,13 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 session
             )
             following = relation.length() > 0
+            val notificationSubscription = runCatching {
+                NativeSupabase.get(
+                    "/rest/v1/creator_notification_subscriptions?select=creator_id&viewer_id=eq.${Uri.encode(session.userId)}&creator_id=eq.${Uri.encode(creatorId)}&limit=1",
+                    session
+                )
+            }.getOrDefault(JSONArray())
+            allNotificationsEnabled = notificationSubscription.length() > 0
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 val requests = NativeSupabase.get(
                     "/rest/v1/follow_requests?select=id&requester_id=eq.${Uri.encode(session.userId)}&target_user_id=eq.$safeId&status=eq.pending&limit=1",
@@ -2096,6 +2104,40 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                             }
                         )
                     }
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val viewer = Uri.encode(session.userId)
+                                val creator = Uri.encode(creatorId)
+                                if (allNotificationsEnabled) {
+                                    NativeSupabase.delete(
+                                        "/rest/v1/creator_notification_subscriptions?viewer_id=eq.$viewer&creator_id=eq.$creator",
+                                        session
+                                    )
+                                    allNotificationsEnabled = false
+                                } else {
+                                    NativeSupabase.post(
+                                        "/rest/v1/creator_notification_subscriptions",
+                                        JSONObject()
+                                            .put("viewer_id", session.userId)
+                                            .put("creator_id", creatorId)
+                                            .put("notification_level", "all"),
+                                        session
+                                    )
+                                    allNotificationsEnabled = true
+                                }
+                            } catch (e: Exception) {
+                                error = e.message ?: "Creator notification setting update नहीं हुई।"
+                            } finally { busy = false }
+                        }
+                    }
+                ) {
+                    Text(if (allNotificationsEnabled) "🔔 All notifications on" else "🔔 All notifications")
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
