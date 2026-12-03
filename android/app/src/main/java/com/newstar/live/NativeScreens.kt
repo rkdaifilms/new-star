@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -402,6 +404,10 @@ fun NativeProfileScreen(
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
+    var avatarScale by remember { mutableFloatStateOf(1f) }
+    var avatarX by remember { mutableFloatStateOf(0f) }
+    var avatarY by remember { mutableFloatStateOf(0f) }
+    var avatarPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
@@ -540,17 +546,47 @@ fun NativeProfileScreen(
             photoBusy = true
             error = ""
             try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                val sourceBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Avatar फोटो पढ़ नहीं सकी।")
-                require(bytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
+                require(sourceBytes.size in 1..(5 * 1024 * 1024)) { "Avatar फोटो 5 MB से छोटी होनी चाहिए।" }
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
-                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
+                // Apply the pinch/drag framing to real pixels before upload, so the
+                // saved avatar is cropped rather than relying only on UI metadata.
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                val source = BitmapFactory.decodeByteArray(
+                    sourceBytes, 0, sourceBytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                ) ?: error("Avatar image decode नहीं हुई।")
+                val outputSize = 768
+                val cropped = Bitmap.createBitmap(outputSize, outputSize, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(cropped)
+                canvas.drawColor(Color.WHITE)
+                val baseScale = maxOf(outputSize.toFloat() / source.width, outputSize.toFloat() / source.height)
+                val scale = baseScale * avatarScale.coerceIn(1f, 3.5f)
+                val matrix = android.graphics.Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(
+                        (outputSize - source.width * scale) / 2f + avatarX.coerceIn(-50f, 50f) / 100f * outputSize,
+                        (outputSize - source.height * scale) / 2f + avatarY.coerceIn(-50f, 50f) / 100f * outputSize
+                    )
+                }
+                canvas.drawBitmap(source, matrix, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG))
+                source.recycle()
+                val output = ByteArrayOutputStream()
+                cropped.compress(Bitmap.CompressFormat.JPEG, 90, output)
+                cropped.recycle()
+                val bytes = output.toByteArray()
+                avatarScale = 1f; avatarX = 0f; avatarY = 0f
+                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.jpg"
+                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, "image/jpeg", session)
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("avatar_url", url)
+                metadata.put("avatar_transform", JSONObject().put("scale", 1).put("x", 0).put("y", 0))
                 NativeSupabase.updateUserMetadata(metadata, session)
                 NativeSupabase.patch("/rest/v1/profiles?user_id=eq.${Uri.encode(session.userId)}",
                     JSONObject().put("avatar_url", url), session)
@@ -622,6 +658,10 @@ fun NativeProfileScreen(
             } else null
             val user = NativeSupabase.currentUser(session)
             val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+            val avatarTransform = metadata.optJSONObject("avatar_transform") ?: JSONObject()
+            avatarScale = avatarTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
+            avatarX = avatarTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
+            avatarY = avatarTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
             val extrasRows = NativeSupabase.get(
                 "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$id",
                 session
@@ -657,7 +697,18 @@ fun NativeProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .pointerInput(editing) {
+                detectTapGestures { offset ->
+                    if (offset.x <= 48.dp.toPx() && offset.y <= 48.dp.toPx()) {
+                        if (editing) editing = false else onOpenSettings()
+                    }
+                }
+            }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
         if (loading) CircularProgressIndicator()
         else {
             if (coverUrl.isNotBlank()) {
@@ -665,11 +716,11 @@ fun NativeProfileScreen(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
-                            if (editing) detectDragGestures { change, dragAmount ->
-                                change.consume()
+                            if (editing) detectTransformGestures { _, pan, zoom, _ ->
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                    coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                    coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                    coverScale = (coverScale * zoom).coerceIn(1f, 3.5f)
+                                    coverX = (coverX + pan.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                    coverY = (coverY + pan.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
                         }
@@ -685,12 +736,28 @@ fun NativeProfileScreen(
                         contentScale = ContentScale.Crop
                     )
                     if (avatarUrl.isNotBlank()) {
-                        Box(Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)) {
+                        Box(Modifier.align(Alignment.BottomStart).padding(start = 0.dp, bottom = 0.dp).size(88.dp)) {
                             AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                                modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    .onSizeChanged { avatarPreviewSize = it }
+                                    .pointerInput(avatarPreviewSize, editing) {
+                                        if (editing) detectTransformGestures { _, pan, zoom, _ ->
+                                            if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
+                                                avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
+                                                avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                                avatarY = (avatarY + pan.y / avatarPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                            }
+                                        }
+                                    }
+                                    .graphicsLayer {
+                                        scaleX = avatarScale; scaleY = avatarScale
+                                        translationX = avatarX / 100f * avatarPreviewSize.width
+                                        translationY = avatarY / 100f * avatarPreviewSize.height
+                                    }
+                                    .clickable { showAvatarPreview = true },
                                 contentScale = ContentScale.Crop)
                             Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
-                                .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                                .clickable { editing = true },
                                 shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                                 Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
                             }
@@ -703,7 +770,7 @@ fun NativeProfileScreen(
                         }
                         Box {
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
-                                IconButton(onClick = { showMainMenu = true }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+                                IconButton(onClick = { showMainMenu = !showMainMenu }, modifier = Modifier.size(40.dp)) { Text("⋮") }
                             }
                             DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
                                 DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") }, onClick = { showMainMenu = false; onOpenSettings() })
@@ -719,44 +786,38 @@ fun NativeProfileScreen(
                     }
                 }
                 if (editing) {
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
-                    Button(enabled = !coverSaveBusy, onClick = {
-                        scope.launch {
-                            coverSaveBusy = true
-                            error = ""
-                            try {
-                                val user = NativeSupabase.currentUser(session)
-                                val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
-                                    .put("x", coverX.coerceIn(-50f, 50f))
-                                    .put("y", coverY.coerceIn(-50f, 50f))
-                                metadata.put("cover_url", coverUrl).put("cover_transform", transform)
-                                NativeSupabase.updateUserMetadata(metadata, session)
-                                NativeSupabase.upsert(
-                                    "/rest/v1/creator_profile_extras",
-                                    JSONObject().put("user_id", session.userId)
-                                        .put("cover_url", coverUrl)
-                                        .put("cover_transform", transform)
-                                        .put("website", socialLinks["website"].orEmpty())
-                                        .put("facebook", socialLinks["facebook"].orEmpty())
-                                        .put("instagram", socialLinks["instagram"].orEmpty())
-                                        .put("youtube", socialLinks["youtube"].orEmpty())
-                                        .put("tiktok", socialLinks["tiktok"].orEmpty()),
-                                    session
-                                )
-                            } catch (e: Exception) {
-                                error = e.message ?: "Cover position सेव नहीं हुई।"
-                            } finally { coverSaveBusy = false }
-                        }
-                    }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
-                }
+                    Text("फोटो और बैनर को उँगली से pinch करके zoom करें और drag करके सही जगह रखें।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset") }
+                        Button(enabled = !coverSaveBusy, onClick = {
+                            scope.launch {
+                                coverSaveBusy = true
+                                error = ""
+                                try {
+                                    val user = NativeSupabase.currentUser(session)
+                                    val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                    val transform = JSONObject().put("scale", coverScale)
+                                        .put("x", coverX).put("y", coverY)
+                                    metadata.put("cover_url", coverUrl).put("cover_transform", transform)
+                                    NativeSupabase.updateUserMetadata(metadata, session)
+                                    NativeSupabase.upsert(
+                                        "/rest/v1/creator_profile_extras",
+                                        JSONObject().put("user_id", session.userId)
+                                            .put("cover_url", coverUrl).put("cover_transform", transform)
+                                            .put("website", socialLinks["website"].orEmpty())
+                                            .put("facebook", socialLinks["facebook"].orEmpty())
+                                            .put("instagram", socialLinks["instagram"].orEmpty())
+                                            .put("youtube", socialLinks["youtube"].orEmpty())
+                                            .put("tiktok", socialLinks["tiktok"].orEmpty()),
+                                        session
+                                    )
+                                } catch (e: Exception) { error = e.message ?: "Cover position सेव नहीं हुई।" }
+                                finally { coverSaveBusy = false }
+                            }
+                        }) { Text(if (coverSaveBusy) "Saving…" else "Save banner") }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
@@ -765,10 +826,26 @@ fun NativeProfileScreen(
                 if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
                     Box(Modifier.size(84.dp)) {
                         AsyncImage(model = avatarUrl, contentDescription = "Profile photo — tap to enlarge",
-                            modifier = Modifier.fillMaxSize().clip(CircleShape).clickable { showAvatarPreview = true },
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                .onSizeChanged { avatarPreviewSize = it }
+                                .pointerInput(avatarPreviewSize, editing) {
+                                    if (editing) detectTransformGestures { _, pan, zoom, _ ->
+                                        if (avatarPreviewSize.width > 0 && avatarPreviewSize.height > 0) {
+                                            avatarScale = (avatarScale * zoom).coerceIn(1f, 3.5f)
+                                            avatarX = (avatarX + pan.x / avatarPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                            avatarY = (avatarY + pan.y / avatarPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                        }
+                                    }
+                                }
+                                .graphicsLayer {
+                                    scaleX = avatarScale; scaleY = avatarScale
+                                    translationX = avatarX / 100f * avatarPreviewSize.width
+                                    translationY = avatarY / 100f * avatarPreviewSize.height
+                                }
+                                .clickable { showAvatarPreview = true },
                             contentScale = ContentScale.Crop)
                         Surface(modifier = Modifier.align(Alignment.BottomEnd).size(27.dp)
-                            .clickable { avatarPicker.launch(arrayOf("image/*")) },
+                            .clickable { editing = true },
                             shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                             Box(contentAlignment = Alignment.Center) { Text("✎", style = MaterialTheme.typography.labelMedium) }
                         }
@@ -885,6 +962,8 @@ fun NativeProfileScreen(
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
+                                    .put("avatar_transform", JSONObject().put("scale", avatarScale)
+                                        .put("x", avatarX).put("y", avatarY))
                                 socialLinks.forEach { (key, value) -> metadata.put(key, value.trim()) }
                                 NativeSupabase.updateUserMetadata(metadata, session)
                                 NativeSupabase.upsert(
