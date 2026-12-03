@@ -820,6 +820,23 @@ private fun NativeAuthenticatedProfileScreen(
                             }
                         }
                         }
+                    } else {
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(12.dp).size(84.dp)
+                                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("●", style = MaterialTheme.typography.headlineMedium)
+                            Surface(
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                            ) {
+                                IconButton(onClick = { editing = true }, modifier = Modifier.size(30.dp)) {
+                                    Text("✎")
+                                }
+                            }
+                        }
                     }
                     Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                         NativeProfileOverflowMenu(
