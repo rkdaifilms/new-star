@@ -2785,8 +2785,12 @@ private fun NativeHome(
                                 session = session,
                                 isActive = active,
                                 immersive = true,
+                                hideImmersiveActions = isLandscape && video.type.equals("long", true),
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
+                                onNextVideo = if (video.type.equals("long", true) && page < visibleFeed.lastIndex) {
+                                    { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
+                                } else null,
                                 onExitLongFullscreen = {
                                     if (expandedLongVideoId == video.id) expandedLongVideoId = null
                                 },
