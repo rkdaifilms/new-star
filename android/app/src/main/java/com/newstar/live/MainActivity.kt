@@ -2557,7 +2557,18 @@ private fun NativeHome(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
+                title = {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("★", color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.headlineSmall)
+                        }
+                    }
+                },
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent
@@ -2570,7 +2581,10 @@ private fun NativeHome(
                             }
                         }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
-                            TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine") }
+                            TextButton(onClick = { onNavigate("Creator AI") }) { Text("✦  AI Engine") }
+                        }
+                        IconButton(onClick = { onNavigate("Notifications") }) {
+                            Text("♧", style = MaterialTheme.typography.headlineSmall)
                         }
                         Box {
                             IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
@@ -2732,7 +2746,7 @@ private fun NativeHome(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                items(listOf("For You", "Following", "Friends", "Discover", "Shorts", "Long videos", "All videos", "LIVE").filter { name ->
+                items(listOf("For You", "All videos", "Long videos", "Shorts", "Following", "Friends", "Discover", "LIVE").filter { name ->
                     name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
                 }) { name ->
                     val selected = feedMode == name
@@ -2761,7 +2775,7 @@ private fun NativeHome(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 items(listOf(
-                    "All", "Entertainment", "Comedy", "Music", "Gaming", "Technology",
+                    "Entertainment", "Comedy", "Music", "Gaming", "Technology",
                     "Education", "Sports", "News", "Vlogs", "Travel", "Food", "Fashion",
                     "Beauty", "Dance", "Art", "Photography", "Fitness", "Science",
                     "Business", "Lifestyle", "DIY", "Animals", "Movies", "Animation",
