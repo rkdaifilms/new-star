@@ -2417,6 +2417,11 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     var splitAtSeconds by remember { mutableStateOf("") }
     var splitParts by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var musicUri by remember { mutableStateOf<Uri?>(null) }
+    var showMusicSearch by remember { mutableStateOf(false) }
+    var musicSearchQuery by remember { mutableStateOf("") }
+    var deviceMusic by remember { mutableStateOf<List<Triple<String, String, Uri>>>(emptyList()) }
+    var audioLibraryMessage by remember { mutableStateOf("फोन में उपलब्ध गाने लोड हो रहे हैं…") }
+    var hasAudioLibraryPermission by remember { mutableStateOf(false) }
     var musicVolume by remember { mutableFloatStateOf(0.4f) }
     var voiceVolume by remember { mutableFloatStateOf(1f) }
     var voiceoverFile by remember { mutableStateOf<File?>(null) }
@@ -2582,6 +2587,43 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             musicUri = uri
             audioStatus = "Music चुना गया। Play दबाकर Preview सुनें।"
+        }
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasAudioLibraryPermission = granted
+        if (!granted) audioLibraryMessage = "गानों की सूची के लिए अनुमति दें या Browse Files से audio चुनें।"
+    }
+    LaunchedEffect(showMusicSearch, hasAudioLibraryPermission) {
+        if (showMusicSearch && hasAudioLibraryPermission) {
+            audioLibraryMessage = "फोन के गाने खोजे जा रहे हैं…"
+            deviceMusic = withContext(Dispatchers.IO) {
+                runCatching {
+                    val found = mutableListOf<Triple<String, String, Uri>>()
+                    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    val projection = arrayOf(
+                        MediaStore.Audio.Media._ID,
+                        MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST
+                    )
+                    context.contentResolver.query(
+                        collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
+                        "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                    )?.use { cursor ->
+                        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                        val titleColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                        val artistColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                        while (cursor.moveToNext() && found.size < 500) {
+                            val id = cursor.getLong(idColumn)
+                            val titleText = cursor.getString(titleColumn).orEmpty().ifBlank { "Unknown track" }
+                            val artistText = cursor.getString(artistColumn).orEmpty()
+                            val contentUri = android.content.ContentUris.withAppendedId(collection, id)
+                            found.add(Triple(titleText, artistText, contentUri))
+                        }
+                    }
+                    found
+                }.getOrElse { emptyList() }
+            }
+            audioLibraryMessage = if (deviceMusic.isEmpty()) "फोन में कोई audio file नहीं मिली। Browse Files से गाना चुनें।" else "${deviceMusic.size} गाने उपलब्ध हैं।"
         }
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -2770,7 +2812,7 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     }
     Column(
         Modifier.fillMaxSize().then(
-            if (selected == null) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+            if (selected == null) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -2833,6 +2875,61 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             }
         }
         if (previewPlayer != null) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        showMusicSearch = !showMusicSearch
+                        if (!showMusicSearch) musicSearchQuery = ""
+                        else {
+                            val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+                            val granted = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                            hasAudioLibraryPermission = granted
+                            if (!granted) audioPermissionLauncher.launch(permission)
+                        }
+                    }, enabled = !uploading) {
+                        Text(if (musicUri == null) "♫  Add Music" else "♫  Change Music")
+                    }
+                    if (musicUri != null) {
+                        Text("Music selected", modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (showMusicSearch) {
+                    OutlinedTextField(
+                        value = musicSearchQuery,
+                        onValueChange = { musicSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("गाना खोजें") },
+                        placeholder = { Text("Song या artist का नाम लिखें") }
+                    )
+                    Text(audioLibraryMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val filteredMusic = deviceMusic.filter { it.first.contains(musicSearchQuery, true) || it.second.contains(musicSearchQuery, true) }
+                    if (filteredMusic.isNotEmpty()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 176.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            items(filteredMusic, key = { it.third.toString() }) { track ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        musicUri = track.third
+                                        showMusicSearch = false
+                                        audioStatus = "‘${track.first}’ चुना गया। Play दबाकर Preview सुनें।"
+                                    }.padding(horizontal = 8.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("♫", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(end = 10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(track.first, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                        Text(track.second.ifBlank { "Unknown artist" }, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    } else if (hasAudioLibraryPermission && musicSearchQuery.isNotBlank()) {
+                        Text("इस नाम का गाना नहीं मिला।", style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) { Text("Browse Files") }
+                }
+            }
             Box(Modifier.fillMaxWidth().height(240.dp).onSizeChanged { previewTextSize = it }) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -2845,60 +2942,38 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     },
                     update = { it.player = previewPlayer }
                 )
-                Row(
-                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                TextButton(
+                    onClick = { showUploadMenu = !showUploadMenu },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp),
+                    enabled = !uploading
                 ) {
-                    TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }, enabled = !uploading) {
-                        Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added", color = androidx.compose.ui.graphics.Color.White)
-                    }
-                    TextButton(onClick = { showUploadMenu = !showUploadMenu }, enabled = !uploading) {
-                        Text("⋮", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
-                    }
+                    Text("⋮", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
                 }
                 if (showUploadMenu) {
                     Column(
-                        modifier = Modifier.align(Alignment.TopEnd)
-                            .padding(top = 54.dp, end = 8.dp)
-                            .widthIn(max = 276.dp)
-                            .heightIn(max = 430.dp)
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(54.dp)
                             .verticalScroll(rememberScrollState())
                             .background(androidx.compose.ui.graphics.Color.Transparent)
-                            .padding(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("Video Settings", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { editing = !editing }) {
-                            Text(if (editing) "✓ Editor Open" else "✂ Video Editor", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                        TextButton(onClick = {
+                        IconButton(onClick = { editing = !editing }) { Text("✂", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = {
                             if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!)
-                        }) {
-                            Text(if (videoInfoExpanded) "Hide Video Details" else "Video Details", color = androidx.compose.ui.graphics.Color.White)
+                        }) { Text("ⓘ", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }) { Text("↶", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("↷", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { muteOriginalAudio = !muteOriginalAudio }) { Text(if (muteOriginalAudio) "🔇" else "🔊", fontSize = 20.sp) }
+                        IconButton(onClick = { centerCrop = !centerCrop }) { Text("▣", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { exportSpeed = when (exportSpeed) { 0.5f -> 1f; 1f -> 1.5f; 1.5f -> 2f; else -> 0.5f } }) {
+                            Text("${exportSpeed}x", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
                         }
-                        Text("Video", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }) { Text("↶ Rotate", color = androidx.compose.ui.graphics.Color.White) }
-                            TextButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("Rotate ↷", color = androidx.compose.ui.graphics.Color.White) }
-                        }
-                        FilterChip(selected = muteOriginalAudio, onClick = { muteOriginalAudio = !muteOriginalAudio }, label = { Text("Mute original audio") })
-                        FilterChip(selected = centerCrop, onClick = { centerCrop = !centerCrop }, label = { Text("Center crop") })
-                        Text("Original audio · ${(originalAudioVolume * 100).toInt()}%", color = androidx.compose.ui.graphics.Color.White)
-                        Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
-                        Text("Export speed", color = androidx.compose.ui.graphics.Color.White)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(0.5f, 1f, 1.5f, 2f).forEach { speed ->
-                                FilterChip(selected = exportSpeed == speed, onClick = { exportSpeed = speed }, label = { Text("${speed}x") })
-                            }
-                        }
-                        TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) {
-                            Text(if (musicUri == null) "＋ Select Music" else "Change Music", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                        TextButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) {
-                            Text(if (advancedUploadSettingsOpen) "Hide Advanced Settings" else "More Settings", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                        Button(onClick = { showUploadMenu = false }) { Text("OK · Apply & Close") }
+                        IconButton(onClick = { showMusicSearch = true; showUploadMenu = false }) { Text("♫", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) { Text("⚙", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
+                        IconButton(onClick = { showUploadMenu = false }) { Text("✓", color = androidx.compose.ui.graphics.Color.White, fontSize = 22.sp) }
                     }
                 }
                 val subtitleStartMsForPreview = subtitleStartSeconds.toLongOrNull()?.times(1000L)
