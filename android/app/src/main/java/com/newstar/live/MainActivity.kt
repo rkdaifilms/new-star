@@ -442,6 +442,8 @@ private fun NativeApp(
     // Prevent a slow saved-session restore from overwriting a newer OAuth login.
     var oauthSessionApplied by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("Home") }
+    var profileActionRequest by remember { mutableStateOf("") }
+    var showProfileActionMenu by remember { mutableStateOf(false) }
     var selectedCreatorId by remember { mutableStateOf<String?>(null) }
     var selectedSharedVideoId by remember { mutableStateOf<String?>(null) }
     var selectedOfflineVideo by remember { mutableStateOf<NativeVideo?>(null) }
@@ -924,7 +926,9 @@ private fun NativeApp(
                     onOpenSettings = { settingsOriginPage = page; page = "Settings" },
                     onOpenMonetization = { page = "Monetization" },
                     onNavigate = { destination -> page = destination },
-                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
+                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" },
+                    profileActionRequest = profileActionRequest,
+                    onProfileActionHandled = { profileActionRequest = "" }
                 )
                 else -> NativeHome(
                     session = session,
@@ -2656,8 +2660,49 @@ private fun NativeHome(
                     NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                     if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
-                        NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
-                            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                        NavigationBarItem(
+                            selected = page == "Profile",
+                            onClick = { onNavigate("Profile") },
+                            icon = {
+                                Box {
+                                    Text("●", modifier = Modifier.align(Alignment.Center))
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                            .size(19.dp)
+                                            .clickable { showProfileActionMenu = true },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shadowElevation = 2.dp
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("✎", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showProfileActionMenu,
+                                        onDismissRequest = { showProfileActionMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Profile Settings") },
+                                            onClick = {
+                                                showProfileActionMenu = false
+                                                profileActionRequest = "edit"
+                                                onNavigate("Profile")
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Change Profile Photo") },
+                                            onClick = {
+                                                showProfileActionMenu = false
+                                                profileActionRequest = "avatar"
+                                                onNavigate("Profile")
+                                            }
+                                        )
+                                    }
+                                }
+                            },
+                            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                        )
                     }
                 }
             }
