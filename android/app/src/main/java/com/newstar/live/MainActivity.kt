@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -2532,10 +2533,11 @@ private fun NativeHome(
     }
     // Landscape + edge-to-edge playback for expanded long videos. The Activity
     // handles orientation changes without recreation (see AndroidManifest).
-    DisposableEffect(expandedLongVideoId) {
+    val landscapeLongVideoId = if (currentFeedVideo?.type?.equals("long", true) == true) currentFeedVideo.id else expandedLongVideoId
+    DisposableEffect(landscapeLongVideoId) {
         val activity = activityContext
         val window = activity?.window
-        if (expandedLongVideoId != null && activity != null) {
+        if (landscapeLongVideoId != null && activity != null) {
             activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).apply {
@@ -2736,72 +2738,6 @@ private fun NativeHome(
                     }
                 }
             } else {
-            // Transparent feed navigation: feed types and content categories are
-            // separate rows so every option remains discoverable without a colored bar.
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                items(listOf("For You", "All videos", "Long videos", "Shorts", "Following", "Friends", "Discover", "LIVE").filter { name ->
-                    name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
-                }) { name ->
-                    val selected = feedMode == name
-                    Column(
-                        modifier = Modifier.clickable {
-                            if (name == "LIVE") onNavigate("Live") else feedMode = name
-                        }.padding(vertical = 4.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                    ) {
-                        Text(name, maxLines = 1, softWrap = false,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            ),
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f))
-                        Spacer(Modifier.height(2.dp))
-                        Box(Modifier.width(if (selected) 20.dp else 0.dp).height(2.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
-                    }
-                }
-            }
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(15.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                items(listOf(
-                    "Entertainment", "Comedy", "Music", "Gaming", "Technology",
-                    "Education", "Sports", "News", "Vlogs", "Travel", "Food", "Fashion",
-                    "Beauty", "Dance", "Art", "Photography", "Fitness", "Science",
-                    "Business", "Lifestyle", "DIY", "Animals", "Movies", "Animation",
-                    "Cars", "Podcasts", "Motivation"
-                )) { name ->
-                    val selected = category.equals(name, ignoreCase = true)
-                    Column(
-                        modifier = Modifier.clickable {
-                            category = name
-                            if (feedMode == "Following" || feedMode == "Friends" || feedMode == "LIVE" ||
-                                feedMode == "For You" || feedMode == "Discover") {
-                                feedMode = "All videos"
-                            }
-                        }.padding(vertical = 3.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                    ) {
-                        Text(name, maxLines = 1, softWrap = false,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            ),
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f))
-                        Spacer(Modifier.height(2.dp))
-                        Box(Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
-                    }
-                }
-            }
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -2813,6 +2749,65 @@ private fun NativeHome(
                     Text("इस खोज में कोई वीडियो नहीं मिला।")
                 }
                 else -> Box(Modifier.fillMaxSize()) {
+                    // One continuous horizontal navigation strip overlays the video.
+                    // Categories follow the four primary feeds; no second category row.
+                    LazyRow(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth().zIndex(2f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        items(
+                            listOf("For You", "All videos", "Long videos", "Shorts") +
+                                listOf(
+                                    "Entertainment", "Comedy", "Music", "Gaming", "Technology",
+                                    "Education", "Sports", "News", "Vlogs", "Travel", "Food", "Fashion",
+                                    "Beauty", "Dance", "Art", "Photography", "Fitness", "Science",
+                                    "Business", "Lifestyle", "DIY", "Animals", "Movies", "Animation",
+                                    "Cars", "Podcasts", "Motivation"
+                                ) +
+                                listOf("Following", "Friends", "Discover") +
+                                (if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) listOf("LIVE") else emptyList())
+                        ) { name ->
+                            val isFeedMode = name in listOf(
+                                "For You", "All videos", "Long videos", "Shorts",
+                                "Following", "Friends", "Discover", "LIVE"
+                            )
+                            val selected = if (isFeedMode) feedMode == name else category.equals(name, true)
+                            Column(
+                                modifier = Modifier.clickable {
+                                    if (name == "LIVE") onNavigate("Live")
+                                    else if (isFeedMode) feedMode = name
+                                    else {
+                                        category = name
+                                        if (feedMode == "Following" || feedMode == "Friends" ||
+                                            feedMode == "For You" || feedMode == "Discover") {
+                                            feedMode = "All videos"
+                                        }
+                                    }
+                                }.padding(vertical = 3.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    name,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                        else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f)
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Box(
+                                    Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
+                        }
+                    }
                     VerticalPager(
                         state = feedPagerState,
                         modifier = Modifier.fillMaxSize(),
@@ -2838,21 +2833,17 @@ private fun NativeHome(
                                 } else null
                             )
                         } else if (video.type.equals("long", true)) {
-                            // YouTube-style landscape preview; tapping the player opens it edge-to-edge.
-                            // and its actions together instead of shrinking it inside a
-                            // full-height portrait player.
+                            // Long videos use the full available landscape viewport.
+                            // The 16:9 frame is fitted without cropping or shrinking to a half-width card.
                             Box(
-                                // Keep vertical swipes owned by VerticalPager; nested verticalScroll
-                                // prevented some long-video pages from moving upward.
-                                modifier = Modifier.fillMaxSize()
-                                    .padding(bottom = 24.dp),
-                                contentAlignment = androidx.compose.ui.Alignment.TopCenter
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 NativeVideoCard(
                                     video = video,
                                     session = session,
                                     isActive = active,
-                                    immersive = false,
+                                    immersive = true,
                                     onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                     onOpenCreator = onOpenCreator,
                                     onOpenWatch = { watchVideo = video },
