@@ -187,26 +187,12 @@ jobs:
             echo "Me tab opened Profile, its three-dot menu worked, and the app remained running."
 
             # Verify the logged-out Login action inside the Profile menu.
-            python3 - android-test-results/profile-menu.xml "Login / Sign Up" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-path, label = sys.argv[1], sys.argv[2]
-root = ET.parse(path).getroot()
-for node in root.iter():
-    if node.attrib.get("text") == label or node.attrib.get("content-desc") == label:
-        bounds = node.attrib.get("bounds", "")
-        match = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", bounds)
-        if match:
-            x1,y1,x2,y2 = map(int, match.groups())
-            print((x1+x2)//2, (y1+y2)//2)
-            raise SystemExit(0)
-raise SystemExit("Profile Login / Sign Up action not found in accessibility tree")
-PY
             read -r LOGIN_X LOGIN_Y < <(python3 - android-test-results/profile-menu.xml "Login / Sign Up" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 for node in root.iter():
     if node.attrib.get("text") == sys.argv[2]:
-        m = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds",""))
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds",""))
         if m:
             a,b,c,d = map(int,m.groups()); print((a+c)//2,(b+d)//2); break
 else: raise SystemExit(1)
