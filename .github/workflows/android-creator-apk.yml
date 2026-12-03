@@ -150,6 +150,35 @@ jobs:
             exit 1
           fi
           echo "New Star stayed running for 35 seconds after launch."
+
+          # Exercise the bottom-right Me tab on a clean install. A fresh emulator
+          # has no saved session, so this must open the native login screen.
+          SIZE="$(adb shell wm size | awk -F': ' '/Physical size/{print $2}' | tail -n 1 | tr -d '\\r')"
+          WIDTH="${SIZE%x*}"
+          HEIGHT="${SIZE#*x}"
+          if [[ "$WIDTH" =~ ^[0-9]+$ && "$HEIGHT" =~ ^[0-9]+$ ]]; then
+            X=$((WIDTH * 91 / 100))
+            Y=$((HEIGHT * 93 / 100))
+            adb shell input tap "$X" "$Y"
+            sleep 5
+            adb shell uiautomator dump /sdcard/newstar-me-screen.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/newstar-me-screen.xml > android-test-results/me-screen.xml 2>/dev/null || true
+            adb logcat -d -v time > android-test-results/logcat-after-me-tap.txt
+            if ! adb shell pidof com.newstar.live.test8 > android-test-results/app-pid-after-me-tap.txt 2>/dev/null; then
+              echo "New Star process exited after tapping the Me tab."
+              grep -E -C 12 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-after-me-tap.txt | tail -n 300 || true
+              exit 1
+            fi
+            if ! grep -q "Login with Email" android-test-results/me-screen.xml; then
+              echo "Me tab did not expose the expected native login screen on a clean install."
+              cat android-test-results/me-screen.xml || true
+              exit 1
+            fi
+            echo "Me tab opened the native login screen and the app remained running."
+          else
+            echo "Could not determine emulator dimensions for Me-tab tap: $SIZE"
+            exit 1
+          fi
       - name: Run JVM unit tests
         timeout-minutes: 12
         if: ${{ !cancelled() }}
