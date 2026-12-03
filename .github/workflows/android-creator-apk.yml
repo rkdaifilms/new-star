@@ -175,7 +175,7 @@ jobs:
               exit 1
             fi
             # Open the Profile screen's own three-dot menu and verify its login action.
-            adb shell input tap "$((WIDTH * 91 / 100))" "$((HEIGHT * 12 / 100))"
+            adb shell input tap "$((WIDTH * 91 / 100))" "$((HEIGHT * 5 / 100))"
             sleep 2
             adb shell uiautomator dump /sdcard/newstar-profile-menu.xml >/dev/null 2>&1 || true
             adb shell cat /sdcard/newstar-profile-menu.xml > android-test-results/profile-menu.xml 2>/dev/null || true
