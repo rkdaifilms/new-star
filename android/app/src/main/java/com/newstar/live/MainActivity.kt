@@ -2975,7 +2975,30 @@ private fun NativeHome(
             session = session,
             onClose = { watchVideo = null },
             onOpenCreator = onOpenCreator,
-            sameCreatorOnly = false
+            sameCreatorOnly = false,
+            onLoadMore = {
+                if (canLoadMore && !loadingMore) {
+                    loadingMore = true
+                    scope.launch {
+                        try {
+                            val current = session
+                            val nextPage = when (feedMode) {
+                                "Shorts", "Reels" -> NativeFeed.load(category, "short", current, feed.size)
+                                "Long videos" -> NativeFeed.load(category, "long", current, feed.size)
+                                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size, allVideos = true)
+                                "Following", "Friends" -> current?.let { NativeFeed.loadFollowing(it, feed.size) } ?: emptyList()
+                                else -> NativeFeed.load(category, session = current, offset = feed.size)
+                            }
+                            val existingIds = feed.asSequence().map { it.id }.toHashSet()
+                            val uniqueNext = nextPage.filterNot { it.id in existingIds }
+                            feed = feed + uniqueNext
+                            canLoadMore = nextPage.size >= NativeFeed.PAGE_SIZE && uniqueNext.isNotEmpty()
+                        } catch (e: Exception) {
+                            pageError = e.message ?: "अगले वीडियो लोड नहीं हो सके।"
+                        } finally { loadingMore = false }
+                    }
+                }
+            }
         )
     }
 }
@@ -4888,7 +4911,8 @@ private fun NativeWatchScreen(
     session: NativeSession?,
     onClose: () -> Unit,
     onOpenCreator: ((String) -> Unit)? = null,
-    sameCreatorOnly: Boolean
+    sameCreatorOnly: Boolean,
+    onLoadMore: () -> Unit = {}
 ) {
     var selected by remember(video.id) { mutableStateOf(video) }
     var manuallyExpanded by remember(selected.id) { mutableStateOf(false) }
@@ -4898,6 +4922,14 @@ private fun NativeWatchScreen(
     val related = remember(selected.id, recommendations, sameCreatorOnly) {
         recommendations.filterNot { it.id == selected.id }
             .let { rows -> if (sameCreatorOnly) rows.filter { it.userId == selected.userId } else rows }
+    }
+    val relatedListState = rememberLazyListState()
+    LaunchedEffect(relatedListState, related.size) {
+        androidx.compose.runtime.snapshotFlow {
+            relatedListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        }.collect { lastVisible ->
+            if (related.isNotEmpty() && lastVisible >= related.size - 3) onLoadMore()
+        }
     }
     androidx.activity.compose.BackHandler(enabled = true) {
         if (expanded && !watchLandscape && !selected.type.equals("short", true)) manuallyExpanded = false else onClose()
@@ -4936,7 +4968,8 @@ private fun NativeWatchScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
+                    state = relatedListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(related, key = { "related-${it.id}" }) { item ->
