@@ -2299,7 +2299,7 @@ private fun deleteNativeEditorTemp(context: Context, uri: Uri?) {
 }
 
 @Composable
-fun NativeUploadScreen(session: NativeSession) {
+fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
@@ -2724,6 +2724,23 @@ fun NativeUploadScreen(session: NativeSession) {
             }
         }
     }
+    BackHandler(enabled = true) {
+        when {
+            cameraStudioOpen -> cameraStudioOpen = false
+            editing -> editing = false
+            showUploadMenu -> showUploadMenu = false
+            selected != null -> {
+                deleteNativeEditorTemp(context, selected)
+                selected = null
+                splitParts.forEach { deleteNativeEditorTemp(context, it) }
+                splitParts = emptyList()
+                videoInfoExpanded = false
+                advancedUploadSettingsOpen = false
+                status = "वीडियो चयन बंद किया गया। Camera या Gallery चुनें।"
+            }
+            else -> onBack()
+        }
+    }
     val previewPlayer = remember(selected) {
         selected?.let { uri ->
             ExoPlayer.Builder(context).build().apply {
@@ -2760,75 +2777,53 @@ fun NativeUploadScreen(session: NativeSession) {
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopEnd
             ) {
-                Box {
-                    IconButton(
-                        onClick = { showMediaSourceMenu = true },
-                        enabled = !uploading && !voiceRecording,
-                        modifier = Modifier.size(56.dp)
-                    ) { Text("🎬", fontSize = 30.sp) }
-                    DropdownMenu(
-                        expanded = showMediaSourceMenu,
-                        onDismissRequest = { showMediaSourceMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Gallery") },
-                            onClick = {
-                                showMediaSourceMenu = false
-                                picker.launch(arrayOf("video/*"))
-                            },
-                            enabled = !uploading && !voiceRecording
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Camera") },
-                            onClick = {
+                Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                Text("वीडियो चुनें", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(width = 136.dp, height = 116.dp)
+                            .clickable(enabled = !uploading && !voiceRecording) {
                                 showMediaSourceMenu = false
                                 cameraStudioOpen = true
                             },
-                            enabled = !uploading && !voiceRecording
-                        )
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 14.dp,
+                        tonalElevation = 8.dp
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("📷", fontSize = 34.sp)
+                            Text("Camera", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.size(width = 136.dp, height = 116.dp)
+                            .clickable(enabled = !uploading && !voiceRecording) {
+                                showMediaSourceMenu = false
+                                picker.launch(arrayOf("video/*"))
+                            },
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 14.dp,
+                        tonalElevation = 8.dp
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("🖼️", fontSize = 34.sp)
+                            Text("Gallery", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
+            }
             }
         } else {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
-            Text("New Star Video Upload", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                OutlinedButton(
-                    onClick = { musicPicker.launch(arrayOf("audio/*")) },
-                    enabled = !uploading && selected != null
-                ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
-                Box {
-                    IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
-                    }
-                    DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (editing) "Close Video Editor" else "Open Video Editor") },
-                            onClick = { showUploadMenu = false; editing = !editing }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (videoInfoExpanded) "Hide Video Details" else "Video Details") },
-                            onClick = {
-                                showUploadMenu = false
-                                if (selected != null) {
-                                    if (videoInfoExpanded) videoInfoExpanded = false
-                                    else inspectSelectedVideo(selected!!)
-                                }
-                            },
-                            enabled = selected != null
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (advancedUploadSettingsOpen) "Hide Advanced Settings" else "Advanced Settings") },
-                            onClick = { showUploadMenu = false; advancedUploadSettingsOpen = !advancedUploadSettingsOpen }
-                        )
-                    }
-                }
-            }
-        }
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -2848,6 +2843,62 @@ fun NativeUploadScreen(session: NativeSession) {
                     },
                     update = { it.player = previewPlayer }
                 )
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }, enabled = !uploading) {
+                        Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                    TextButton(onClick = { showUploadMenu = !showUploadMenu }, enabled = !uploading) {
+                        Text("⋮", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+                if (showUploadMenu) {
+                    Column(
+                        modifier = Modifier.align(Alignment.TopEnd)
+                            .padding(top = 54.dp, end = 8.dp)
+                            .widthIn(max = 276.dp)
+                            .heightIn(max = 430.dp)
+                            .verticalScroll(rememberScrollState())
+                            .background(androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Video Settings", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { editing = !editing }) {
+                            Text(if (editing) "✓ Editor Open" else "✂ Video Editor", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                        TextButton(onClick = {
+                            if (videoInfoExpanded) videoInfoExpanded = false else inspectSelectedVideo(selected!!)
+                        }) {
+                            Text(if (videoInfoExpanded) "Hide Video Details" else "Video Details", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                        Text("Video", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }) { Text("↶ Rotate", color = androidx.compose.ui.graphics.Color.White) }
+                            TextButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("Rotate ↷", color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                        FilterChip(selected = muteOriginalAudio, onClick = { muteOriginalAudio = !muteOriginalAudio }, label = { Text("Mute original audio") })
+                        FilterChip(selected = centerCrop, onClick = { centerCrop = !centerCrop }, label = { Text("Center crop") })
+                        Text("Original audio · ${(originalAudioVolume * 100).toInt()}%", color = androidx.compose.ui.graphics.Color.White)
+                        Slider(value = originalAudioVolume, onValueChange = { originalAudioVolume = it }, enabled = !uploading && !muteOriginalAudio)
+                        Text("Export speed", color = androidx.compose.ui.graphics.Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(0.5f, 1f, 1.5f, 2f).forEach { speed ->
+                                FilterChip(selected = exportSpeed == speed, onClick = { exportSpeed = speed }, label = { Text("${speed}x") })
+                            }
+                        }
+                        TextButton(onClick = { musicPicker.launch(arrayOf("audio/*")) }) {
+                            Text(if (musicUri == null) "＋ Select Music" else "Change Music", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                        TextButton(onClick = { advancedUploadSettingsOpen = !advancedUploadSettingsOpen }) {
+                            Text(if (advancedUploadSettingsOpen) "Hide Advanced Settings" else "More Settings", color = androidx.compose.ui.graphics.Color.White)
+                        }
+                        Button(onClick = { showUploadMenu = false }) { Text("OK · Apply & Close") }
+                    }
+                }
                 val subtitleStartMsForPreview = subtitleStartSeconds.toLongOrNull()?.times(1000L)
                 val subtitleEndMsForPreview = subtitleEndSeconds.toLongOrNull()?.times(1000L)
                 val subtitleVisible = subtitleStartMsForPreview != null && subtitleEndMsForPreview != null && previewPositionMs in subtitleStartMsForPreview..subtitleEndMsForPreview && subtitleEndMsForPreview > subtitleStartMsForPreview
