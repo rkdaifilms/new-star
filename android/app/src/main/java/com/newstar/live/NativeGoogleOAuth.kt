@@ -8,6 +8,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 object NativeGoogleOAuth {
     fun launch(activity: Activity, onSuccess: (NativeSession) -> Unit, onError: (String) -> Unit) {
