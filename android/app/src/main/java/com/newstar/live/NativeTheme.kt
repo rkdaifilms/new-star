@@ -140,6 +140,8 @@ internal val native3dPalettes = listOf(
 
 private fun nativeColor(value: String): Color = Color(AndroidColor.parseColor(value))
 
+internal fun nativeThemeAccent(key: String): String = nativePalettes[key]?.accent ?: "#fe2c55"
+
 private fun safeNativeTextScale(value: String?): Float {
     val parsed = value?.toFloatOrNull()
     return if (parsed != null && parsed.isFinite() && parsed > 0f) {
