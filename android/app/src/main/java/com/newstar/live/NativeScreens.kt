@@ -775,6 +775,7 @@ private fun NativeAuthenticatedProfileScreen(
             if (coverUrl.isNotBlank()) {
                 Box(
                     Modifier.fillMaxWidth().height(120.dp)
+                        .graphicsLayer { translationY = -8.dp.toPx() }
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
                             if (editing) detectTransformGestures { _, pan, zoom, _ ->
@@ -849,6 +850,7 @@ private fun NativeAuthenticatedProfileScreen(
                 // before the creator has uploaded a banner image.
                 Box(
                     Modifier.fillMaxWidth().height(120.dp)
+                        .graphicsLayer { translationY = -8.dp.toPx() }
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
@@ -881,7 +883,7 @@ private fun NativeAuthenticatedProfileScreen(
             }
             // Keep the avatar and identity block entirely below the cover banner.
             Box(
-                Modifier.padding(top = 12.dp).size(84.dp)
+                Modifier.padding(top = 24.dp).size(84.dp)
                     .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
