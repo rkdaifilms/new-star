@@ -6,8 +6,11 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +44,7 @@ internal fun NativeInboxVoiceMessageButton(
     var recordingSeconds by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+    var showPermissionSettings by remember { mutableStateOf(false) }
 
     fun stopRecording(keep: Boolean) {
         val active = recorder
@@ -124,7 +128,10 @@ internal fun NativeInboxVoiceMessageButton(
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording()
-        else status = "Voice message के लिए Microphone permission Allow करें।"
+        else {
+            status = "Voice message के लिए Microphone permission Allow करें।"
+            showPermissionSettings = true
+        }
     }
 
     LaunchedEffect(recording) {
@@ -158,14 +165,44 @@ internal fun NativeInboxVoiceMessageButton(
         }
     }
 
-    IconButton(
-        enabled = enabled && !busy,
-        onClick = {
-            if (!recording && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startRecording()
-            } else if (!recording) permission.launch(Manifest.permission.RECORD_AUDIO)
+    Row {
+        IconButton(
+            enabled = enabled && !busy && !recording,
+            onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startRecording()
+                } else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        ) { Text("🎙️") }
+        if (recording) {
+            IconButton(
+                enabled = !busy,
+                onClick = { stopRecording(keep = false) }
+            ) { Text("✕") }
         }
-    ) {
-        Text(if (recording) "■" else "🎙️")
+    }
+
+    if (showPermissionSettings) {
+        AlertDialog(
+            onDismissRequest = { showPermissionSettings = false },
+            title = { Text("Microphone permission") },
+            text = { Text("Voice message रिकॉर्ड करने के लिए New Star को Microphone permission दें। अगर permission पहले मना की है, तो App Settings में इसे Allow करें।") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showPermissionSettings = false
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null)
+                            )
+                        )
+                    }
+                }) { Text("Open Settings") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermissionSettings = false }) { Text("Cancel") }
+            }
+        )
     }
 }
