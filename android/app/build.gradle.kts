@@ -45,10 +45,11 @@ android {
 
     buildTypes {
         // CI/test APK uses a separate package so it can be installed beside
-        // any previously installed production New Star app. Release keeps
+        // any previously installed production New Star app. Google Android OAuth is registered for .test8.
+        // Release keeps
         // the stable applicationId com.newstar.live.
         getByName("debug") {
-            applicationIdSuffix = ".test"
+            applicationIdSuffix = ".test8"
             versionNameSuffix = "-test"
         }
         getByName("release") {
