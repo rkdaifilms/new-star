@@ -42,9 +42,12 @@ object NativeGoogleOAuth {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                val detail = error.message.orEmpty()
+                val detail = listOfNotNull(error.message, error.cause?.message)
+                    .joinToString(" ")
+                val exceptionType = error.javaClass.simpleName
                 val friendly = when {
-                    detail.contains("28444") || detail.contains("Developer console", ignoreCase = true) ->
+                    detail.contains("28444") || detail.contains("Developer console", ignoreCase = true) ||
+                        exceptionType.contains("ProviderConfiguration", ignoreCase = true) ->
                         "Google Sign-In का OAuth setup match नहीं हो रहा। Google Cloud में इस APK के applicationId और signing SHA-1 वाला Android OAuth client बनाएँ, और GOOGLE_WEB_CLIENT_ID में उसी project का Web application Client ID रखें।"
                     detail.contains("No credential", ignoreCase = true) ->
                         "इस डिवाइस पर कोई उपलब्ध Google account credential नहीं मिला। Google account और Google Play services जाँचें।"
