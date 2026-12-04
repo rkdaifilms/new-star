@@ -8,6 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -492,7 +496,8 @@ fun NativeInboxScreen(
     onOpenCreator: (String) -> Unit = {}
 ) {
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
-    var tab by remember { mutableStateOf("Messages") }
+    var tab by remember { mutableStateOf("Chat") }
+    val inboxListState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
     var pendingAttachmentName by remember { mutableStateOf<String?>(null) }
     var pendingAttachmentBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -596,32 +601,52 @@ fun NativeInboxScreen(
 
     LaunchedEffect(targetCreatorId, targetRequestId) {
         if (!targetCreatorId.isNullOrBlank()) {
-            tab = "Messages"
+            tab = "Chat"
             vm.openTarget(targetCreatorId)
         }
     }
     DisposableEffect(vm) { onDispose { vm.close() } }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        if (vm.activePeer == null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Inbox", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { vm.refresh() }, enabled = !vm.loading) { Text("Refresh") }
+    LaunchedEffect(inboxListState, tab) {
+        var previousTop = false
+        var previousBottom = false
+        var lastAutoRefresh = 0L
+        androidx.compose.runtime.snapshotFlow {
+            val info = inboxListState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            Triple(inboxListState.isScrollInProgress, inboxListState.firstVisibleItemIndex == 0, info.totalItemsCount > 0 && lastVisible == info.totalItemsCount - 1)
+        }.collect { (scrolling, atTop, atBottom) ->
+            if (scrolling) {
+                val reachedEdge = (atTop && !previousTop) || (atBottom && !previousBottom)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (reachedEdge && !vm.loading && now - lastAutoRefresh > 5000L) {
+                    lastAutoRefresh = now
+                    vm.refresh()
+                }
             }
-            Text(vm.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (vm.error.isNotBlank()) {
-                Text(vm.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
+            previousTop = atTop
+            previousBottom = atBottom
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp)) {
+        if (vm.activePeer == null && vm.error.isNotBlank()) {
+            Text(vm.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (vm.activePeer == null) {
-            ScrollableTabRow(selectedTabIndex = listOf("Messages", "Followers", "Following", "Requests").indexOf(tab)) {
-                listOf("Messages", "Followers", "Following", "Requests").forEach { name ->
+            ScrollableTabRow(
+                selectedTabIndex = listOf("Chat", "Followers", "Following", "Request").indexOf(tab),
+                containerColor = Color.Transparent,
+                edgePadding = 0.dp,
+                indicator = {},
+                divider = {}
+            ) {
+                listOf("Chat", "Followers", "Following", "Request").forEach { name ->
                     Tab(selected = tab == name, onClick = { tab = name }, text = {
                         val count = when (name) {
                             "Followers" -> vm.followers.size
                             "Following" -> vm.following.size
-                            "Requests" -> vm.requests.size
+                            "Request" -> vm.requests.size
                             else -> 0
                         }
                         Text(if (count > 0) "$name ($count)" else name)
@@ -633,20 +658,20 @@ fun NativeInboxScreen(
                     CircularProgressIndicator()
                 }
             } else when (tab) {
-                "Messages" -> {
+                "Chat" -> {
                     if (vm.threads.isEmpty()) EmptyInbox("अभी कोई बातचीत नहीं है। किसी Creator की Profile से Message शुरू करें।")
-                    else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    else LazyColumn(state = inboxListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(vm.threads, key = { it.peer.id }) { thread ->
                             InboxProfileRow(thread.peer, thread.latest.body.ifBlank { "Media message" },
-                                onClick = { vm.openConversation(thread.peer); tab = "Messages" })
+                                onClick = { vm.openConversation(thread.peer); tab = "Chat" })
                         }
                     }
                 }
-                "Followers" -> RelationList(vm.followers, false, {}, onOpenCreator)
-                "Following" -> RelationList(vm.following, true, vm::unfollow, onOpenCreator)
+                "Followers" -> RelationList(vm.followers, false, {}, onOpenCreator, inboxListState)
+                "Following" -> RelationList(vm.following, true, vm::unfollow, onOpenCreator, inboxListState)
                 else -> {
                     if (vm.requests.isEmpty()) EmptyInbox("अभी कोई Follow Request नहीं है।")
-                    else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    else LazyColumn(state = inboxListState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(vm.requests, key = { it.id }) { request ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 InboxAvatar(request.profile)
@@ -667,7 +692,7 @@ fun NativeInboxScreen(
                 InboxProfile(session.userId, "You", "", "")
             }
             Row(
-                Modifier.fillMaxWidth().height(54.dp),
+                Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -675,8 +700,15 @@ fun NativeInboxScreen(
                 Text(peer.name, modifier = Modifier.padding(start = 10.dp),
                     fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false,
-                contentPadding = PaddingValues(vertical = 10.dp)) {
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth()
+                    .shadow(9.dp, RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF252C35), Color(0xFF171C23), Color(0xFF222A34))))
+                    .padding(horizontal = 8.dp),
+                reverseLayout = false,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
+            ) {
                 items(vm.messages, key = { it.id }) { message ->
                     val mine = message.senderId == session.userId
                     Row(
@@ -1024,11 +1056,12 @@ private fun RelationList(
     profiles: List<InboxProfile>,
     canUnfollow: Boolean,
     onUnfollow: (InboxProfile) -> Unit,
-    onOpenCreator: (String) -> Unit
+    onOpenCreator: (String) -> Unit,
+    listState: androidx.compose.foundation.lazy.LazyListState
 ) {
     if (profiles.isEmpty()) {
         EmptyInbox(if (canUnfollow) "आप अभी किसी Creator को Follow नहीं करते।" else "अभी कोई Follower नहीं है।")
-    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+    } else LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
         items(profiles, key = { it.id }) { profile ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { onOpenCreator(profile.id) }, verticalAlignment = Alignment.CenterVertically) {
