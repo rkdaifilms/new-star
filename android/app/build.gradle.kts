@@ -7,7 +7,12 @@ val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").o
 
 // Optional AdMob IDs are injected at build time; leave blank until Play Store release.
 fun buildConfigString(name: String): String =
-    providers.environmentVariable(name).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+    providers.environmentVariable(name).orNull.orEmpty()
+        .trim()
+        .replace("\r", "")
+        .replace("\n", "")
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 
 android {
