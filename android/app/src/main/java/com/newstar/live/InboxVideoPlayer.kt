@@ -87,7 +87,11 @@ internal fun InboxVideoPlayer(signedUrl: String) {
                 )
             }
             IconButton(
-                onClick = { showFullscreen = true },
+                onClick = {
+                    if (playing) videoView.pause()
+                    playing = false
+                    showFullscreen = true
+                },
                 modifier = Modifier.align(Alignment.TopEnd)
             ) {
                 Text("⛶", color = Color.White, style = MaterialTheme.typography.headlineSmall)
