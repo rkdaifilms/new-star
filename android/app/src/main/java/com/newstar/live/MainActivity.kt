@@ -236,7 +236,13 @@ class MainActivity : ComponentActivity() {
                         sharedVideoId = sharedVideoId.value,
                         onSharedVideoIntentHandled = { sharedVideoId.value = null },
                         referralId = referralId.value,
-                        onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                        onGoogleSignIn = {
+                            NativeGoogleOAuth.launch(
+                                this,
+                                onSuccess = { signedIn -> oauthSession.value = signedIn },
+                                onError = { error -> android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show() }
+                            )
+                        },
                         gamingRoomId = activeGamingRoomState.value,
                         onStartGaming = ::prepareGaming,
                         onStopGaming = ::stopGaming
