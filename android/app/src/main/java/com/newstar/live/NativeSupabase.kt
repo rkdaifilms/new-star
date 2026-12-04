@@ -254,7 +254,7 @@ object NativeSupabase {
             setRequestProperty("apikey", SUPABASE_KEY)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
             setRequestProperty("Content-Type", normalizedMime)
-            setRequestProperty("x-upsert", "false")
+            setRequestProperty("x-upsert", "true")
         }
         connection.outputStream.use { it.write(bytes) }
         val code = connection.responseCode
@@ -335,15 +335,75 @@ object NativeSupabase {
         )
     }
 
-    suspend fun signUp(email: String, password: String, referrerId: String? = null): JSONObject =
-        withContext(Dispatchers.IO) {
-            val payload = JSONObject().put("email", email).put("password", password)
-            referrerId?.takeIf {
-                it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-            }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
-            JSONObject(request("POST", "/auth/v1/signup", payload))
+    suspend fun signUp(
+        email: String,
+        password: String,
+        referrerId: String? = null,
+        codeChallenge: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("email", email.trim()).put("password", password)
+        referrerId?.takeIf {
+            it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
+        }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
+        codeChallenge?.takeIf { it.isNotBlank() }?.let {
+            payload.put("code_challenge", it).put("code_challenge_method", "s256")
         }
+        val redirect = if (codeChallenge.isNullOrBlank()) "" else "?redirect_to=${Uri.encode("com.newstar.live://auth/callback")}"
+        JSONObject(request("POST", "/auth/v1/signup$redirect", payload))
+    }
 
+
+    /**
+     * Sends Supabase's six-digit signup confirmation code.
+     * The project's Magic Link email template must render {{ .Token }}.
+     */
+    suspend fun sendSignupOtp(email: String) = withContext(Dispatchers.IO) {
+        request(
+            "POST",
+            "/auth/v1/resend",
+            JSONObject().put("type", "signup").put("email", email.trim())
+        )
+    }
+
+    suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
+        // Recovery OTP is sent only for an existing account; no user is created here.
+        request(
+            "POST",
+            "/auth/v1/recover",
+            JSONObject().put("email", email.trim())
+        )
+    }
+
+    /**
+     * Verifies a six-digit email OTP. Signup sessions are deliberately not persisted:
+     * after verification the creator must still enter their password to sign in.
+     * Recovery sessions are persisted so the password can be updated securely.
+     */
+    suspend fun verifyEmailOtp(
+        context: Context,
+        email: String,
+        token: String,
+        type: String,
+        persistSession: Boolean = false
+    ): NativeSession = withContext(Dispatchers.IO) {
+        require(type == "signup" || type == "recovery") { "OTP का प्रकार अमान्य है।" }
+        require(token.matches(Regex("[0-9]{6}"))) { "6 अंकों का सही OTP डालें।" }
+        val result = JSONObject(request(
+            "POST",
+            "/auth/v1/verify",
+            JSONObject().put("type", type).put("email", email.trim()).put("token", token)
+        ))
+        val user = result.getJSONObject("user")
+        val session = NativeSession(
+            result.getString("access_token"),
+            result.getString("refresh_token"),
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+            user.getString("id"),
+            user.optString("email", email.trim())
+        )
+        if (persistSession) NativeSessionStore.save(context, session)
+        session
+    }
 
     suspend fun signIn(context: Context, email: String, password: String): NativeSession =
         withContext(Dispatchers.IO) {
@@ -360,6 +420,33 @@ object NativeSupabase {
             NativeSessionStore.save(context, session)
             session
         }
+
+    suspend fun signInWithGoogleIdToken(
+        activity: Context,
+        idToken: String,
+        nonce: String
+    ): NativeSession = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank()) { "Google ID Token खाली है।" }
+        require(nonce.isNotBlank()) { "Google sign-in nonce खाली है।" }
+        val result = JSONObject(request(
+            "POST",
+            "/auth/v1/token?grant_type=id_token",
+            JSONObject()
+                .put("provider", "google")
+                .put("id_token", idToken)
+                .put("nonce", nonce)
+        ))
+        val user = result.getJSONObject("user")
+        val session = NativeSession(
+            result.getString("access_token"),
+            result.getString("refresh_token"),
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+            user.getString("id"),
+            user.optString("email")
+        )
+        NativeSessionStore.save(activity, session)
+        session
+    }
 
     suspend fun exchangeCode(context: Context, code: String, verifier: String): NativeSession =
         withContext(Dispatchers.IO) {
@@ -483,37 +570,54 @@ object NativeSupabase {
         }
 
 
-    suspend fun uploadVideoFile(path: String, file: java.io.File, session: NativeSession): String =
-        withContext(Dispatchers.IO) {
-            require(path.startsWith("${session.userId}/") && path.split("/").none { it.isBlank() || it == "." || it == ".." }) {
-                "Video upload path owner से match नहीं करता।"
-            }
-            require(file.isFile && file.length() > 0L) { "Exported video file उपलब्ध नहीं है।" }
-            val safePath = path.split("/").joinToString("/") { Uri.encode(it) }
-            val connection = (URL("$SUPABASE_URL/storage/v1/object/videos/$safePath").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 30000
-                readTimeout = 600000
-                doOutput = true
-                setFixedLengthStreamingMode(file.length())
-                setRequestProperty("apikey", SUPABASE_KEY)
-                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
-                setRequestProperty("Content-Type", "video/mp4")
-                setRequestProperty("x-upsert", "false")
-            }
-            try {
-                file.inputStream().use { input ->
-                    connection.outputStream.use { output -> input.copyTo(output, 1024 * 1024) }
-                }
-                val code = connection.responseCode
-                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) throw IllegalStateException("Video upload failed ($code): ${response.take(240)}")
-            } finally {
-                connection.disconnect()
-            }
-            "storage://videos/$path"
+    suspend fun uploadVideoFile(
+        path: String,
+        file: java.io.File,
+        session: NativeSession,
+        mimeType: String = "video/mp4",
+        onProgress: suspend (Int) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) {
+        require(path.startsWith("${session.userId}/") && path.split("/").none { it.isBlank() || it == "." || it == ".." }) {
+            "Video upload path owner से match नहीं करता।"
         }
+        require(file.isFile && file.length() > 0L) { "Exported video file उपलब्ध नहीं है।" }
+        require(mimeType.startsWith("video/")) { "Video MIME type अमान्य है।" }
+        val safePath = path.split("/").joinToString("/") { Uri.encode(it) }
+        val connection = (URL("$SUPABASE_URL/storage/v1/object/videos/$safePath").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 30000
+            readTimeout = 600000
+            doOutput = true
+            setFixedLengthStreamingMode(file.length())
+            setRequestProperty("apikey", SUPABASE_KEY)
+            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+            setRequestProperty("Content-Type", mimeType)
+            setRequestProperty("x-upsert", "true")
+        }
+        try {
+            var transferred = 0L
+            file.inputStream().use { input ->
+                connection.outputStream.use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        transferred += count
+                        onProgress(((transferred * 100L) / file.length()).toInt().coerceIn(0, 100))
+                    }
+                    output.flush()
+                }
+            }
+            val code = connection.responseCode
+            val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("Supabase Storage video upload failed ($code): ${response.take(300)}")
+        } finally {
+            connection.disconnect()
+        }
+        "storage://videos/$path"
+    }
 
     suspend fun removeVideoObject(path: String, session: NativeSession) = withContext(Dispatchers.IO) {
         require(path.startsWith("${session.userId}/") && !path.split("/").any { it == ".." || it.isBlank() }) {

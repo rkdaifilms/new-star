@@ -3,7 +3,7 @@ name: New Star Creator Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02']
+    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
@@ -16,13 +16,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-star-creator-android-v3-${{ github.ref }}
-  cancel-in-progress: true
+  # Share one concurrency slot between push and pull_request runs for the same source branch.
+  group: new-star-creator-android-v3-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build-creator-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -47,9 +50,10 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live.test'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live.test8'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Upload installable APK immediately after build
         if: success()
@@ -59,6 +63,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             new-star-android-apk-sha256.txt
+            new-star-android-signing-certificate.txt
           if-no-files-found: error
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
@@ -126,7 +131,7 @@ jobs:
             exit 1
           fi
           READY=0
-          for attempt in $(seq 1 96); do
+          for attempt in $(seq 1 60); do
             STATE="$(adb get-state 2>/dev/null || true)"
             BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$STATE" = "device" ] && [ "$BOOT" = "1" ]; then READY=1; break; fi
@@ -139,12 +144,12 @@ jobs:
           fi
           adb install -r "$APK"
           adb logcat -c
-          adb shell am force-stop com.newstar.live.test
-          adb shell am start -W -n com.newstar.live.test/com.newstar.live.MainActivity | tee android-test-results/launch.txt
+          adb shell am force-stop com.newstar.live.test8
+          adb shell am start -W -n com.newstar.live.test8/com.newstar.live.MainActivity | tee android-test-results/launch.txt
           sleep 35
           adb logcat -d -v time > android-test-results/logcat-startup.txt
           adb shell dumpsys activity activities > android-test-results/activities.txt
-          if ! adb shell pidof com.newstar.live.test > android-test-results/app-pid.txt 2>/dev/null; then
+          if ! adb shell pidof com.newstar.live.test8 > android-test-results/app-pid.txt 2>/dev/null; then
             echo "New Star process is not running after launch."
             grep -E -C 10 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 260 || true
             exit 1

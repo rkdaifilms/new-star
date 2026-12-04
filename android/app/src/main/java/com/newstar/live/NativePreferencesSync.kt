@@ -2,6 +2,7 @@ package com.newstar.live
 
 import android.net.Uri
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.time.Instant
 
 /**
@@ -18,7 +19,7 @@ internal object NativePreferencesSync {
         "gold", "teal", "cyan", "indigo", "lavender", "mint", "emerald", "ruby",
         "amber", "coral", "slate", "coffee", "plum", "sakura", "neon", "sand", "aurora"
     )
-    val textScales = setOf("0.9", "1", "1.1", "1.2", "1.25")
+    val textScales = setOf("0.8", "0.9", "1", "1.1", "1.2", "1.3", "1.4")
 
     fun validString(source: JSONObject, key: String, allowed: Set<String>): String? {
         val value = source.optString(key).takeIf { it.isNotBlank() } ?: return null
@@ -27,10 +28,13 @@ internal object NativePreferencesSync {
 
     fun validTextScale(source: JSONObject): String? {
         val raw = source.opt("textScale")?.toString() ?: return null
-        val value = raw.toDoubleOrNull()?.let { number ->
-            if (number % 1.0 == 0.0) number.toInt().toString() else number.toString()
-        } ?: raw
-        return value.takeIf { it in textScales }
+        val number = raw.toDoubleOrNull() ?: return null
+        if (!number.isFinite() || number !in 0.8..1.4) return null
+        return try {
+            BigDecimal(raw).stripTrailingZeros().toPlainString()
+        } catch (_: NumberFormatException) {
+            null
+        }
     }
 
     fun validBoolean(source: JSONObject, key: String): Boolean? {

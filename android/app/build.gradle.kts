@@ -7,7 +7,12 @@ val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").o
 
 // Optional AdMob IDs are injected at build time; leave blank until Play Store release.
 fun buildConfigString(name: String): String =
-    providers.environmentVariable(name).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+    providers.environmentVariable(name).orNull.orEmpty()
+        .trim()
+        .replace("\r", "")
+        .replace("\n", "")
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
 
 
 android {
@@ -24,6 +29,7 @@ android {
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_BANNER_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_REWARDED_AD_UNIT_ID") + "\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + buildConfigString("GOOGLE_WEB_CLIENT_ID") + "\"")
     }
 
     signingConfigs {
@@ -39,10 +45,11 @@ android {
 
     buildTypes {
         // CI/test APK uses a separate package so it can be installed beside
-        // any previously installed production New Star app. Release keeps
+        // any previously installed production New Star app. Google Android OAuth is registered for .test8.
+        // Release keeps
         // the stable applicationId com.newstar.live.
         getByName("debug") {
-            applicationIdSuffix = ".test"
+            applicationIdSuffix = ".test8"
             versionNameSuffix = "-test"
         }
         getByName("release") {
@@ -84,6 +91,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.media3:media3-exoplayer:1.9.0")
     implementation("androidx.media3:media3-database:1.9.0")
@@ -94,6 +102,9 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")

@@ -14,9 +14,17 @@ import android.widget.Toast
 import android.os.Bundle
 import android.os.Environment
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +34,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,11 +44,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +101,7 @@ class MainActivity : ComponentActivity() {
     private var queuedGamingSession: NativeSession? = null
     private var queuedGamingTitle: String? = null
     private val oauthSession = mutableStateOf<NativeSession?>(null)
+    private val passwordRecoverySession = mutableStateOf<NativeSession?>(null)
     private val notificationCreatorId = mutableStateOf<String?>(null)
     private val notificationRowId = mutableStateOf<String?>(null)
     private val notificationType = mutableStateOf<String?>(null)
@@ -186,38 +200,45 @@ class MainActivity : ComponentActivity() {
             android.util.Log.e("NewStarStartup", "Gaming status receiver registration failed", error)
         }
 
-        // Deep-link parsing and encrypted referral storage must never prevent the
-        // primary Compose activity from being created.
+        // Parse native notification, OAuth, and app-video links without
+        // allowing a malformed external intent to block Compose startup.
         runCatching { handleNotificationIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Notification intent ignored", it) }
         runCatching { handleOAuthCallback(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Shared-video intent ignored", it) }
-        runCatching { handleReferralIntent(intent) }
-            .onFailure { android.util.Log.e("NewStarStartup", "Referral intent ignored", it) }
 
         setContent {
             NewStarNativeTheme {
-                NativeApp(
-                    googleSession = oauthSession.value,
-                    notificationCreatorId = notificationCreatorId.value,
-                    notificationRowId = notificationRowId.value,
-                    notificationType = notificationType.value,
-                    openGamingSignal = openGamingSignal.intValue,
-                    onNotificationIntentHandled = {
-                        notificationCreatorId.value = null
-                        notificationRowId.value = null
-                        notificationType.value = null
-                    },
-                    sharedVideoId = sharedVideoId.value,
-                    onSharedVideoIntentHandled = { sharedVideoId.value = null },
-                    referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
-                    gamingRoomId = activeGamingRoomState.value,
-                    onStartGaming = ::prepareGaming,
-                    onStopGaming = ::stopGaming
-                )
+                val recoverySession = passwordRecoverySession.value
+                if (recoverySession != null) {
+                    NativePasswordRecoveryScreen(recoverySession) {
+                        passwordRecoverySession.value = null
+                        syncPendingReferral(recoverySession)
+                        oauthSession.value = recoverySession
+                    }
+                } else {
+                    NativeApp(
+                        googleSession = oauthSession.value,
+                        notificationCreatorId = notificationCreatorId.value,
+                        notificationRowId = notificationRowId.value,
+                        notificationType = notificationType.value,
+                        openGamingSignal = openGamingSignal.intValue,
+                        onNotificationIntentHandled = {
+                            notificationCreatorId.value = null
+                            notificationRowId.value = null
+                            notificationType.value = null
+                        },
+                        sharedVideoId = sharedVideoId.value,
+                        onSharedVideoIntentHandled = { sharedVideoId.value = null },
+                        referralId = referralId.value,
+                        onGoogleSignIn = { NativeGoogleOAuth.signIn(this) },
+                        gamingRoomId = activeGamingRoomState.value,
+                        onStartGaming = ::prepareGaming,
+                        onStopGaming = ::stopGaming
+                    )
+                }
             }
         }
     }
@@ -238,8 +259,6 @@ class MainActivity : ComponentActivity() {
             .onFailure { android.util.Log.e("NewStarIntent", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarIntent", "Shared-video intent ignored", it) }
-        runCatching { handleReferralIntent(intent) }
-            .onFailure { android.util.Log.e("NewStarIntent", "Referral intent ignored", it) }
     }
 
     override fun onResume() {
@@ -274,25 +293,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleReferralIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
-        if (!uri.scheme.equals("https", ignoreCase = true) ||
-            !uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)) return
-        val candidate = uri.getQueryParameter("ref") ?: return
-        if (candidate.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
-            referralId.value = candidate
-            NativeSessionStore.savePendingReferral(this, candidate)
-        }
-    }
-
     private fun handleSharedVideoIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)
         val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
             uri.host.equals("video", ignoreCase = true)
-        if (!isHttpsLink && !isAppLink) return
-        val candidate = uri.getQueryParameter("video") ?: if (isAppLink) uri.lastPathSegment else null
+        if (!isAppLink) return
+        val candidate = uri.getQueryParameter("video") ?: uri.lastPathSegment
         val safeId = candidate?.takeIf { it.length in 1..128 && it.matches(Regex("[A-Za-z0-9_-]+")) }
         if (safeId != null) sharedVideoId.value = safeId
     }
@@ -323,8 +329,12 @@ class MainActivity : ComponentActivity() {
             // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
-                syncPendingReferral(signedIn)
-                oauthSession.value = signedIn
+                if (pending.first == "password_recovery") {
+                    passwordRecoverySession.value = signedIn
+                } else {
+                    syncPendingReferral(signedIn)
+                    oauthSession.value = signedIn
+                }
             } catch (e: Exception) {
                 android.widget.Toast.makeText(this@MainActivity, e.message ?: "Google Login failed.", android.widget.Toast.LENGTH_LONG).show()
             }
@@ -403,7 +413,7 @@ private fun NativeApp(
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
     referralId: String?,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     gamingRoomId: String?,
     onStartGaming: (NativeSession, String) -> Unit,
     onStopGaming: (NativeSession) -> Unit
@@ -431,6 +441,12 @@ private fun NativeApp(
     val scope = rememberCoroutineScope()
     var runtimeConfig by remember { mutableStateOf(NativeRuntimeConfig.cached(context)) }
     var blockedFeaturePage by remember { mutableStateOf<String?>(null) }
+    var settingsOriginPage by remember { mutableStateOf("Profile") }
+
+    val isSettingsFlowPage = page == "Settings" || page == "Developer Reports" || page == "Help Center"
+    BackHandler(enabled = isSettingsFlowPage) {
+        page = if (page == "Settings") settingsOriginPage else "Settings"
+    }
 
     LaunchedEffect(page, runtimeConfig.toString()) {
         val requiredFeature = NativeRuntimeFeaturePolicy.featureForPage(page)
@@ -733,7 +749,7 @@ private fun NativeApp(
         NativeHome(
             session = session,
             onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-            onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
+            onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
@@ -746,12 +762,51 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Start) {
-                TextButton(onClick = { page = "Home" }) { Text("← Home") }
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Color.Transparent)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Start
+            ) {
+                TextButton(
+                    onClick = {
+                        page = when (page) {
+                            "Settings" -> settingsOriginPage
+                            "Developer Reports", "Help Center" -> "Settings"
+                            else -> "Home"
+                        }
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                ) {
+                    Text(
+                        if (isSettingsFlowPage) "← Back" else "← Home",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
                 Spacer(Modifier.weight(1f))
-                Text(page, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+                Text(
+                    page,
+                    modifier = Modifier.padding(12.dp),
+                    maxLines = 1,
+                    softWrap = false,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            when (page) {
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(180)) +
+                        slideInHorizontally(animationSpec = tween(180)) { it / 12 }) togetherWith
+                        (fadeOut(animationSpec = tween(120)) +
+                            slideOutHorizontally(animationSpec = tween(120)) { -it / 16 })
+                },
+                label = "new-star-screen-transition"
+            ) { targetPage ->
+                when (targetPage) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
                     onOpenDeveloperReports = { page = "Developer Reports" },
@@ -821,7 +876,7 @@ private fun NativeApp(
                 "Contact" -> NativeInfoScreen("Contact")
                 "Terms" -> NativeInfoScreen("Terms")
                 "Privacy" -> NativeInfoScreen("Privacy")
-                "Creator AI" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
+                "AI Engine" -> NativeCreatorAiScreen(session!!, initialPrompt = aiInitialPrompt)
                 "Help Center" -> NativeHelpCenterScreen(session!!)
                 "Live" -> NativeLiveDiscoveryScreen(session!!)
                 "Gaming" -> NativeGamingScreen(
@@ -846,7 +901,7 @@ private fun NativeApp(
                             finally { session = null; page = "Home" }
                         }
                     },
-                    onOpenSettings = { page = "Settings" },
+                    onOpenSettings = { settingsOriginPage = page; page = "Settings" },
                     onOpenMonetization = { page = "Monetization" },
                     onNavigate = { destination -> page = destination },
                     onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
@@ -854,10 +909,11 @@ private fun NativeApp(
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
-                    onAskAi = { prompt -> aiInitialPrompt = prompt; page = "Creator AI" },
+                    onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
                     onNavigate = { page = it },
                     runtimeConfig = runtimeConfig
                 )
+                }
             }
         }
     }
@@ -1712,6 +1768,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var following by remember { mutableStateOf(false) }
+    var allNotificationsEnabled by remember(creatorId, session.userId) { mutableStateOf(false) }
     var followRequestPending by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -1725,7 +1782,7 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
     var countsLoading by remember(creatorId) { mutableStateOf(false) }
     var realtimeStatus by remember(creatorId) { mutableStateOf("Connecting") }
     val creatorProfileListState = rememberLazyListState()
-    var expandedProfileVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
+    var profileWatchVideo by remember(creatorId) { mutableStateOf<NativeVideo?>(null) }
     var giftDialogOpen by remember(creatorId) { mutableStateOf(false) }
     var giftBusy by remember(creatorId) { mutableStateOf(false) }
     var giftBalance by remember(creatorId) { mutableIntStateOf(-1) }
@@ -1807,6 +1864,13 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 session
             )
             following = relation.length() > 0
+            val notificationSubscription = runCatching {
+                NativeSupabase.get(
+                    "/rest/v1/creator_notification_subscriptions?select=creator_id&viewer_id=eq.${Uri.encode(session.userId)}&creator_id=eq.${Uri.encode(creatorId)}&limit=1",
+                    session
+                )
+            }.getOrDefault(JSONArray())
+            allNotificationsEnabled = notificationSubscription.length() > 0
             if (creator.optBoolean("is_private") && !following && creatorId != session.userId) {
                 val requests = NativeSupabase.get(
                     "/rest/v1/follow_requests?select=id&requester_id=eq.${Uri.encode(session.userId)}&target_user_id=eq.$safeId&status=eq.pending&limit=1",
@@ -2027,6 +2091,40 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val viewer = Uri.encode(session.userId)
+                                val creator = Uri.encode(creatorId)
+                                if (allNotificationsEnabled) {
+                                    NativeSupabase.delete(
+                                        "/rest/v1/creator_notification_subscriptions?viewer_id=eq.$viewer&creator_id=eq.$creator",
+                                        session
+                                    )
+                                    allNotificationsEnabled = false
+                                } else {
+                                    NativeSupabase.post(
+                                        "/rest/v1/creator_notification_subscriptions",
+                                        JSONObject()
+                                            .put("viewer_id", session.userId)
+                                            .put("creator_id", creatorId)
+                                            .put("notification_level", "all"),
+                                        session
+                                    )
+                                    allNotificationsEnabled = true
+                                }
+                            } catch (e: Exception) {
+                                error = e.message ?: "Creator notification setting update नहीं हुई।"
+                            } finally { busy = false }
+                        }
+                    }
+                ) {
+                    Text(if (allNotificationsEnabled) "🔔 All notifications on" else "🔔 All notifications")
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         giftDialogOpen = true
                         giftMessage = if (videos.isEmpty()) {
@@ -2093,10 +2191,12 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
                         NativeVideoCard(
                             video = nativeVideo,
                             session = session,
-                            isActive = expandedProfileVideo == null &&
+                            isActive = profileWatchVideo == null &&
                                 creatorProfileListState.firstVisibleItemIndex == visibleVideos.indexOf(row) + 1,
                             showPlayerControls = false,
-                            onOpenVideoFullscreen = { expandedProfileVideo = nativeVideo }
+                            profileShortOverlay = nativeVideo.type.equals("short", true),
+                            onOpenVideoFullscreen = { profileWatchVideo = nativeVideo },
+                            onOpenWatch = { profileWatchVideo = nativeVideo }
                         )
                     }
                 }
@@ -2105,23 +2205,23 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
         }
         if (error.isNotBlank()) item { Text(error, color = MaterialTheme.colorScheme.error) }
     }
-    expandedProfileVideo?.let { selectedVideo ->
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { expandedProfileVideo = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
-                NativeVideoCard(
-                    video = selectedVideo,
-                    session = session,
-                    isActive = true,
-                    immersive = true,
-                    fullScreenShorts = true,
-                    onExitFullScreenShorts = { expandedProfileVideo = null },
-                    onExitLongFullscreen = { expandedProfileVideo = null }
+    profileWatchVideo?.let { selectedVideo ->
+        NativeWatchScreen(
+            video = selectedVideo,
+            recommendations = videos.mapNotNull { row ->
+                val id = row.optString("id")
+                val url = row.optString("url")
+                if (id.isBlank() || url.isBlank()) null else NativeVideo(
+                    id, url, row.optString("caption"), row.optString("username"),
+                    row.optString("category"), row.optInt("likes_count"), row.optInt("views_count"),
+                    row.optString("video_type").ifBlank { "short" }, creatorId
                 )
-            }
-        }
+            }.filterNot { it.id == selectedVideo.id },
+            session = session,
+            onClose = { profileWatchVideo = null },
+            onOpenCreator = null,
+            sameCreatorOnly = true
+        )
     }
     if (giftDialogOpen) {
         val giftOptions = listOf(
@@ -2312,6 +2412,9 @@ private fun NativeHome(
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val scope = rememberCoroutineScope()
     var category by remember { mutableStateOf("All") }
     var feedMode by remember { mutableStateOf("For You") }
     var search by remember { mutableStateOf("") }
@@ -2343,6 +2446,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2365,6 +2469,7 @@ private fun NativeHome(
                 }
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", session, 0)
                 "Long videos" -> NativeFeed.load(category, "long", session, 0)
+                "All videos" -> NativeFeed.load(category, session = session, offset = 0, allVideos = true)
                 "Discover", "For You" -> NativeFeed.load(category, session = session, offset = 0)
                 else -> NativeFeed.load(category, session = session, offset = 0)
             }
@@ -2395,6 +2500,7 @@ private fun NativeHome(
             val nextPage = when (feedMode) {
                 "Shorts", "Reels" -> NativeFeed.load(category, "short", current, feed.size)
                 "Long videos" -> NativeFeed.load(category, "long", current, feed.size)
+                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size, allVideos = true)
                 "Following", "Friends" -> current?.let { NativeFeed.loadFollowing(it, feed.size) } ?: emptyList()
                 else -> NativeFeed.load(category, session = current, offset = feed.size)
             }
@@ -2449,89 +2555,39 @@ private fun NativeHome(
     var expandedLongVideoId by remember { mutableStateOf<String?>(null) }
     val currentFeedVideo = visibleFeed.getOrNull(feedPagerState.currentPage)
     val currentVideoIsShort = currentFeedVideo?.type?.equals("short", true) == true
-    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null
+    val currentVideoIsLong = currentFeedVideo?.type?.equals("long", true) == true
+    val autoLandscapeLong = isLandscape && currentVideoIsLong
+    val shortsFullScreen = feedMode == "Shorts" || feedMode == "Reels" || currentVideoIsShort || expandedLongVideoId != null || autoLandscapeLong
     androidx.activity.compose.BackHandler(enabled = expandedLongVideoId != null) {
         expandedLongVideoId = null
     }
-    // Landscape + edge-to-edge playback for expanded long videos. The Activity
-    // handles orientation changes without recreation (see AndroidManifest).
-    DisposableEffect(expandedLongVideoId) {
-        val activity = activityContext
-        val window = activity?.window
-        if (expandedLongVideoId != null && activity != null) {
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    // Long videos follow the device orientation: landscape is immersive; portrait
+    // returns to the standard 16:9 player without locking the device orientation.
+    val landscapeLongVideoId = expandedLongVideoId ?: if (autoLandscapeLong) currentFeedVideo?.id else null
+    DisposableEffect(landscapeLongVideoId) {
+        val window = activityContext?.window
+        if (landscapeLongVideoId != null) {
             window?.let {
                 WindowCompat.getInsetsController(it, it.decorView).apply {
                     systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     hide(WindowInsetsCompat.Type.systemBars())
                 }
             }
-        } else if (activity != null) {
-            activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
             window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
         onDispose {
-            if (activity != null) {
-                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
-            }
+            window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
     }
 
     Scaffold(
-        topBar = {
-            if (!shortsFullScreen) {
-            TopAppBar(
-                title = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_title", "🌟 New Star"), fontWeight = FontWeight.Bold) },
-                actions = {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
-                            IconButton(onClick = { searchExpanded = !searchExpanded }) {
-                                Text(if (searchExpanded) "×" else "⌕", style = MaterialTheme.typography.headlineSmall)
-                            }
-                        }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
-                            TextButton(onClick = { onNavigate("Creator AI") }) { Text("AI Engine") }
-                        }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                listOf(
-                                    "My Profile" to "Profile",
-                                    "Settings" to "Settings",
-                                    "AI Engine" to "Creator AI",
-                                    "Help Center AI" to "Help Center",
-                                    "Upload Video" to "Upload",
-                                    "Inbox / Messages" to "Inbox",
-                                    "Notifications" to "Notifications",
-                                    "Wallet / Coins" to "Wallet",
-                                    "Offline Library" to "Offline Library",
-                                    "Creator Monetization Hub" to "Monetization",
-                                    "Fan Support" to "Fan Support",
-                                    "Campaigns & Brand Deals" to "Campaigns",
-                                    "About New Star" to "About",
-                                    "Contact & Support" to "Contact",
-                                    "Terms & Content Rules" to "Terms",
-                                    "Privacy Policy" to "Privacy",
-                                    "LIVE" to "Live",
-                                    "Gaming LIVE" to "Gaming"
-                                ).filter { item ->
-                                    item.second == "Settings" || (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
-                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
-                                    } ?: true)
-                                }.forEach { item ->
-                                    DropdownMenuItem(text = { Text(item.first) },
-                                        onClick = { menuExpanded = false; onNavigate(item.second) })
-                                }
-                            }
-                        }
-                    }
-                }
-            )
-            }
-        },
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {},
         bottomBar = {
-            NavigationBar {
+            if (!autoLandscapeLong) {
+                NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
@@ -2553,6 +2609,7 @@ private fun NativeHome(
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
                     NavigationBarItem(false, { onNavigate("Profile") }, icon = { Text("●") },
                         label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                }
                 }
             }
         }
@@ -2646,53 +2703,6 @@ private fun NativeHome(
                     }
                 }
             } else {
-            // One compact, transparent horizontal selector keeps more vertical
-            // room for the video. Feed tabs and categories share the same swipe row.
-            if (!shortsFullScreen) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                items(listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE", "All", "Comedy", "Music", "Gaming", "Tech", "Vlogs").filter { name ->
-                    name != "LIVE" || NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")
-                }) { name ->
-                    val isFeedTab = name in listOf("For You", "Following", "Shorts", "Reels", "Long videos", "Discover", "Friends", "LIVE")
-                    val selected = if (isFeedTab) feedMode == name else category == name
-                    Column(
-                        modifier = Modifier
-                            .clickable {
-                                if (name == "LIVE") onNavigate("Live")
-                                else if (isFeedTab) feedMode = name
-                                else category = name
-                            }
-                            .padding(horizontal = 2.dp, vertical = 3.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            name,
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            ),
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Box(
-                            Modifier
-                                .width(if (selected) 18.dp else 0.dp)
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                }
-            }
-            }
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
                 error != null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -2703,24 +2713,32 @@ private fun NativeHome(
                 visibleFeed.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     Text("इस खोज में कोई वीडियो नहीं मिला।")
                 }
-                else -> Box(Modifier.fillMaxSize()) {
+                else -> Column(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .background(androidx.compose.ui.graphics.Color.Black)
+                    ) {
                     VerticalPager(
                         state = feedPagerState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(
+                            top = if (currentVideoIsLong && !isLandscape) 156.dp else 0.dp
+                        ),
                         key = { page -> visibleFeed[page].id },
                         beyondViewportPageCount = 0
                     ) { page ->
                         val video = visibleFeed[page]
-                        val active = feedPagerState.currentPage == page &&
+                        val active = watchVideo == null && feedPagerState.currentPage == page &&
                             feedPagerState.isScrollInProgress.not()
-                        if (video.type.equals("long", true) && expandedLongVideoId == video.id) {
+                        if (video.type.equals("long", true) && (expandedLongVideoId == video.id || (isLandscape && feedPagerState.currentPage == page))) {
                             NativeVideoCard(
                                 video = video,
                                 session = session,
                                 isActive = active,
                                 immersive = true,
+                                hideImmersiveActions = isLandscape,
                                 onExitLongFullscreen = { expandedLongVideoId = null },
                                 onOpenCreator = onOpenCreator,
+                                onOpenWatch = { watchVideo = video },
                                 onVideoDeleted = { expandedLongVideoId = null; refresh++ },
                                 onVideoUpdated = { refresh++ },
                                 onNextVideo = if (page < visibleFeed.lastIndex) {
@@ -2728,15 +2746,12 @@ private fun NativeHome(
                                 } else null
                             )
                         } else if (video.type.equals("long", true)) {
-                            // YouTube-style landscape preview; tapping the player opens it edge-to-edge.
-                            // and its actions together instead of shrinking it inside a
-                            // full-height portrait player.
-                            Box(
-                                // Keep vertical swipes owned by VerticalPager; nested verticalScroll
-                                // prevented some long-video pages from moving upward.
-                                modifier = Modifier.fillMaxSize()
-                                    .padding(bottom = 24.dp),
-                                contentAlignment = androidx.compose.ui.Alignment.TopCenter
+                            // YouTube-style Long playback: preserve the encoded 16:9 frame
+                            // and keep the next videos visible below the player.
+                            Column(
+                                Modifier.fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .background(androidx.compose.ui.graphics.Color.Black)
                             ) {
                                 NativeVideoCard(
                                     video = video,
@@ -2745,12 +2760,60 @@ private fun NativeHome(
                                     immersive = false,
                                     onOpenLongFullscreen = { expandedLongVideoId = video.id },
                                     onOpenCreator = onOpenCreator,
+                                    onOpenWatch = { watchVideo = video },
                                     onVideoDeleted = { refresh++ },
-                                    onVideoUpdated = { refresh++ },
-                                    onNextVideo = if (page < visibleFeed.lastIndex) {
-                                        { scope.launch { feedPagerState.animateScrollToPage(page + 1) } }
-                                    } else null
+                                    onVideoUpdated = { refresh++ }
                                 )
+                                Text(
+                                    "Next videos",
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                visibleFeed.drop(page + 1).forEach { nextVideo ->
+                                    Row(
+                                        Modifier.fillMaxWidth()
+                                            .clickable { watchVideo = nextVideo }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            Modifier.size(width = 128.dp, height = 72.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            NativeVideoThumbnail(nextVideo)
+                                        }
+                                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                            Text(
+                                                nextVideo.caption.ifBlank { "New Star video" },
+                                                color = androidx.compose.ui.graphics.Color.White,
+                                                maxLines = 2,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                "@${nextVideo.username}",
+                                                color = androidx.compose.ui.graphics.Color.LightGray,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                            Text(
+                                                nextVideo.category,
+                                                color = androidx.compose.ui.graphics.Color.LightGray,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                                }
+                                if (page == visibleFeed.lastIndex) {
+                                    Text(
+                                        "अभी और वीडियो उपलब्ध नहीं हैं।",
+                                        modifier = Modifier.padding(16.dp),
+                                        color = androidx.compose.ui.graphics.Color.LightGray
+                                    )
+                                }
                             }
                         } else {
                             NativeVideoCard(
@@ -2761,10 +2824,110 @@ private fun NativeHome(
                                 fullScreenShorts = shortsFullScreen,
                                 onExitFullScreenShorts = { feedMode = "For You" },
                                 onOpenCreator = onOpenCreator,
+                                onOpenWatch = { watchVideo = video },
                                 onVideoDeleted = { refresh++ },
                                 onVideoUpdated = { refresh++ }
                             )
                         }
+                    }
+
+                    // Shorts keep their existing floating controls. Long portrait videos reserve
+                    // a clear header lane so these controls never cover the 16:9 picture.
+                    if (!autoLandscapeLong) {
+                    Row(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth().statusBarsPadding().height(56.dp)
+                            .padding(horizontal = 8.dp).zIndex(3f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Box {
+                            Image(painter = painterResource(id = R.drawable.newstar_launcher_foreground),
+                                contentDescription = "New Star menu",
+                                modifier = Modifier.size(44.dp).clickable { menuExpanded = true },
+                                contentScale = ContentScale.Fit)
+                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                listOf("My Profile" to "Profile", "Settings" to "Settings",
+                                    "AI Engine" to "AI Engine", "Help Center AI" to "Help Center",
+                                    "Upload Video" to "Upload", "Inbox / Messages" to "Inbox",
+                                    "Notifications" to "Notifications", "Wallet / Coins" to "Wallet",
+                                    "Offline Library" to "Offline Library", "Creator Monetization Hub" to "Monetization",
+                                    "Fan Support" to "Fan Support", "Campaigns & Brand Deals" to "Campaigns",
+                                    "About New Star" to "About", "Contact & Support" to "Contact",
+                                    "Terms & Content Rules" to "Terms", "Privacy Policy" to "Privacy",
+                                    "LIVE" to "Live", "Gaming LIVE" to "Gaming"
+                                ).filter { item -> item.second == "Settings" ||
+                                    (NativeRuntimeFeaturePolicy.featureForPage(item.second)?.let {
+                                        NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, it)
+                                    } ?: true)
+                                }.forEach { item ->
+                                    DropdownMenuItem(text = { Text(item.first) },
+                                        onClick = { menuExpanded = false; onNavigate(item.second) })
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
+                                IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                                    Text(if (searchExpanded) "×" else "⌕",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = androidx.compose.ui.graphics.Color.White)
+                                }
+                            }
+                            if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai")) {
+                                IconButton(onClick = { onNavigate("AI Engine") }) {
+                                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        Text("✦", style = MaterialTheme.typography.titleLarge,
+                                            color = androidx.compose.ui.graphics.Color.White)
+                                        Text("AI Engine", style = MaterialTheme.typography.labelSmall,
+                                            color = androidx.compose.ui.graphics.Color.White)
+                                    }
+                                }
+                            }
+                            IconButton(onClick = { onNavigate("Notifications") }) {
+                                Text("🔔", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    }
+                    LazyRow(
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                            .fillMaxWidth().statusBarsPadding().padding(top = 56.dp).zIndex(3f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(15.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        items(listOf("For You", "All videos", "Long videos", "Shorts") +
+                            listOf("Entertainment", "Comedy", "Music", "Gaming", "Technology", "Education",
+                                "Sports", "News", "Vlogs", "Travel", "Food", "Fashion", "Beauty", "Dance",
+                                "Art", "Photography", "Fitness", "Science", "Business", "Lifestyle", "DIY",
+                                "Animals", "Movies", "Animation", "Cars", "Podcasts", "Motivation") +
+                            listOf("Following", "Friends", "Discover") +
+                            (if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) listOf("LIVE") else emptyList())
+                        ) { name ->
+                            val isFeedMode = name in listOf("For You", "All videos", "Long videos", "Shorts",
+                                "Following", "Friends", "Discover", "LIVE")
+                            val selected = if (isFeedMode) feedMode == name else category.equals(name, true)
+                            Column(modifier = Modifier.clickable {
+                                if (name == "LIVE") onNavigate("Live")
+                                else if (isFeedMode) feedMode = name
+                                else {
+                                    category = name
+                                    if (feedMode == "Following" || feedMode == "Friends" ||
+                                        feedMode == "For You" || feedMode == "Discover") feedMode = "All videos"
+                                }
+                            }.padding(vertical = 3.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text(name, maxLines = 1, softWrap = false,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                        else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.94f))
+                                Spacer(Modifier.height(2.dp))
+                                Box(Modifier.width(if (selected) 18.dp else 0.dp).height(2.dp)
+                                    .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+                            }
+                        }
+                    }
                     }
                     if (loadingMore) {
                         Surface(
@@ -2790,10 +2953,44 @@ private fun NativeHome(
                             }
                         }
                     }
+                    }
                 }
             }
             }
         }
+    }
+    watchVideo?.let { selected ->
+        NativeWatchScreen(
+            video = selected,
+            recommendations = visibleFeed.filterNot { it.id == selected.id },
+            session = session,
+            onClose = { watchVideo = null },
+            onOpenCreator = onOpenCreator,
+            sameCreatorOnly = false,
+            onLoadMore = {
+                if (canLoadMore && !loadingMore) {
+                    loadingMore = true
+                    scope.launch {
+                        try {
+                            val current = session
+                            val nextPage = when (feedMode) {
+                                "Shorts", "Reels" -> NativeFeed.load(category, "short", current, feed.size)
+                                "Long videos" -> NativeFeed.load(category, "long", current, feed.size)
+                                "All videos" -> NativeFeed.load(category, session = current, offset = feed.size, allVideos = true)
+                                "Following", "Friends" -> current?.let { NativeFeed.loadFollowing(it, feed.size) } ?: emptyList()
+                                else -> NativeFeed.load(category, session = current, offset = feed.size)
+                            }
+                            val existingIds = feed.asSequence().map { it.id }.toHashSet()
+                            val uniqueNext = nextPage.filterNot { it.id in existingIds }
+                            feed = feed + uniqueNext
+                            canLoadMore = nextPage.size >= NativeFeed.PAGE_SIZE && uniqueNext.isNotEmpty()
+                        } catch (e: Exception) {
+                            pageError = e.message ?: "अगले वीडियो लोड नहीं हो सके।"
+                        } finally { loadingMore = false }
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -2809,8 +3006,12 @@ private fun NativeVideoCard(
     onOpenLongFullscreen: (() -> Unit)? = null,
     onExitLongFullscreen: (() -> Unit)? = null,
     showPlayerControls: Boolean = true,
+    profileShortOverlay: Boolean = false,
     onNextVideo: (() -> Unit)? = null,
     onOpenVideoFullscreen: (() -> Unit)? = null,
+    onOpenWatch: (() -> Unit)? = null,
+    watchCompact: Boolean = false,
+    hideImmersiveActions: Boolean = false,
     onOpenCreator: ((String) -> Unit)? = null,
     onVideoDeleted: (() -> Unit)? = null,
     onVideoUpdated: (() -> Unit)? = null
@@ -3038,7 +3239,7 @@ private fun NativeVideoCard(
     var playbackProgress by remember(video.id) { mutableFloatStateOf(0f) }
     var playbackDuration by remember(video.id) { mutableLongStateOf(0L) }
     var playbackPlaying by remember(video.id) { mutableStateOf(false) }
-    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(true) }
+    var longPlayerControlsVisible by remember(video.id) { mutableStateOf(immersive || profileShortOverlay) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
     val playerCreation = remember(video.url, offlineSaved, playerRetry) {
@@ -3080,8 +3281,12 @@ private fun NativeVideoCard(
         } else {
             val listener = object : androidx.media3.common.Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    // Stop this video's playback immediately when its media source fails.
+                    // Keep the creator's post/account untouched; only this player instance stops.
+                    player.playWhenReady = false
+                    player.pause()
                     playerError = error.localizedMessage
-                        ?: "वीडियो चल नहीं सका। नेटवर्क जाँचकर दोबारा कोशिश करें।"
+                        ?: "वीडियो सोर्स उपलब्ध नहीं है। यह वीडियो रोक दिया गया है।"
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == androidx.media3.common.Player.STATE_READY) playerError = null
@@ -3119,9 +3324,8 @@ private fun NativeVideoCard(
             playerError = error.localizedMessage ?: "वीडियो प्लेयर शुरू नहीं हो सका।"
         }
     }
-    LaunchedEffect(exoPlayer, immersive, video.type) {
+    LaunchedEffect(exoPlayer) {
         val player = exoPlayer ?: return@LaunchedEffect
-        if (!video.type.equals("long", true)) return@LaunchedEffect
         while (true) {
             val duration = player.duration.takeIf { it > 0L } ?: 0L
             playbackDuration = duration
@@ -3141,8 +3345,9 @@ private fun NativeVideoCard(
         modifier = if (immersive) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (immersive) androidx.compose.ui.graphics.Color.Black
-                else MaterialTheme.colorScheme.surfaceVariant
+            // Keep the player surround black; never show a second theme-colored card
+            // behind a 16:9 video when the feed viewport is taller than the video.
+            containerColor = androidx.compose.ui.graphics.Color.Black
         )
     ) {
         Column(modifier = if (immersive) Modifier.fillMaxSize() else Modifier) {
@@ -3151,7 +3356,9 @@ private fun NativeVideoCard(
                 modifier = if (immersive) {
                     Modifier.fillMaxSize()
                 } else {
-                    Modifier.fillMaxWidth().aspectRatio(if (video.type.equals("long", true)) 16f / 9f else videoAspectRatio)
+                    Modifier.fillMaxWidth().aspectRatio(
+                        if (watchCompact || video.type.equals("long", true)) 16f / 9f else videoAspectRatio
+                    )
                 }
             ) {
                 if (exoPlayer != null) {
@@ -3160,7 +3367,7 @@ private fun NativeVideoCard(
                         factory = { ctx -> PlayerView(ctx).apply {
                             player = exoPlayer
                             // Feed swipes should not be intercepted by playback controls.
-                            useController = showPlayerControls && !immersive && !video.type.equals("long", true)
+                            useController = false
                             // Shorts fill the portrait viewport; expanded landscape videos
                             // retain their complete 16:9 frame without cropping.
                             resizeMode = if (immersive && !video.type.equals("long", true))
@@ -3169,7 +3376,7 @@ private fun NativeVideoCard(
                         } },
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
-                            view.useController = showPlayerControls && !immersive && !video.type.equals("long", true)
+                            view.useController = false
                             // Fill the portrait Shorts viewport; fit long videos in landscape.
                             view.resizeMode = if (immersive && !video.type.equals("long", true))
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -3182,66 +3389,98 @@ private fun NativeVideoCard(
                             color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                if (video.type.equals("long", true) && exoPlayer != null) {
+                if (exoPlayer != null) {
+                    // One tap reveals compact controls on both Shorts and Long videos.
+                    // Only Long videos use double-tap to enter/exit landscape fullscreen.
                     Box(
-                        Modifier.fillMaxSize().pointerInput(video.id, immersive) {
-                            androidx.compose.foundation.gestures.detectTapGestures(
+                        Modifier.fillMaxSize().pointerInput(video.id, immersive, video.type) {
+                            detectTapGestures(
                                 onTap = { longPlayerControlsVisible = !longPlayerControlsVisible },
                                 onDoubleTap = {
-                                    if (immersive) {
+                                    if (video.type.equals("long", true)) {
                                         longPlayerControlsVisible = true
-                                        onExitLongFullscreen?.invoke()
+                                        if (immersive) onExitLongFullscreen?.invoke()
+                                        else onOpenLongFullscreen?.invoke()
                                     } else {
-                                        longPlayerControlsVisible = true
-                                        onOpenLongFullscreen?.invoke()
+                                        onOpenVideoFullscreen?.invoke()
                                     }
                                 }
                             )
                         }
                     )
-                } else if (!immersive && onOpenVideoFullscreen != null) {
-                    Box(Modifier.fillMaxSize().clickable { onOpenVideoFullscreen() })
                 }
-                if (immersive && longPlayerControlsVisible &&
-                    video.type.equals("long", true) && exoPlayer != null) {
+                if (longPlayerControlsVisible && exoPlayer != null) {
                     val duration = playbackDuration
                     val elapsed = (duration * playbackProgress).toLong()
                     fun dockTime(ms: Long): String {
                         val seconds = ms.coerceAtLeast(0L) / 1000L
                         return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
                     }
-                    Surface(
+                    // Minimal transparent controls: keep the video visible, with only
+                    // small playback actions and a hairline seek indicator.
+                    Row(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                            .fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(14.dp)
+                            .fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 9.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        Box(
+                            Modifier.size(22.dp).clickable {
+                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                playbackPlaying = exoPlayer.isPlaying
+                            },
+                            contentAlignment = androidx.compose.ui.Alignment.Center
                         ) {
-                            IconButton(onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }) {
-                                Text(if (playbackPlaying) "Ⅱ" else "▶", color = androidx.compose.ui.graphics.Color.White)
+                            Text(if (playbackPlaying) "Ⅱ" else "▶",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text("${dockTime(elapsed)} / ${dockTime(duration)}",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        if (onNextVideo != null) {
+                            Box(
+                                Modifier.size(22.dp).clickable(onClick = onNextVideo),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                Text("⏭", color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
-                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }) {
-                                Text("−10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (onOpenLongFullscreen != null || onExitLongFullscreen != null) {
+                            Box(
+                                Modifier.size(22.dp).clickable {
+                                    if (immersive) onExitLongFullscreen?.invoke()
+                                    else onOpenLongFullscreen?.invoke()
+                                },
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                Text("⛶", color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelMedium)
                             }
-                            Slider(modifier = Modifier.weight(1f), value = playbackProgress, onValueChange = { value ->
-                                playbackProgress = value
-                                if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
-                            })
-                            IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(duration.takeIf { it > 0L } ?: Long.MAX_VALUE)) }) {
-                                Text("+10", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (onNextVideo != null) {
-                                IconButton(onClick = onNextVideo) {
-                                    Text("⏭", color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                    Box(
+                        Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                            .fillMaxWidth().padding(bottom = 1.dp)
+                            .height(2.dp)
+                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.38f))
+                            .pointerInput(duration) {
+                                detectTapGestures { tap ->
+                                    if (duration > 0L && size.width > 0) {
+                                        val fraction = (tap.x / size.width).coerceIn(0f, 1f)
+                                        playbackProgress = fraction
+                                        exoPlayer.seekTo((duration * fraction).toLong())
+                                    }
                                 }
                             }
-                            Text("${dockTime(elapsed)}/${dockTime(duration)}", color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(playbackProgress.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
                     }
                 }
                 if (playerError != null) {
@@ -3344,34 +3583,16 @@ private fun NativeVideoCard(
                     }
                 }
             }
-            if (immersive) {
-                if (fullScreenShorts && onExitFullScreenShorts != null) {
-                    Surface(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        TextButton(onClick = onExitFullScreenShorts) {
-                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                    }
-                }
-                if (!fullScreenShorts && video.type.equals("long", true) && onExitLongFullscreen != null) {
-                    Surface(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart).padding(12.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        TextButton(onClick = onExitLongFullscreen) {
-                            Text("‹ Back", color = androidx.compose.ui.graphics.Color.White)
-                        }
-                    }
-                }
+            if ((immersive || profileShortOverlay) && !hideImmersiveActions) {
                 // Shorts-style overlay: keep the video edge-to-edge and place
                 // real actions on top of the video instead of below a clipped player.
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = if (fullScreenShorts || onExitLongFullscreen != null) 24.dp else 92.dp),
+                        .padding(
+                            end = 8.dp,
+                            bottom = if (profileShortOverlay && !immersive) 8.dp
+                                else if (fullScreenShorts || onExitLongFullscreen != null) 24.dp else 92.dp
+                        ),
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3584,6 +3805,17 @@ private fun NativeVideoCard(
                             }
                         }
                     ) { Text("↗") }
+                    TextButton(
+                        onClick = {
+                            try {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("New Star video", shareUrl))
+                                Toast.makeText(context, "Video link कॉपी हो गया।", Toast.LENGTH_SHORT).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(context, e.message ?: "Link कॉपी नहीं हुआ।", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ) { Text("🔗", color = androidx.compose.ui.graphics.Color.White) }
                 }
                 Column(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart)
@@ -3604,6 +3836,9 @@ private fun NativeVideoCard(
                     }
                     if (video.caption.isNotBlank()) {
                         Text(video.caption, color = androidx.compose.ui.graphics.Color.White, maxLines = 3)
+                    }
+                    if (onOpenWatch != null) TextButton(onClick = onOpenWatch) {
+                        Text("▶ Watch", color = androidx.compose.ui.graphics.Color.White)
                     }
                     if (likeError != null) Text(likeError.orEmpty(), color = androidx.compose.ui.graphics.Color.White,
                         style = MaterialTheme.typography.labelSmall)
@@ -3646,31 +3881,7 @@ private fun NativeVideoCard(
                 }
             }
             }
-            if (!immersive && video.type.equals("long", true) && exoPlayer != null) {
-                val duration = playbackDuration
-                val elapsed = (duration * playbackProgress).toLong()
-                fun timeLabel(ms: Long): String {
-                    val seconds = ms.coerceAtLeast(0L) / 1000L
-                    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    Slider(
-                        modifier = Modifier.weight(1f),
-                        value = playbackProgress,
-                        onValueChange = { value ->
-                            playbackProgress = value
-                            if (duration > 0L) exoPlayer.seekTo((duration * value).toLong())
-                        }
-                    )
-                    Text("${timeLabel(elapsed)} / ${timeLabel(duration)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-            if (!immersive) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            if (!immersive && !profileShortOverlay) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
                 if (video.caption.isNotBlank()) {
                     Text(
                         video.caption,
@@ -3679,6 +3890,7 @@ private fun NativeVideoCard(
                     )
                     Spacer(Modifier.height(10.dp))
                 }
+                if (onOpenWatch != null) TextButton(onClick = onOpenWatch) { Text("▶ Watch with recommendations") }
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Row(
                         modifier = Modifier.weight(1f)
@@ -3900,7 +4112,29 @@ private fun NativeVideoCard(
                                 commentError = e.message ?: "Comments लोड नहीं हुए।"
                             }
                         }
-                    }) { Text("Comments") }
+                    }) { Text("Comment") }
+                    TextButton(
+                        enabled = session != null && !giftBusy,
+                        onClick = {
+                            giftDialogOpen = true
+                            giftBalance = -1
+                            giftMessage = null
+                            val current = session ?: return@TextButton
+                            scope.launch {
+                                try {
+                                    val result = NativeSupabase.invokeFunction(
+                                        "video-gift", JSONObject().put("action", "balance"), current
+                                    )
+                                    if (!result.optBoolean("success")) {
+                                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
+                                    }
+                                    giftBalance = result.optInt("balance", 0)
+                                } catch (e: Exception) {
+                                    giftMessage = e.message ?: "Wallet balance लोड नहीं हुआ।"
+                                }
+                            }
+                        }
+                    ) { Text("🎁 Gift") }
                     TextButton(
                         onClick = {
                             val shareText = buildString {
@@ -3989,28 +4223,6 @@ private fun NativeVideoCard(
                             }
                         ) { Text("Block creator") }
                     }
-                    TextButton(
-                        enabled = session != null && !giftBusy,
-                        onClick = {
-                            giftDialogOpen = true
-                            giftBalance = -1
-                            giftMessage = null
-                            val current = session ?: return@TextButton
-                            scope.launch {
-                                try {
-                                    val result = NativeSupabase.invokeFunction(
-                                        "video-gift", JSONObject().put("action", "balance"), current
-                                    )
-                                    if (!result.optBoolean("success")) {
-                                        throw IllegalStateException(result.optString("error", "Wallet balance नहीं मिला।"))
-                                    }
-                                    giftBalance = result.optInt("balance", 0)
-                                } catch (e: Exception) {
-                                    giftMessage = e.message ?: "Wallet balance लोड नहीं हुआ।"
-                                }
-                            }
-                        }
-                    ) { Text("🎁 Gift") }
                 }
             }
         }
@@ -4657,6 +4869,131 @@ private fun NativeVideoCard(
     }
 }
 
+
+@Composable
+private fun NativeVideoThumbnail(video: NativeVideo) {
+    var bitmap by remember(video.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(video.id, video.url) {
+        bitmap = withContext(Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(video.url, HashMap<String, String>())
+                retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) {
+                null
+            } finally {
+                try { retriever.release() } catch (_: Exception) { }
+            }
+        }
+    }
+    if (bitmap != null) {
+        AsyncImage(
+            model = bitmap,
+            contentDescription = "Video thumbnail",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Text(if (video.type.equals("short", true)) "▶ SHORT" else "▶ VIDEO")
+        }
+    }
+}
+
+@Composable
+private fun NativeWatchScreen(
+    video: NativeVideo,
+    recommendations: List<NativeVideo>,
+    session: NativeSession?,
+    onClose: () -> Unit,
+    onOpenCreator: ((String) -> Unit)? = null,
+    sameCreatorOnly: Boolean,
+    onLoadMore: () -> Unit = {}
+) {
+    var selected by remember(video.id) { mutableStateOf(video) }
+    var manuallyExpanded by remember(selected.id) { mutableStateOf(false) }
+    val watchConfiguration = LocalConfiguration.current
+    val watchLandscape = watchConfiguration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val expanded = selected.type.equals("short", true) || watchLandscape || manuallyExpanded
+    val related = remember(selected.id, recommendations, sameCreatorOnly) {
+        recommendations.filterNot { it.id == selected.id }
+            .let { rows -> if (sameCreatorOnly) rows.filter { it.userId == selected.userId } else rows }
+    }
+    val relatedListState = rememberLazyListState()
+    LaunchedEffect(relatedListState, related.size) {
+        androidx.compose.runtime.snapshotFlow {
+            relatedListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        }.collect { lastVisible ->
+            if (related.isNotEmpty() && lastVisible >= related.size - 3) onLoadMore()
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = true) {
+        if (expanded && !watchLandscape && !selected.type.equals("short", true)) manuallyExpanded = false else onClose()
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onClose) { Text("‹ Back") }
+                Text("Watch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (expanded) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black)) {
+                    NativeVideoCard(
+                        video = selected, session = session, isActive = true, immersive = true,
+                        fullScreenShorts = true,
+                        onExitFullScreenShorts = { manuallyExpanded = false },
+                        onExitLongFullscreen = { manuallyExpanded = false },
+                        onOpenCreator = onOpenCreator
+                    )
+                }
+            } else {
+                // Keep the active player pinned above the scrolling recommendations.
+                NativeVideoCard(
+                    video = selected, session = session, isActive = true, immersive = false,
+                    watchCompact = true,
+                    onOpenLongFullscreen = { manuallyExpanded = true },
+                    onOpenCreator = onOpenCreator
+                )
+                Text(if (sameCreatorOnly) "More videos from this creator" else "More videos",
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                LazyColumn(
+                    state = relatedListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(related, key = { "related-${it.id}" }) { item ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selected = item; manuallyExpanded = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(width = 128.dp, height = 76.dp).clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                                NativeVideoThumbnail(item)
+                            }
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(item.caption.ifBlank { "New Star video" }, maxLines = 2,
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("@${item.username}", style = MaterialTheme.typography.labelSmall)
+                                Text(item.category, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    if (related.isEmpty()) item { Text("अभी और वीडियो उपलब्ध नहीं हैं।", Modifier.padding(16.dp)) }
+                }
+            }
+        }
+    }
+}
+
 private object NativeFeed {
     private suspend fun blockedCreatorIds(session: NativeSession?): Set<String> {
         if (session == null) return emptySet()
@@ -4708,7 +5045,8 @@ private object NativeFeed {
         category: String,
         videoType: String? = null,
         session: NativeSession? = null,
-        offset: Int = 0
+        offset: Int = 0,
+        allVideos: Boolean = false
     ): List<NativeVideo> = withContext(Dispatchers.IO) {
         val safeOffset = offset.coerceAtLeast(0)
         val args = JSONObject().put("p_limit", PAGE_SIZE).put("p_offset", safeOffset)
@@ -4717,24 +5055,31 @@ private object NativeFeed {
         var sourceRows = emptyList<JSONObject>()
         var rpcFailure: Exception? = null
 
-        try {
-            val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
-                ?: throw IllegalStateException("Feed response invalid.")
-            sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
-        } catch (error: Exception) {
-            rpcFailure = error
+        // Shorts and Long videos must be strictly separated at the database query.
+        // The recommendation RPC can return mixed types, so typed tabs use the
+        // direct, paginated REST query with video_type=eq.<type>.
+        if (videoType.isNullOrBlank() && category == "All" && !allVideos) {
+            try {
+                val response = post("$API_BASE/rest/v1/rpc/get_recommended_video_feed", args, session) as? JSONArray
+                    ?: throw IllegalStateException("Feed response invalid.")
+                sourceRows = (0 until response.length()).mapNotNull { response.optJSONObject(it) }
+            } catch (error: Exception) {
+                rpcFailure = error
+            }
         }
 
-        // Match the web feed's recovery path: a failed or empty recommendation RPC
-        // falls back to published, public, all-audience videos instead of blanking Home.
-        if (sourceRows.isEmpty()) {
+        // A typed tab always uses a server-side type filter. The same direct query
+        // remains the recovery path for an unavailable or empty recommendation RPC.
+        if (!videoType.isNullOrBlank() || sourceRows.isEmpty()) {
             val fields = "id,caption,username,category,likes_count,views_count,video_type,user_id,created_at"
             val filters = "&or=${Uri.encode("(processing_status.eq.published,processing_status.is.null)")}" +
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
-                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}"
+                "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}" +
+                (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}") +
+                (if (category == "All") "" else "&category=eq.${Uri.encode(category)}")
             try {
                 val direct = NativeSupabase.get(
-                    "/rest/v1/videos?select=$fields$filters&order=created_at.desc&limit=$PAGE_SIZE&offset=$safeOffset",
+                    "/rest/v1/videos?select=$fields$filters&order=created_at.desc,id.desc&limit=$PAGE_SIZE&offset=$safeOffset",
                     session
                 )
                 sourceRows = (0 until direct.length()).mapNotNull { direct.optJSONObject(it) }
@@ -4742,7 +5087,7 @@ private object NativeFeed {
                         val matchesCategory = category == "All" ||
                             row.optString("category").equals(category, ignoreCase = true)
                         val type = row.optString("video_type").ifBlank { "short" }
-                        val matchesType = videoType == null || type.equals(videoType, ignoreCase = true)
+                        val matchesType = videoType.isNullOrBlank() || type.equals(videoType, ignoreCase = true)
                         matchesCategory && matchesType
                     }
             } catch (directError: Exception) {

@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 @Composable
 internal fun NativeInboxVoiceInputButton(
     enabled: Boolean,
+    stopSignal: Int = 0,
     onRecognized: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -45,7 +46,17 @@ internal fun NativeInboxVoiceInputButton(
     val handler = remember { Handler(Looper.getMainLooper()) }
     val available = remember(context) { SpeechRecognizer.isRecognitionAvailable(context) }
     val recognizer = remember(context, available) {
-        if (available) SpeechRecognizer.createSpeechRecognizer(context) else null
+        if (!available) null else runCatching {
+            // Prefer Android on-device recognition where supported; it avoids handing
+            // speech to a cloud recognizer and generally avoids its start/stop chimes.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            ) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+        }.getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
     }
 
     lateinit var startRecognition: () -> Unit
@@ -93,6 +104,17 @@ internal fun NativeInboxVoiceInputButton(
         } else {
             sessionActive = false
             status = "Voice typing के लिए Microphone permission चाहिए।"
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(stopSignal) {
+        if (stopSignal > 0) {
+            sessionActive = false
+            handler.removeCallbacksAndMessages(null)
+            // cancel() closes the microphone immediately without waiting for another speech segment.
+            runCatching { recognizer?.cancel() }
+            listening = false
+            status = "Voice typing रोक दी गई।"
         }
     }
 

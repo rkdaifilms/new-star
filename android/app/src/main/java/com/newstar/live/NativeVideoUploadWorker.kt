@@ -29,17 +29,25 @@ object NativeVideoUploadWork {
 
     fun uniqueName(userId: String): String = NativeVideoUploadPolicy.uniqueWorkName(userId)
 
-    internal fun validateVideoDuration(context: Context, uri: Uri): String {
+    internal fun validateVideoDuration(
+        context: Context,
+        uri: Uri,
+        aspectRatioSetting: String = "auto"
+    ): String {
         val retriever = MediaMetadataRetriever()
-        val durationSeconds = try {
+        val metadata = try {
             retriever.setDataSource(context, uri)
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: throw IllegalArgumentException("Video duration पढ़ी नहीं जा सकी।")
-            durationMs / 1000.0
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            Triple(durationMs / 1000.0, width, height)
         } finally {
             retriever.release()
         }
-        return NativeVideoUploadPolicy.videoTypeForDuration(durationSeconds)
+        return NativeVideoUploadPolicy.videoTypeForMetadata(
+            metadata.first, metadata.second, metadata.third, aspectRatioSetting
+        )
     }
 
     fun enqueue(
@@ -55,7 +63,8 @@ object NativeVideoUploadWork {
         mediaKind: String,
         affiliateLink: String,
         location: String?,
-        locationVisibility: String
+        locationVisibility: String,
+        aspectRatioSetting: String = "auto"
     ): UUID {
         val data = Data.Builder()
             .putString(KEY_URI, uri.toString())
@@ -70,6 +79,7 @@ object NativeVideoUploadWork {
             .putString(KEY_AFFILIATE, NativeVideoUploadPolicy.bounded(affiliateLink, NativeVideoUploadPolicy.MAX_AFFILIATE_LENGTH))
             .putString(KEY_LOCATION, location?.let { NativeVideoUploadPolicy.bounded(it, NativeVideoUploadPolicy.MAX_LOCATION_LENGTH) })
             .putString(KEY_LOCATION_VISIBILITY, locationVisibility)
+            .putString(KEY_ASPECT_RATIO_SETTING, aspectRatioSetting)
             .build()
         val request = OneTimeWorkRequestBuilder<NativeVideoUploadWorker>()
             .setInputData(data)
@@ -151,6 +161,7 @@ object NativeVideoUploadWork {
     internal const val KEY_AFFILIATE = "affiliate_link"
     internal const val KEY_LOCATION = "location_json"
     internal const val KEY_LOCATION_VISIBILITY = "location_visibility"
+    internal const val KEY_ASPECT_RATIO_SETTING = "aspect_ratio_setting"
     private const val NOTIFICATION_ID = 7318
 }
 
@@ -182,7 +193,10 @@ class NativeVideoUploadWorker(
         setProgress(workDataOf("progress" to 0, "message" to latestMessage))
 
         return try {
-            NativeVideoUploadWork.validateVideoDuration(applicationContext, uri)
+            NativeVideoUploadWork.validateVideoDuration(
+                applicationContext, uri,
+                inputData.getString(NativeVideoUploadWork.KEY_ASPECT_RATIO_SETTING) ?: "auto"
+            )
             NativeVideoUploader.upload(
                 applicationContext,
                 uri,
@@ -197,6 +211,7 @@ class NativeVideoUploadWorker(
                 inputData.getString(NativeVideoUploadWork.KEY_AFFILIATE).orEmpty(),
                 location,
                 inputData.getString(NativeVideoUploadWork.KEY_LOCATION_VISIBILITY) ?: "public",
+                inputData.getString(NativeVideoUploadWork.KEY_ASPECT_RATIO_SETTING) ?: "auto",
                 onProgress = { value ->
                     latestProgress = value.coerceIn(0, 100)
                     latestMessage = "वीडियो upload हो रहा है: $latestProgress%"

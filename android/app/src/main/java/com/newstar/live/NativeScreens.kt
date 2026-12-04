@@ -29,6 +29,11 @@ import android.webkit.MimeTypeMap
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Handler
+import android.os.Looper
+import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -38,6 +43,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -120,62 +127,541 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
     var signup by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf("form") }
+    var recoverySession by remember { mutableStateOf<NativeSession?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var revealPassword by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
+    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
+    val muted = androidx.compose.ui.graphics.Color(0xFFC9BCEB)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = ink,
+        unfocusedTextColor = ink,
+        cursorColor = gold,
+        focusedBorderColor = gold,
+        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+        focusedLabelColor = gold,
+        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
+        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
+        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+    )
+    val background = androidx.compose.ui.graphics.Brush.linearGradient(
+        listOf(
+            androidx.compose.ui.graphics.Color(0xFF080D24),
+            androidx.compose.ui.graphics.Color(0xFF241044),
+            androidx.compose.ui.graphics.Color(0xFF101A3A),
+            androidx.compose.ui.graphics.Color(0xFF090D20)
+        )
+    )
+
+    if (step == "recovery_password" && recoverySession != null) {
+        NativePasswordRecoveryScreen(recoverySession!!) {
+            val verifiedSession = recoverySession!!
+            recoverySession = null
+            onSignedIn(verifiedSession)
+        }
+        return
+    }
+
+    Box(Modifier.fillMaxSize().background(background)) {
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(12.dp).size(210.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(pink.copy(alpha = .24f), androidx.compose.ui.graphics.Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier.align(Alignment.BottomStart).padding(4.dp).size(230.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(gold.copy(alpha = .17f), androidx.compose.ui.graphics.Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = true,
+                enter = androidx.compose.animation.fadeIn(tween(550)) +
+                    androidx.compose.animation.scaleIn(initialScale = .82f, animationSpec = tween(650))
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(100.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold, pink)),
+                                RoundedCornerShape(30.dp)
+                            )
+                            .padding(2.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        androidx.compose.ui.graphics.Color(0xFF38235F),
+                                        androidx.compose.ui.graphics.Color(0xFF101B3A)
+                                    )
+                                ),
+                                RoundedCornerShape(28.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "✦",
+                            color = gold,
+                            fontSize = 68.sp,
+                            modifier = Modifier.graphicsLayer(shadowElevation = 22f)
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Welcome to New Star",
+                        color = ink,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                    )
+                    Text("Create • Connect • Shine", color = muted)
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color(0xE52C2450),
+                                androidx.compose.ui.graphics.Color(0xE8141B38)
+                            )
+                        ),
+                        RoundedCornerShape(28.dp)
+                    )
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (step == "form") {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(
+                                androidx.compose.ui.graphics.Color(0xFF11152F),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .padding(4.dp)
+                    ) {
+                        listOf(false, true).forEach { tab ->
+                            Box(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        if (signup == tab) {
+                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold, pink))
+                                        } else {
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                listOf(
+                                                    androidx.compose.ui.graphics.Color.Transparent,
+                                                    androidx.compose.ui.graphics.Color.Transparent
+                                                )
+                                            )
+                                        }
+                                    )
+                                    .clickable(enabled = !busy) {
+                                        signup = tab
+                                        message = ""
+                                        confirmPassword = ""
+                                    }
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    if (tab) "Sign Up" else "Login",
+                                    color = if (signup == tab) {
+                                        androidx.compose.ui.graphics.Color(0xFF24152F)
+                                    } else ink,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        if (signup) "अपना नया अकाउंट बनाएँ" else "अपने अकाउंट में वापस आएँ",
+                        color = ink,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    if (!referrerId.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("आपको New Star invite link से आमंत्रित किया गया है।", color = muted)
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.trimStart() },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Email address") },
+                        singleLine = true,
+                        enabled = !busy,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(15.dp)
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (signup) "Password (कम से कम 8 अक्षर)" else "Password") },
+                        singleLine = true,
+                        enabled = !busy,
+                        colors = fieldColors,
+                        visualTransformation = if (revealPassword) {
+                            androidx.compose.ui.text.input.VisualTransformation.None
+                        } else {
+                            androidx.compose.ui.text.input.PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            TextButton(onClick = { revealPassword = !revealPassword }) {
+                                Text(if (revealPassword) "Hide" else "Show", color = gold)
+                            }
+                        },
+                        shape = RoundedCornerShape(15.dp)
+                    )
+                    if (signup) {
+                        Spacer(Modifier.height(9.dp))
+                        OutlinedTextField(
+                            value = confirmPassword,
+                            onValueChange = { confirmPassword = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Confirm Password") },
+                            singleLine = true,
+                            enabled = !busy,
+                            colors = fieldColors,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(15.dp)
+                        )
+                    } else {
+                        TextButton(
+                            enabled = !busy && email.contains("@"),
+                            onClick = {
+                                busy = true
+                                message = ""
+                                scope.launch {
+                                    try {
+                                        NativeSupabase.sendPasswordRecovery(email.trim())
+                                        step = "recovery_otp"
+                                        otp = ""
+                                        message = "अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "Password reset OTP नहीं भेजा जा सका।"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text("Forgot Password?", color = gold) }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    if (signup) {
+                                        val result = NativeSupabase.signUp(email.trim(), password, referrerId)
+                                        if (result.optString("access_token").isNotBlank()) {
+                                            message = "Supabase में Email confirmation और 6-digit OTP template चालू करें।"
+                                        } else {
+                                            step = "signup_otp"
+                                            otp = ""
+                                            message = "OTP आपके Email पर भेज दिया गया है।"
+                                        }
+                                    } else {
+                                        onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
+                                    }
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Authentication पूरी नहीं हुई।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy && email.contains("@") &&
+                            if (signup) password.length >= 8 && password == confirmPassword
+                            else password.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = gold,
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 10.dp,
+                            pressedElevation = 2.dp
+                        )
+                    ) {
+                        Text(
+                            if (busy) "कृपया प्रतीक्षा करें…"
+                            else if (signup) "✦  Create Account" else "✦  Login",
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                            fontSize = 16.sp
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                message = ""
+                                scope.launch {
+                                    try {
+                                        onSignedIn(onGoogleSignIn())
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "Google Login पूरा नहीं हो सका।"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ink)
+                    ) {
+                        Text("Continue with Google", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
+                } else {
+                    Text(
+                        if (step == "signup_otp") "Email OTP सत्यापित करें" else "Password Reset OTP",
+                        color = ink,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("6 अंकों का कोड $email पर भेजा गया है। अपना Email inbox देखें।", color = muted)
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = otp,
+                        onValueChange = { otp = it.filter(Char::isDigit).take(6) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("6-digit OTP") },
+                        singleLine = true,
+                        enabled = !busy,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(15.dp)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        enabled = !busy && otp.length == 6,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(15.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = gold,
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                        ),
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    if (step == "signup_otp") {
+                                        NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
+                                        password = ""
+                                        confirmPassword = ""
+                                        signup = false
+                                        step = "form"
+                                        otp = ""
+                                        message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
+                                    } else {
+                                        recoverySession = NativeSupabase.verifyEmailOtp(
+                                            context, email, otp, "recovery", persistSession = true
+                                        )
+                                        step = "recovery_password"
+                                    }
+                                } catch (e: Exception) {
+                                    message = e.message ?: "OTP सत्यापित नहीं हुआ। नया कोड मँगाकर फिर कोशिश करें।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text(if (busy) "जाँच हो रही है…" else "Verify OTP") }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    if (step == "signup_otp") NativeSupabase.sendSignupOtp(email)
+                                    else NativeSupabase.sendPasswordRecovery(email)
+                                    message = "नया OTP भेज दिया गया है। Inbox और Spam folder जाँचें।"
+                                } catch (e: Exception) {
+                                    message = e.message ?: "अभी OTP दोबारा नहीं भेजा जा सका।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("Resend OTP", color = gold) }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            step = "form"
+                            otp = ""
+                            message = ""
+                        }
+                    ) { Text("← वापस जाएँ", color = muted) }
+                }
+
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(message, color = if (message.contains("नहीं")) pink else muted)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("NEW STAR  •  YOUR CREATOR COMMUNITY", color = muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+fun NativePasswordRecoveryScreen(
+    session: NativeSession,
+    onPasswordSaved: () -> Unit
+) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
-        if (!referrerId.isNullOrBlank()) {
-            Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
-        Spacer(Modifier.height(12.dp))
-        Button(
-            enabled = !busy && email.contains("@") && password.length >= 6,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                busy = true
-                message = ""
-                scope.launch {
-                    try {
-                        if (signup) {
-                            val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                            if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
-                            val access = result.optString("access_token")
-                            if (access.isBlank()) message = "Account बन गया। Email confirmation के बाद Login करें।"
-                            else {
-                                val user = result.optJSONObject("user") ?: JSONObject()
-                                val session = NativeSession(access, result.optString("refresh_token"),
-                                    System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
-                                    user.optString("id"), user.optString("email", email.trim()))
-                                NativeSessionStore.save(context, session)
-                                onSignedIn(session)
+    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
+    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
+
+    Box(
+        Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(
+                    androidx.compose.ui.graphics.Color(0xFF080D24),
+                    androidx.compose.ui.graphics.Color(0xFF241044),
+                    androidx.compose.ui.graphics.Color(0xFF101A3A)
+                )
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("✦", color = gold, fontSize = 68.sp, modifier = Modifier.graphicsLayer(shadowElevation = 22f))
+            Text("New Star", color = ink, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+            Spacer(Modifier.height(18.dp))
+            Column(
+                Modifier.fillMaxWidth().background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xE52C2450),
+                            androidx.compose.ui.graphics.Color(0xE8141B38)
+                        )
+                    ),
+                    RoundedCornerShape(26.dp)
+                ).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("नया Password सेट करें", color = ink, style = MaterialTheme.typography.titleLarge)
+                Text("Password सेट होने के बाद आप Google या Email + Password, दोनों से Login कर सकेंगे।",
+                    color = androidx.compose.ui.graphics.Color(0xFFC9BCEB))
+                Spacer(Modifier.height(18.dp))
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("New Password") },
+                    singleLine = true, enabled = !busy,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
+                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
+                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+                    ),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(15.dp)
+                )
+                Spacer(Modifier.height(9.dp))
+                OutlinedTextField(
+                    value = confirm, onValueChange = { confirm = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Confirm Password") },
+                    singleLine = true, enabled = !busy,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
+                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
+                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+                    ),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(15.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    enabled = !busy && password.length >= 8 && password == confirm,
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = gold,
+                        contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                    ),
+                    onClick = {
+                        busy = true
+                        message = ""
+                        scope.launch {
+                            try {
+                                NativeSupabase.updateAuthUser(JSONObject().put("password", password), session)
+                                onPasswordSaved()
+                            } catch (e: Exception) {
+                                message = e.message ?: "Password अपडेट नहीं हुआ।"
+                            } finally {
+                                busy = false
                             }
-                        } else onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                    } catch (e: Exception) { message = e.message ?: "Login नहीं हो सका।" }
-                    finally { busy = false }
+                        }
+                    }
+                ) {
+                    Text(if (busy) "सेव हो रहा है…" else "Save Password",
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                }
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(message, color = pink)
                 }
             }
-        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login") }
-        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-            Text(if (signup) "पहले से अकाउंट है? Login" else "नया अकाउंट बनाएँ")
         }
-        OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Continue with Google")
-        }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -1946,6 +2432,12 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
         audioGranted = result[android.Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         permissionMessage = if (cameraGranted && !audioGranted) "Microphone अनुमति नहीं मिली; वीडियो बिना आवाज़ रिकॉर्ड होगा।" else ""
+        if (!cameraGranted) onClose()
+    }
+    LaunchedEffect(Unit) {
+        if (!cameraGranted) {
+            permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO))
+        }
     }
     LaunchedEffect(cameraGranted, lensFacing, recordedUri) {
         if (!cameraGranted) return@LaunchedEffect
@@ -1984,8 +2476,7 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
             TextButton(onClick = onClose, enabled = !recording) { Text("Close") }
         }
         if (!cameraGranted) {
-            Text("Camera permission देकर native recording शुरू करें।")
-            Button(onClick = { permissionLauncher.launch(arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)) }) { Text("Allow Camera & Microphone") }
+            Spacer(Modifier.fillMaxWidth().height(320.dp))
         } else if (recordedUri != null) {
             Text("Recording preview · पसंद आए तो Use Video दबाएँ")
             AndroidView(
@@ -2075,7 +2566,6 @@ private fun NativeCameraStudio(onVideoReady: (Uri) -> Unit, onClose: () -> Unit)
                 ) { Text(if (recording) "Stop Recording" else "● Record") }
             }
         }
-        if (permissionMessage.isNotBlank()) Text(permissionMessage, color = MaterialTheme.colorScheme.error)
         if (cameraError.isNotBlank()) Text(cameraError, color = MaterialTheme.colorScheme.error)
     }
 }
@@ -2112,6 +2602,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var locationSearchMessage by remember { mutableStateOf("लोकेशन जोड़ना वैकल्पिक है।") }
     var selectedLocation by remember { mutableStateOf<JSONObject?>(null) }
     var locationVisibility by remember { mutableStateOf("public") }
+    var aspectRatioSetting by remember { mutableStateOf("auto") }
     var progress by remember { mutableIntStateOf(0) }
     var editingProgress by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("60 सेकंड तक Shorts और 10 मिनट तक Long Video चुनें।") }
@@ -2263,6 +2754,7 @@ fun NativeUploadScreen(session: NativeSession) {
         deleteNativeEditorTemp(context, selected)
         splitParts.forEach { deleteNativeEditorTemp(context, it) }
         selected = uri
+        aspectRatioSetting = "auto"
         splitParts = emptyList()
         try {
             if (source == "gallery") {
@@ -2346,6 +2838,8 @@ fun NativeUploadScreen(session: NativeSession) {
                 mediaKind = draft.optString("media_kind", "video")
                 affiliateLink = draft.optString("affiliate_link")
                 locationVisibility = draft.optString("location_visibility", "public")
+                aspectRatioSetting = draft.optString("aspect_ratio_setting", "auto")
+                    .takeIf { it == "auto" || it == "long" } ?: "auto"
                 val savedLocation = draft.optJSONObject("location")
                 selectedLocation = savedLocation
                 locationQuery = savedLocation?.optString("name").orEmpty()
@@ -2446,7 +2940,8 @@ fun NativeUploadScreen(session: NativeSession) {
             mediaKind,
             affiliateLink,
             selectedLocation?.toString(),
-            locationVisibility
+            locationVisibility,
+            aspectRatioSetting
         )
         uploading = true
         hasRecoverableUpload = true
@@ -2534,10 +3029,38 @@ fun NativeUploadScreen(session: NativeSession) {
             delay(100)
         }
     }
+    if (cameraStudioOpen) {
+        NativeCameraStudio(
+            onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
+            onClose = { cameraStudioOpen = false }
+        )
+        return
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().then(
+            if (selected == null) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(16.dp)
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (selected == null) {
+            Row(
+                Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { picker.launch(arrayOf("video/*")) },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.size(88.dp)
+                ) { Text("▣", fontSize = 38.sp) }
+                Spacer(Modifier.width(28.dp))
+                IconButton(
+                    onClick = { cameraStudioOpen = true },
+                    enabled = !uploading && !voiceRecording,
+                    modifier = Modifier.size(88.dp)
+                ) { Text("📹", fontSize = 38.sp) }
+            }
+        } else {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2551,7 +3074,7 @@ fun NativeUploadScreen(session: NativeSession) {
                 ) { Text(if (musicUri == null) "♫ Add Music" else "♫ Music Added") }
                 Box {
                     IconButton(onClick = { showUploadMenu = true }, enabled = !uploading) {
-                        Text("⚙", style = MaterialTheme.typography.headlineMedium)
+                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
                     }
                     DropdownMenu(expanded = showUploadMenu, onDismissRequest = { showUploadMenu = false }) {
                         DropdownMenuItem(
@@ -2577,17 +3100,6 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
-        if (cameraStudioOpen) {
-            NativeCameraStudio(
-                onVideoReady = { uri -> acceptSelectedVideo(uri, "camera"); cameraStudioOpen = false },
-                onClose = { cameraStudioOpen = false }
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("video/*")) }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("Gallery से वीडियो चुनें") }
-            OutlinedButton(onClick = { cameraStudioOpen = true }, enabled = !uploading && !voiceRecording, modifier = Modifier.weight(1f)) { Text("New Star Camera Studio") }
-        }
-        if (selected == null) Text("कोई वीडियो नहीं चुना गया")
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
@@ -3010,6 +3522,28 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
+        Text("Video Format", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = aspectRatioSetting == "auto",
+                onClick = { aspectRatioSetting = "auto" },
+                enabled = !uploading,
+                label = { Text("Auto · Original ratio") }
+            )
+            FilterChip(
+                selected = aspectRatioSetting == "long",
+                onClick = { aspectRatioSetting = "long" },
+                enabled = !uploading,
+                label = { Text("Long · 16:9") }
+            )
+        }
+        Text(
+            if (sourceDurationSeconds > 60) "60 सेकंड से अधिक: Long Video"
+            else if (aspectRatioSetting == "long" || sourceWidth >= sourceHeight) "Long Video"
+            else "Vertical video: Short (60 सेकंड तक)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3188,6 +3722,7 @@ fun NativeUploadScreen(session: NativeSession) {
             }) { Text("Discard saved upload") }
         }
         Text(status, color = if (status.contains("असफल") || status.contains("Error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
@@ -3483,7 +4018,7 @@ internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
         tags: List<String>, category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
-        location: JSONObject?, locationVisibility: String,
+        location: JSONObject?, locationVisibility: String, aspectRatioSetting: String = "auto",
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
@@ -3491,31 +4026,22 @@ internal object NativeVideoUploader {
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
             } ?: -1L
         }.getOrDefault(-1L)
-        val assetDescriptorSize = runCatching {
-            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
-                descriptor.length
-            } ?: -1L
+        val descriptorSize = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         }.getOrDefault(-1L)
-        val parcelDescriptorSize = runCatching {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                descriptor.statSize
-            } ?: -1L
-        }.getOrDefault(-1L)
-        val size = listOf(queriedSize, assetDescriptorSize, parcelDescriptorSize)
-            .firstOrNull { it > 0 } ?: -1L
-        require(size > 0) { "फ़ाइल का आकार पढ़ा नहीं जा सका। वीडियो को डिवाइस में सेव करके फिर चुनें।" }
+        val size = listOf(queriedSize, descriptorSize).firstOrNull { it > 0L } ?: -1L
+        require(size > 0L) { "वीडियो फ़ाइल का आकार पढ़ा नहीं जा सका।" }
+
         val retriever = MediaMetadataRetriever()
-        var localThumbnailBytes: ByteArray? = null
-        val (durationSecondsExact, width, height) = try {
+        var thumbnailBytes: ByteArray? = null
+        val (durationExact, width, height) = try {
             retriever.setDataSource(context, uri)
             val frame = runCatching {
                 retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }.getOrNull()
             if (frame != null) {
                 val output = ByteArrayOutputStream()
-                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
-                    localThumbnailBytes = output.toByteArray()
-                }
+                if (frame.compress(Bitmap.CompressFormat.JPEG, 88, output)) thumbnailBytes = output.toByteArray()
                 frame.recycle()
             }
             Triple(
@@ -3524,319 +4050,165 @@ internal object NativeVideoUploader {
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
                 retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             )
-        } finally { retriever.release() }
-        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationSecondsExact)
-        val duration = kotlin.math.ceil(durationSecondsExact).toInt()
+        } finally {
+            retriever.release()
+        }
+        val videoType = NativeVideoUploadPolicy.videoTypeForMetadata(
+            durationExact, width, height, aspectRatioSetting
+        )
+        val duration = kotlin.math.ceil(durationExact).toInt()
         require(width > 0 && height > 0) { "वीडियो metadata अमान्य है।" }
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else "video.mp4"
         } ?: "video.mp4"
-        val metadata = listOf(
-            "maxDurationSeconds " + b64(duration.toString()),
-            "name " + b64(name.take(180)),
-            "filetype " + b64(context.contentResolver.getType(uri) ?: "video/mp4")
-        ).joinToString(",")
-        val savedDraft = NativeUploadDraftStore.load(context, session.userId)?.takeIf {
-            it.optString("uri") == uri.toString() && it.optLong("size") == size &&
+        val mimeType = context.contentResolver.getType(uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4"
+
+        val previousDraft = NativeUploadDraftStore.load(context, session.userId)
+        val savedDraft = previousDraft?.takeIf {
+            it.optString("provider") == "supabase" &&
+                it.optString("uri") == uri.toString() &&
+                it.optLong("size") == size &&
                 it.optString("user_id") == session.userId
         }
-        val finalizedVideoId = savedDraft?.optString("video_id").orEmpty()
-        val createUrl = URL("https://uzsusgoetrkujmofxcmb.supabase.co/functions/v1/cloudflare-tus-proxy")
-        var streamId = savedDraft?.optString("stream_id").orEmpty()
-        var uploadUrl: URL? = savedDraft?.optString("upload_url")?.takeIf { it.isNotBlank() }?.let(::URL)
-        if (savedDraft == null) {
-            NativeUploadDraftStore.clear(context, session.userId)
-            val create = (createUrl.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = 20000; readTimeout = 60000
-                setRequestProperty("apikey", "sb_publishable_Zz2hljevMsXBcK8c33UvFw_wuc2itVr")
-                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
-                setRequestProperty("Origin", "https://new-star-delta.vercel.app")
-                setRequestProperty("Tus-Resumable", "1.0.0")
-                setRequestProperty("Upload-Length", size.toString())
-                setRequestProperty("Upload-Metadata", metadata)
-                setRequestProperty("Cache-Control", "no-store")
-            }
-            val code = create.responseCode
-            if (code !in 200..299) {
-                val error = (create.errorStream ?: create.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                create.disconnect()
-                throw IllegalStateException("Upload session नहीं बनी ($code): ${error.take(500)}")
-            }
-            val locationHeader = create.getHeaderField("Location")
-            streamId = create.getHeaderField("stream-media-id").orEmpty()
-            create.disconnect()
-            require(!locationHeader.isNullOrBlank()) { "Cloudflare upload location नहीं मिली।" }
-            require(streamId.isNotBlank()) { "Cloudflare Stream ID नहीं मिली।" }
-            uploadUrl = URL(createUrl, locationHeader)
-        } else {
-            withContext(Dispatchers.Main) { onStatus("पिछला अधूरा upload मिला। Cloudflare से सुरक्षित offset जाँचा जा रहा है…") }
+        if (savedDraft == null) NativeUploadDraftStore.clear(context, session.userId)
+        val extension = displayName.substringAfterLast('.', "mp4")
+            .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "mp4"
+        val storagePath = savedDraft?.optString("storage_path").orEmpty().ifBlank {
+            "${session.userId}/videos/${java.util.UUID.randomUUID()}.$extension"
         }
-        val resolvedUploadUrl = requireNotNull(uploadUrl) { "Cloudflare upload URL उपलब्ध नहीं है।" }
-        require(resolvedUploadUrl.protocol == "https" && resolvedUploadUrl.host.isNotBlank()) { "Cloudflare upload URL सुरक्षित HTTPS नहीं है।" }
-        require(resolvedUploadUrl.host == "api.cloudflare.com" || resolvedUploadUrl.host.endsWith(".cloudflarestream.com") ||
-            resolvedUploadUrl.host.endsWith(".videodelivery.net")) { "Cloudflare ने असुरक्षित या अपरिचित upload host लौटाया।" }
 
-        val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(120, TimeUnit.SECONDS)
-            .build()
-        val draft = savedDraft ?: JSONObject().apply {
-            put("user_id", session.userId)
-            put("uri", uri.toString())
-            put("size", size)
-            put("upload_url", resolvedUploadUrl.toString())
-            put("stream_id", streamId)
-            put("offset", 0L)
-            put("title", title)
-            put("description", description)
-            put("hashtags", tags.joinToString(","))
-            put("category", category)
-            put("visibility", visibility)
-            put("audience_type", audienceType)
-            put("media_kind", mediaKind)
-            put("affiliate_link", affiliateLink)
-            put("location", location ?: JSONObject.NULL)
-            put("location_visibility", locationVisibility)
-            put("duration", duration)
-            put("width", width)
-            put("height", height)
-            put("file_name", name)
-        }
-        draft.put("title", title)
-        draft.put("description", description)
-        draft.put("hashtags", tags.joinToString(","))
-        draft.put("category", category)
-        draft.put("visibility", visibility)
-        draft.put("audience_type", audienceType)
-        draft.put("media_kind", mediaKind)
-        draft.put("affiliate_link", affiliateLink)
-        draft.put("location", location ?: JSONObject.NULL)
-        draft.put("location_visibility", locationVisibility)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        var offset = if (finalizedVideoId.isNotBlank()) size else readTusOffset(client, resolvedUploadUrl, size)
-        require(offset in 0L..size) { "Cloudflare ने upload का अमान्य resume offset दिया।" }
-        draft.put("offset", offset)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        withContext(Dispatchers.Main) { onProgress(((offset * 100L) / size).toInt().coerceIn(0, 100)) }
-        if (finalizedVideoId.isBlank()) {
-        context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "वीडियो फ़ाइल पढ़ नहीं सकी।" }
-            var skipped = 0L
-            while (skipped < offset) {
-                val count = input.skip(offset - skipped)
-                if (count <= 0L) {
-                    val consumed = input.read()
-                    if (consumed < 0) throw IllegalStateException("Resume offset तक वीडियो फ़ाइल नहीं पढ़ सके।")
-                    skipped++
-                } else skipped += count
-            }
-            val chunkSize = 8 * 1024 * 1024
-            while (offset < size) {
-                val wanted = minOf(chunkSize.toLong(), size - offset).toInt()
-                val chunk = ByteArray(wanted)
-                var read = 0
-                while (read < wanted) {
-                    val count = input.read(chunk, read, wanted - read)
-                    if (count < 0) throw IllegalStateException("वीडियो पढ़ते समय फ़ाइल अधूरी मिली।")
-                    read += count
-                }
-
-                val expectedOffset = offset + wanted
-                var accepted = false
-                var retry = 0
-                var lastFailure: Exception? = null
-                while (!accepted && retry < 4) {
-                    try {
-                        val request = Request.Builder().url(resolvedUploadUrl)
-                            .header("Tus-Resumable", "1.0.0")
-                            .header("Upload-Offset", offset.toString())
-                            .patch(chunk.toRequestBody("application/offset+octet-stream".toMediaType()))
-                            .build()
-                        client.newCall(request).execute().use { response ->
-                            val responseOffset = response.header("Upload-Offset")?.toLongOrNull()
-                            if (response.isSuccessful && responseOffset == expectedOffset) {
-                                offset = expectedOffset
-                                accepted = true
-                            } else {
-                                if (response.code in 400..499 && response.code !in setOf(408, 409, 425, 429)) {
-                                    throw IllegalStateException(
-                                        "Cloudflare ने upload रोक दिया (${response.code}): ${response.body?.string().orEmpty().take(240)}"
-                                    )
-                                }
-                                lastFailure = IllegalStateException(
-                                    "Chunk response ${response.code}; server offset verify किया जा रहा है।"
-                                )
-                            }
-                        }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        if (error.message?.startsWith("Cloudflare ने upload रोक दिया") == true) throw error
-                        lastFailure = error
-                    }
-
-                    if (!accepted) {
-                        val serverOffset = try {
-                            readTusOffset(client, resolvedUploadUrl, size)
-                        } catch (headError: Exception) {
-                            lastFailure = IllegalStateException(
-                                "Upload connection और server offset दोनों verify नहीं हुए: ${headError.message ?: "network error"}",
-                                lastFailure
-                            )
-                            -1L
-                        }
-                        when (serverOffset) {
-                            expectedOffset -> {
-                                // PATCH reached Cloudflare, but its response was lost.
-                                offset = expectedOffset
-                                accepted = true
-                            }
-                            offset -> {
-                                // Cloudflare did not accept this chunk; resend identical bytes.
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            -1L -> {
-                                retry++
-                                if (retry < 4) kotlinx.coroutines.delay(1000L * (1L shl (retry - 1)))
-                            }
-                            else -> throw IllegalStateException(
-                                "Cloudflare का resumable offset अमान्य है ($serverOffset); expected $offset या $expectedOffset।",
-                                lastFailure
-                            )
+        val tempDirectory = java.io.File(context.cacheDir, "new-star-video-upload").apply { mkdirs() }
+        val tempFile = java.io.File(tempDirectory, "${java.util.UUID.randomUUID()}.$extension")
+        try {
+            withContext(Dispatchers.Main) { onStatus("वीडियो तैयार हो रहा है…") }
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "वीडियो फ़ाइल पढ़ी नहीं जा सकी।" }
+                java.io.FileOutputStream(tempFile).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        copied += count
+                        withContext(Dispatchers.Main) {
+                            onProgress((copied * 10L / size).toInt().coerceIn(0, 10))
                         }
                     }
+                    output.flush()
+                    require(copied == size) { "चुनी गई वीडियो फ़ाइल पूरी पढ़ी नहीं जा सकी।" }
                 }
-                if (!accepted) {
-                    throw IllegalStateException(
-                        "वीडियो upload चार कोशिशों के बाद भी जारी नहीं हो सका। नेटवर्क ठीक करके दोबारा Publish करें।",
-                        lastFailure
-                    )
-                }
-                draft.put("offset", offset)
-                NativeUploadDraftStore.save(context, session.userId, draft)
-                val percent = ((offset * 100) / size).toInt()
-                withContext(Dispatchers.Main) { onProgress(percent) }
             }
-        }
-        }
-        val username = runCatching {
-            val profileRows = NativeSupabase.get(
-                "/rest/v1/profiles?select=username&user_id=eq.${Uri.encode(session.userId)}&limit=1", session
-            )
-            profileRows.optJSONObject(0)?.optString("username").orEmpty()
-        }.getOrDefault("").ifBlank { session.email.substringBefore("@").ifBlank { "New Star Creator" } }
-        val caption = listOf(title.trim(), description.trim()).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { "New Star Video" }
-        val safeAffiliate = affiliateLink.trim().takeIf { it.isNotEmpty() }?.also {
-            val parsed = java.net.URI(it)
-            require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Affiliate link के लिए HTTPS URL जरूरी है।" }
-        }
-        require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
-        require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
-        require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
-        val cloudflareThumbnailUrl = "https://videodelivery.net/$streamId/thumbnails/thumbnail.jpg?time=1s&width=640"
-        val thumbnailUrl = localThumbnailBytes?.let { bytes ->
-            runCatching {
-                NativeSupabase.uploadPublicObject(
-                    "avatars",
-                    "${session.userId}/video-thumbnails/$streamId.jpg",
-                    bytes,
-                    "image/jpeg",
-                    session,
-                    upsert = true
+            val draft = savedDraft ?: JSONObject().apply {
+                put("provider", "supabase")
+                put("user_id", session.userId)
+                put("uri", uri.toString())
+                put("size", size)
+                put("storage_path", storagePath)
+            }
+            draft.put("provider", "supabase")
+            draft.put("storage_path", storagePath)
+            draft.put("aspect_ratio_setting", aspectRatioSetting)
+            NativeUploadDraftStore.save(context, session.userId, draft)
+
+            withContext(Dispatchers.Main) { onStatus("Supabase Storage पर वीडियो अपलोड हो रहा है…") }
+            val videoUrl = NativeSupabase.uploadVideoFile(
+                storagePath, tempFile, session, mimeType
+            ) { percent ->
+                withContext(Dispatchers.Main) { onProgress(10 + (percent * 85 / 100)) }
+            }
+
+            val username = runCatching {
+                val rows = NativeSupabase.get(
+                    "/rest/v1/profiles?select=username&user_id=eq.${Uri.encode(session.userId)}&limit=1",
+                    session
                 )
-            }.getOrNull()
-        } ?: cloudflareThumbnailUrl
-        val row = JSONObject().apply {
-            put("user_id", session.userId); put("video_url", "cloudflare://$streamId")
-            put("thumbnail_url", thumbnailUrl)
-            put("video_provider", "cloudflare"); put("provider_video_id", streamId)
-            put("provider_status", "processing"); put("processing_status", "processing")
-            put("caption", caption); put("tags", JSONArray(tags.distinct().take(30)))
-            put("category", category.trim().ifBlank { "General" })
-            put("username", username); put("likes_count", 0); put("views_count", 0)
-            put("duration_seconds", duration); put("width", width); put("height", height)
-            put("video_type", videoType)
-            put("visibility", visibility); put("audience_type", audienceType)
-            put("media_kind", mediaKind); put("affiliate_link", safeAffiliate)
-            put("aspect_ratio_setting", "original")
-            put("quality_preference", "original"); put("source_quality", "${width}x$height")
-            put("frame_fit", "contain")
-            put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            put("location_latitude", location?.optDouble("latitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
-            put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
-            put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
-        }
-        val videoId = if (finalizedVideoId.isNotBlank()) finalizedVideoId else {
-            // A process can die after Postgres commits but before video_id is
-            // persisted in the encrypted local draft. Use the provider identity
-            // as the database idempotency key so retry never creates a second row.
-            val conflictTarget = "video_provider,provider_video_id"
+                rows.optJSONObject(0)?.optString("username").orEmpty()
+            }.getOrDefault("").ifBlank { session.email.substringBefore("@").ifBlank { "New Star Creator" } }
+            val caption = listOf(title.trim(), description.trim()).filter { it.isNotBlank() }
+                .joinToString("\n\n").ifBlank { "New Star Video" }
+            val safeAffiliate = affiliateLink.trim().takeIf { it.isNotEmpty() }?.also {
+                val parsed = java.net.URI(it)
+                require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) {
+                    "Affiliate link के लिए HTTPS URL जरूरी है।"
+                }
+            }
+            require(visibility in setOf("public", "unlisted", "private")) { "Video privacy setting अमान्य है।" }
+            require(audienceType in setOf("all", "kids", "adult", "under18")) { "Audience setting अमान्य है।" }
+            require(mediaKind in setOf("video", "movie", "music", "story")) { "Media type अमान्य है।" }
+
+            val thumbnailUrl = thumbnailBytes?.let { bytes ->
+                runCatching {
+                    NativeSupabase.uploadPublicObject(
+                        "avatars",
+                        "${session.userId}/video-thumbnails/${storagePath.substringAfterLast('/')}.jpg",
+                        bytes,
+                        "image/jpeg",
+                        session,
+                        upsert = true
+                    )
+                }.getOrNull()
+            }
+            val row = JSONObject().apply {
+                put("user_id", session.userId)
+                put("video_url", videoUrl)
+                put("video_provider", "supabase")
+                put("provider_video_id", storagePath)
+                put("provider_status", "ready")
+                put("processing_status", "published")
+                if (thumbnailUrl != null) put("thumbnail_url", thumbnailUrl)
+                put("caption", caption)
+                put("tags", JSONArray(tags.distinct().take(30)))
+                put("category", category.trim().ifBlank { "General" })
+                put("username", username)
+                put("likes_count", 0)
+                put("views_count", 0)
+                put("duration_seconds", duration)
+                put("width", width)
+                put("height", height)
+                put("video_type", videoType)
+                put("visibility", visibility)
+                put("audience_type", audienceType)
+                put("media_kind", mediaKind)
+                put("affiliate_link", safeAffiliate)
+                put("aspect_ratio_setting", if (aspectRatioSetting == "long") "16:9" else "original")
+                put("quality_preference", "original")
+                put("source_quality", "${width}x$height")
+                put("frame_fit", "contain")
+                put("location_name", location?.optString("name")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+                put("location_latitude", location?.optDouble("latitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+                put("location_longitude", location?.optDouble("longitude")?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+                put("mapbox_place_id", location?.optString("id")?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+                put("location_visibility", if (locationVisibility == "hidden") "hidden" else "public")
+            }
             val savedRows = JSONArray(
                 NativeSupabase.upsert(
-                    "/rest/v1/videos?on_conflict=$conflictTarget",
+                    "/rest/v1/videos?on_conflict=video_provider,provider_video_id",
                     row,
-                    session,
-                    ignoreDuplicates = true
+                    session
                 )
             )
             val insertedId = savedRows.optJSONObject(0)?.optString("id").orEmpty()
-            val existingId = if (insertedId.isNotBlank()) insertedId else {
-                val existingRows = NativeSupabase.get(
-                    "/rest/v1/videos?select=id&video_provider=eq.cloudflare" +
-                        "&provider_video_id=eq.${Uri.encode(streamId)}" +
+            val videoId = if (insertedId.isNotBlank()) insertedId else {
+                val existing = NativeSupabase.get(
+                    "/rest/v1/videos?select=id&video_provider=eq.supabase" +
+                        "&provider_video_id=eq.${Uri.encode(storagePath)}" +
                         "&user_id=eq.${Uri.encode(session.userId)}&limit=1",
                     session
                 )
-                existingRows.optJSONObject(0)?.optString("id").orEmpty()
+                existing.optJSONObject(0)?.optString("id").orEmpty()
             }
-            require(existingId.isNotBlank()) {
-                "Cloudflare upload सुरक्षित है, लेकिन इस account के लिए उसका Video record नहीं मिला। Stream ID: $streamId"
-            }
-            draft.put("video_id", existingId)
+            require(videoId.isNotBlank()) { "Supabase upload पूरा हुआ, लेकिन वीडियो रिकॉर्ड सेव नहीं हुआ।" }
+            draft.put("video_id", videoId)
+            draft.put("upload_complete", true)
             NativeUploadDraftStore.save(context, session.userId, draft)
-            existingId
-        }
-        withContext(Dispatchers.Main) { onStatus("वीडियो upload हो गया। Thumbnail और Cloudflare processing जाँची जा रही है…") }
-        var finalStatus = "वीडियो upload हो गया। Cloudflare processing जारी है; तैयार होने पर वीडियो प्रोफ़ाइल में दिखेगा।"
-        for (attempt in 0 until 6) {
-            try {
-                NativeSupabase.invokeFunction(
-                    "video-url",
-                    JSONObject().put("video_ids", JSONArray().put(videoId)),
-                    session
-                )
-                val rows = NativeSupabase.get(
-                    "/rest/v1/videos?select=processing_status,provider_status&id=eq.${Uri.encode(videoId)}&limit=1",
-                    session
-                )
-                val rowStatus = rows.optJSONObject(0)
-                val processing = rowStatus?.optString("processing_status").orEmpty()
-                val provider = rowStatus?.optString("provider_status").orEmpty()
-                if (processing == "published" && provider == "ready") {
-                    finalStatus = "वीडियो सफलतापूर्वक तैयार और प्रकाशित हो गया है।"
-                    break
-                }
-                if (processing == "failed" || provider == "error") {
-                    finalStatus = "Cloudflare processing असफल हुआ। वीडियो रिकॉर्ड सुरक्षित है; Stream ID: $streamId"
-                    break
-                }
-                finalStatus = "वीडियो upload पूरा है। Cloudflare processing जारी है (${attempt + 1}/6)…"
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                finalStatus = "वीडियो upload सुरक्षित है। Processing status अभी नहीं मिल सका: ${error.message?.take(160) ?: "अस्थायी त्रुटि"}"
+            withContext(Dispatchers.Main) {
+                onProgress(100)
+                onStatus("वीडियो Supabase Storage में अपलोड और प्रकाशित हो गया है।")
             }
-            if (attempt < 5) kotlinx.coroutines.delay(5000)
+        } finally {
+            tempFile.delete()
         }
-        // Keep a completion marker until WorkManager commits SUCCEEDED.
-        // If Android kills the process in this tiny interval, the retry sees
-        // video_id + upload_complete and cannot create another Cloudflare upload.
-        draft.put("upload_complete", true)
-        NativeUploadDraftStore.save(context, session.userId, draft)
-        withContext(Dispatchers.Main) { onStatus(finalStatus) }
     }
 
     private fun readTusOffset(client: OkHttpClient, uploadUrl: URL, expectedSize: Long): Long {
@@ -4572,9 +4944,95 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             .getString("language", "hi")?.takeIf { it.isNotBlank() } ?: "hi"
 
     var prompt by remember { mutableStateOf(initialPrompt) }
+    var voiceStopSignal by remember { mutableIntStateOf(0) }
+    var speechEngine by remember { mutableStateOf<TextToSpeech?>(null) }
+    var speechReady by remember { mutableStateOf(false) }
+    var speakingMessageIndex by remember { mutableIntStateOf(-1) }
+    DisposableEffect(context) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val engine = TextToSpeech(context.applicationContext) { status ->
+            mainHandler.post { speechReady = status == TextToSpeech.SUCCESS }
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post {
+                    speakingMessageIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                }
+            }
+            override fun onDone(utteranceId: String?) {
+                val completedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == completedIndex) speakingMessageIndex = -1
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                val failedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == failedIndex) speakingMessageIndex = -1
+                }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                val failedIndex = utteranceId?.substringAfterLast("-")?.toIntOrNull() ?: -1
+                mainHandler.post {
+                    if (speakingMessageIndex == failedIndex) speakingMessageIndex = -1
+                }
+            }
+        })
+        speechEngine = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            speechEngine = null
+            speechReady = false
+            speakingMessageIndex = -1
+        }
+    }
     var messages by remember { mutableStateOf<List<NativeAiMessage>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    fun speakAiMessage(index: Int, text: String) {
+        val engine = speechEngine ?: return
+        if (!speechReady) {
+            error = "स्पीकर अभी तैयार नहीं है। कृपया एक क्षण बाद फिर कोशिश करें।"
+            return
+        }
+        if (speakingMessageIndex == index) {
+            engine.stop()
+            speakingMessageIndex = -1
+            return
+        }
+        engine.stop()
+        speakingMessageIndex = -1
+        val targetLocale = when {
+            Regex("[\\u0900-\\u097F]").containsMatchIn(text) -> Locale.forLanguageTag("hi-IN")
+            Regex("[\\u0980-\\u09FF]").containsMatchIn(text) -> Locale.forLanguageTag("bn-IN")
+            Regex("[\\u0B80-\\u0BFF]").containsMatchIn(text) -> Locale.forLanguageTag("ta-IN")
+            Regex("[\\u0C00-\\u0C7F]").containsMatchIn(text) -> Locale.forLanguageTag("te-IN")
+            Regex("[\\u0C80-\\u0CFF]").containsMatchIn(text) -> Locale.forLanguageTag("kn-IN")
+            Regex("[\\u0D00-\\u0D7F]").containsMatchIn(text) -> Locale.forLanguageTag("ml-IN")
+            else -> Locale.forLanguageTag(if (currentAppLanguage().startsWith("en")) "en-US" else "en")
+        }
+        val languageResult = engine.setLanguage(targetLocale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            val fallback = Locale.forLanguageTag(currentAppLanguage())
+            val fallbackResult = engine.setLanguage(fallback)
+            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA ||
+                fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale.getDefault())
+            }
+        }
+        engine.setSpeechRate(1.0f)
+        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ai-message-$index")
+        if (result == TextToSpeech.ERROR) {
+            speakingMessageIndex = -1
+            error = "इस भाषा की आवाज़ उपलब्ध नहीं है। डिवाइस की Text-to-Speech सेटिंग जाँचें।"
+        } else {
+            error = ""
+            speakingMessageIndex = index
+        }
+    }
     var providerStatus by remember { mutableStateOf("AI सेवा की स्थिति जाँची जा रही है…") }
     var providerSummary by remember { mutableStateOf("") }
     var conversationId by remember(session.userId) { mutableStateOf<String?>(null) }
@@ -4690,6 +5148,23 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                         Text(if (item.role == "user") "You · Sent" else "New Star AI",
                             style = MaterialTheme.typography.labelMedium)
                         Text(item.content, color = MaterialTheme.colorScheme.onSurface)
+                        if (item.role == "assistant") {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = { speakAiMessage(index, item.content) },
+                                    enabled = speechReady
+                                ) {
+                                    Text(
+                                        if (speakingMessageIndex == index) "■ रोकें" else "🔊 सुनें",
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -4716,13 +5191,15 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            NativeInboxVoiceInputButton(enabled = !busy) { spoken ->
+            NativeInboxVoiceInputButton(enabled = !busy, stopSignal = voiceStopSignal) { spoken ->
                 prompt = listOf(prompt.trim(), spoken).filter { it.isNotBlank() }.joinToString(" ").take(6000)
             }
             IconButton(
                 modifier = Modifier.size(48.dp),
                 enabled = !busy && prompt.isNotBlank(),
                 onClick = {
+                    // Close speech capture immediately when the user submits the prompt.
+                    voiceStopSignal++
                     val text = prompt.trim()
                     val history = (messages + NativeAiMessage("user", text)).takeLast(10)
                     val payload = JSONArray()

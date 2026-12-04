@@ -43,6 +43,9 @@ fun NativeNotificationsScreen(
     onOpenNotification: (JSONObject) -> Unit
 ) {
     var notifications by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var activeTab by remember(session.userId) { mutableStateOf("notifications") }
+    var bellSubscribers by remember(session.userId) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var subscriberProfiles by remember(session.userId) { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var actorProfiles by remember(session.userId) { mutableStateOf<Map<String, JSONObject>>(emptyMap()) }
     var loading by remember(session.userId) { mutableStateOf(true) }
     var busy by remember(session.userId) { mutableStateOf(false) }
@@ -76,6 +79,23 @@ fun NativeNotificationsScreen(
                 .filter { it.isNotBlank() && it != session.userId }.distinct()
             actorProfiles = if (actorIds.isEmpty()) emptyMap() else {
                 val ids = Uri.encode("(${actorIds.joinToString(",")})")
+                val profiles = NativeSupabase.get(
+                    "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url&user_id=in.$ids",
+                    session
+                )
+                (0 until profiles.length()).mapNotNull { profiles.optJSONObject(it) }
+                    .associateBy { it.optString("user_id") }
+            }
+
+            val subscriptions = NativeSupabase.get(
+                "/rest/v1/creator_notification_subscriptions?select=viewer_id,created_at&creator_id=eq.${Uri.encode(session.userId)}&notification_level=eq.all&order=created_at.desc&limit=500",
+                session
+            )
+            bellSubscribers = (0 until subscriptions.length()).mapNotNull { subscriptions.optJSONObject(it) }
+            val subscriberIds = bellSubscribers.map { it.optString("viewer_id") }
+                .filter { it.isNotBlank() && it != session.userId }.distinct()
+            subscriberProfiles = if (subscriberIds.isEmpty()) emptyMap() else {
+                val ids = Uri.encode("(${subscriberIds.joinToString(",")})")
                 val profiles = NativeSupabase.get(
                     "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url&user_id=in.$ids",
                     session
@@ -169,51 +189,104 @@ fun NativeNotificationsScreen(
         if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error)
         }
-        if (!loading && notifications.isEmpty() && error.isBlank()) {
+        if (activeTab == "notifications" && !loading && notifications.isEmpty() && error.isBlank()) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
                 Text("अभी कोई Notification नहीं है। नई activity आने पर यहाँ दिखाई देगी।",
                     Modifier.fillMaxWidth().padding(20.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(notifications, key = { it.optString("id") }) { notification ->
-                val actor = actorProfiles[notification.optString("actor_id")]
-                val actorName = actor?.optString("full_name").orEmpty()
-                    .ifBlank { actor?.optString("username").orEmpty() }
-                val read = notification.optBoolean("is_read", false)
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
-                        openNotification(notification)
-                    },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (read) MaterialTheme.colorScheme.surface
-                        else MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                actorName.ifBlank { notification.optString("type").ifBlank { "New Star" } },
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(if (read) "Read" else "NEW",
-                                color = if (read) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { activeTab = "notifications" },
+                modifier = Modifier.weight(1f)
+            ) { Text("Notifications ($unreadCount)") }
+            OutlinedButton(
+                onClick = { activeTab = "bell_subscribers" },
+                modifier = Modifier.weight(1f)
+            ) { Text("Bell subscribers (${bellSubscribers.size})") }
+        }
+        if (activeTab == "notifications") {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(notifications, key = { it.optString("id") }) { notification ->
+                    val actor = actorProfiles[notification.optString("actor_id")]
+                    val actorName = actor?.optString("full_name").orEmpty()
+                        .ifBlank { actor?.optString("username").orEmpty() }
+                    val read = notification.optBoolean("is_read", false)
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                            openNotification(notification)
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (read) MaterialTheme.colorScheme.surface
+                            else MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    actorName.ifBlank { notification.optString("type").ifBlank { "New Star" } },
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(if (read) "Read" else "NEW",
+                                    color = if (read) MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(notification.optString("message"), style = MaterialTheme.typography.bodyMedium)
+                            Text(notification.optString("created_at"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (notification.optString("actor_id").isNotBlank() &&
+                                notification.optString("actor_id") != session.userId
+                            ) {
+                                Text("Tap to open creator profile", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            } else if (!read) {
+                                Text("Tap to mark as read", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
                         }
-                        Text(notification.optString("message"), style = MaterialTheme.typography.bodyMedium)
-                        Text(notification.optString("created_at"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (notification.optString("actor_id").isNotBlank() &&
-                            notification.optString("actor_id") != session.userId
+                    }
+                }
+            }
+        } else {
+            Text(
+                "इन अकाउंट्स ने आपकी Creator Bell पर All चालू किया है। नई Public पोस्ट पर इन्हें Notification मिलेगा।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (bellSubscribers.isEmpty()) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large) {
+                    Text(
+                        "अभी किसी ने आपकी Bell पर All चालू नहीं किया है।",
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(bellSubscribers, key = { it.optString("viewer_id") }) { subscription ->
+                    val subscriberId = subscription.optString("viewer_id")
+                    val profile = subscriberProfiles[subscriberId]
+                    val displayName = profile?.optString("full_name").orEmpty()
+                        .ifBlank { profile?.optString("username").orEmpty() }
+                        .ifBlank { "New Star user" }
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("Tap to open creator profile", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary)
-                        } else if (!read) {
-                            Text("Tap to mark as read", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary)
+                            Text(displayName, style = MaterialTheme.typography.titleSmall)
+                            profile?.optString("username")?.takeIf { it.isNotBlank() }?.let {
+                                Text("@$it", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(
+                                "Bell: All · ${subscription.optString("created_at")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

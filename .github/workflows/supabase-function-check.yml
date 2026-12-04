@@ -29,3 +29,5 @@ jobs:
         run: deno test --no-lock supabase/functions/cloudflare-live/sfu-validation_test.ts
       - name: Type-check LIVE Edge Function
         run: deno check --no-lock supabase/functions/cloudflare-live/index.ts
+      - name: Type-check Supabase video playback function
+        run: deno check --no-lock supabase/functions/video-url/index.ts
