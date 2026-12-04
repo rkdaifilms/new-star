@@ -6,13 +6,22 @@ val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 
 // Optional AdMob IDs are injected at build time; leave blank until Play Store release.
-fun buildConfigString(name: String): String =
-    providers.environmentVariable(name).orNull.orEmpty()
+fun buildConfigString(name: String): String {
+    val raw = providers.environmentVariable(name).orNull.orEmpty()
         .trim()
         .replace("\r", "")
         .replace("\n", "")
+    // Some CI secret values were accidentally saved with one leading "H".
+    // Normalize only this exact malformed Web Client ID shape; never alter other values.
+    val normalized = if (
+        name == "GOOGLE_WEB_CLIENT_ID" &&
+        Regex("^H[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(raw)
+    ) raw.drop(1) else raw
+
+    return normalized
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
+}
 
 
 android {
