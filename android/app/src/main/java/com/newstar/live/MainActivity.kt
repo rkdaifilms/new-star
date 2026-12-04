@@ -261,8 +261,6 @@ class MainActivity : ComponentActivity() {
             .onFailure { android.util.Log.e("NewStarIntent", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarIntent", "Shared-video intent ignored", it) }
-        runCatching { handleReferralIntent(intent) }
-            .onFailure { android.util.Log.e("NewStarIntent", "Referral intent ignored", it) }
     }
 
     override fun onResume() {
@@ -297,25 +295,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleReferralIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
-        if (!uri.scheme.equals("https", ignoreCase = true) ||
-            !uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)) return
-        val candidate = uri.getQueryParameter("ref") ?: return
-        if (candidate.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
-            referralId.value = candidate
-            NativeSessionStore.savePendingReferral(this, candidate)
-        }
-    }
-
     private fun handleSharedVideoIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)
         val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
             uri.host.equals("video", ignoreCase = true)
-        if (!isHttpsLink && !isAppLink) return
-        val candidate = uri.getQueryParameter("video") ?: if (isAppLink) uri.lastPathSegment else null
+        if (!isAppLink) return
+        val candidate = uri.getQueryParameter("video") ?: uri.lastPathSegment
         val safeId = candidate?.takeIf { it.length in 1..128 && it.matches(Regex("[A-Za-z0-9_-]+")) }
         if (safeId != null) sharedVideoId.value = safeId
     }
