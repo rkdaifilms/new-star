@@ -815,14 +815,22 @@ private fun NativeApp(
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                try { NativeGoogleOAuth.clearCredentialState(context) } catch (_: Exception) { }
+                                session = null
+                                page = "Home"
+                            }
                         }
                     },
                     onLogoutAll = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteAllSessions(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                try { NativeGoogleOAuth.clearCredentialState(context) } catch (_: Exception) { }
+                                session = null
+                                page = "Home"
+                            }
                         }
                     }
                 )
@@ -898,7 +906,11 @@ private fun NativeApp(
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                try { NativeGoogleOAuth.clearCredentialState(context) } catch (_: Exception) { }
+                                session = null
+                                page = "Home"
+                            }
                         }
                     },
                     onOpenSettings = { settingsOriginPage = page; page = "Settings" },
