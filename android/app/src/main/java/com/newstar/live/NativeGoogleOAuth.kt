@@ -16,8 +16,10 @@ import java.util.UUID
 object NativeGoogleOAuth {
     suspend fun signIn(activity: Activity): NativeSession {
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
-        require(webClientId.endsWith(".apps.googleusercontent.com")) {
-            "Google Web Client ID अभी Android build में सेट नहीं है। Build configuration में GOOGLE_WEB_CLIENT_ID जोड़ना होगा।"
+        require(
+            Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)
+        ) {
+            "Google Web Client ID गलत है। GitHub Actions के GOOGLE_WEB_CLIENT_ID में पूरा Web Client ID डालें; शुरुआत में H/स्पेस या कोई अतिरिक्त अक्षर न हो।"
         }
 
         val rawNonce = UUID.randomUUID().toString()
