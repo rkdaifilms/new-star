@@ -705,7 +705,7 @@ fun NativeInboxScreen(
                 Modifier.weight(1f).fillMaxWidth()
                     .shadow(9.dp, RoundedCornerShape(22.dp))
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF252C35), Color(0xFF171C23), Color(0xFF222A34))))
+                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.background)))
                     .padding(horizontal = 8.dp),
                 reverseLayout = false,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)
