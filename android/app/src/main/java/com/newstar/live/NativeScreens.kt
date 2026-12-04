@@ -127,7 +127,7 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
@@ -433,7 +433,21 @@ fun NativeAuthScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
-                        onClick = onGoogleSignIn,
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                message = ""
+                                scope.launch {
+                                    try {
+                                        onSignedIn(onGoogleSignIn())
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "Google Login पूरा नहीं हो सका।"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            }
+                        },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
