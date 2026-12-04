@@ -4,6 +4,12 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -49,7 +55,87 @@ private val nativePalettes = mapOf(
     "sakura" to NativePalette("#27151d", "#432632", "#fff3f7", "#d9b2c0", "#ff91b8"),
     "neon" to NativePalette("#080d16", "#121d2b", "#f4ffff", "#a5c2c7", "#4dffdb"),
     "sand" to NativePalette("#211d14", "#383124", "#fff9e9", "#d1c4a4", "#d8a85d"),
-    "aurora" to NativePalette("#0c1720", "#192b38", "#f2ffff", "#a8c7d0", "#7ee0c3")
+    "aurora" to NativePalette("#0c1720", "#192b38", "#f2ffff", "#a8c7d0", "#7ee0c3"),
+    "ice" to NativePalette("#071c2a", "#102f45", "#e4f7ff", "#e4f7ff", "#8ad8ff"),
+    "berry" to NativePalette("#240d20", "#401638", "#fff0fa", "#fff0fa", "#f05cae"),
+    "cobalt" to NativePalette("#09162e", "#142b52", "#eef5ff", "#eef5ff", "#5595ff"),
+    "jade" to NativePalette("#09221d", "#164137", "#eafff4", "#eafff4", "#55d6a2"),
+    "mango" to NativePalette("#28180a", "#493016", "#fff6e8", "#fff6e8", "#ffb84d"),
+    "orchid" to NativePalette("#21112c", "#3b2050", "#fbf0ff", "#fbf0ff", "#d58bff"),
+    "lagoon" to NativePalette("#062326", "#104148", "#e9ffff", "#e9ffff", "#3bd6d0"),
+    "copper" to NativePalette("#24150f", "#42281d", "#fff3e9", "#fff3e9", "#d98a5b"),
+    "peacock" to NativePalette("#071d25", "#123c49", "#effcff", "#effcff", "#36c4c9"),
+    "cherry" to NativePalette("#280d18", "#48172b", "#fff0f4", "#fff0f4", "#ff547a"),
+    "periwinkle" to NativePalette("#171a36", "#292f5a", "#f2f2ff", "#f2f2ff", "#9ca8ff"),
+    "olive" to NativePalette("#1b1d0d", "#34391a", "#f8ffe9", "#f8ffe9", "#b7c95b"),
+    "glacier" to NativePalette("#0c2028", "#1b3a49", "#effcff", "#effcff", "#79d9ef"),
+    "magenta" to NativePalette("#260d26", "#451544", "#fff0ff", "#fff0ff", "#f05ce8"),
+    "citrus" to NativePalette("#20200a", "#3c3c12", "#fbffe8", "#fbffe8", "#d2dc4d"),
+    "steel" to NativePalette("#101c29", "#23394d", "#f0f7ff", "#f0f7ff", "#83b8df"),
+    "wine" to NativePalette("#230d18", "#401827", "#fff0f5", "#fff0f5", "#d85b85"),
+    "seafoam" to NativePalette("#0b211d", "#194036", "#edfff8", "#edfff8", "#78d9b6"),
+    "tangerine" to NativePalette("#28150b", "#4a2915", "#fff4e8", "#fff4e8", "#ff914d"),
+    "amethyst" to NativePalette("#1b102d", "#352052", "#f8f1ff", "#f8f1ff", "#b18aff"),
+    "petrol" to NativePalette("#071d20", "#12383b", "#edffff", "#edffff", "#4fc1b8"),
+    "flamingo" to NativePalette("#28121b", "#48212f", "#fff2f5", "#fff2f5", "#ff8fa8"),
+    "denim" to NativePalette("#101a2a", "#203650", "#f0f6ff", "#f0f6ff", "#78a9e8"),
+    "pistachio" to NativePalette("#152015", "#293d28", "#f4fff0", "#f4fff0", "#9ccf83"),
+    "cosmic" to NativePalette("#111022", "#262044", "#f7f2ff", "#f7f2ff", "#aa92ff")
+)
+
+internal data class Native3dPalette(val key: String, val label: String, val top: String, val bottom: String)
+
+internal val native3dPalettes = listOf(
+    Native3dPalette("ruby", "1 · Ruby", "#25101a", "#64233d"),
+    Native3dPalette("ocean", "2 · Ocean", "#071d2b", "#14506b"),
+    Native3dPalette("emerald", "3 · Emerald", "#09231b", "#176344"),
+    Native3dPalette("violet", "4 · Violet", "#1a1230", "#49306f"),
+    Native3dPalette("amber", "5 · Amber", "#2a1b0b", "#75501d"),
+    Native3dPalette("rose", "6 · Rose", "#2a101d", "#71324c"),
+    Native3dPalette("arctic", "7 · Arctic", "#0b202b", "#286078"),
+    Native3dPalette("jade", "8 · Jade", "#0d251e", "#28614b"),
+    Native3dPalette("cobalt", "9 · Cobalt", "#0b1832", "#254e88"),
+    Native3dPalette("coral", "10 · Coral", "#2b1714", "#754236"),
+    Native3dPalette("plum", "11 · Plum", "#211329", "#5b3569"),
+    Native3dPalette("teal", "12 · Teal", "#092522", "#1e625c"),
+    Native3dPalette("sapphire", "13 · Sapphire", "#0a1730", "#244b83"),
+    Native3dPalette("copper", "14 · Copper", "#28170f", "#70452d"),
+    Native3dPalette("lavender", "15 · Lavender", "#1d1730", "#58447c"),
+    Native3dPalette("mint", "16 · Mint", "#10271f", "#35785e"),
+    Native3dPalette("crimson", "17 · Crimson", "#280e16", "#74243c"),
+    Native3dPalette("sky", "18 · Sky", "#102536", "#39799a"),
+    Native3dPalette("gold", "19 · Gold", "#2b210d", "#806022"),
+    Native3dPalette("berry", "20 · Berry", "#291024", "#702b59"),
+    Native3dPalette("indigo", "21 · Indigo", "#11152f", "#353d79"),
+    Native3dPalette("lime", "22 · Lime", "#1c260e", "#526b27"),
+    Native3dPalette("ice", "23 · Ice", "#102632", "#3d7b91"),
+    Native3dPalette("magenta", "24 · Magenta", "#28102a", "#71366f"),
+    Native3dPalette("sand", "25 · Sand", "#2a2115", "#766044"),
+    Native3dPalette("forest", "26 · Forest", "#0d2118", "#28563c"),
+    Native3dPalette("sunset", "27 · Sunset", "#2a1710", "#80462d"),
+    Native3dPalette("peacock", "28 · Peacock", "#0b2229", "#23606a"),
+    Native3dPalette("orchid", "29 · Orchid", "#24132d", "#654276"),
+    Native3dPalette("steel", "30 · Steel", "#18232e", "#4c6479"),
+    Native3dPalette("cherry", "31 · Cherry", "#2b101b", "#7d3046"),
+    Native3dPalette("lagoon", "32 · Lagoon", "#08252a", "#1e6670"),
+    Native3dPalette("mango", "33 · Mango", "#2b1b0c", "#87511f"),
+    Native3dPalette("periwinkle", "34 · Periwinkle", "#1b1e38", "#4a5685"),
+    Native3dPalette("olive", "35 · Olive", "#20210f", "#5c6127"),
+    Native3dPalette("glacier", "36 · Glacier", "#102832", "#397d8b"),
+    Native3dPalette("wine", "37 · Wine", "#29101a", "#6e2d42"),
+    Native3dPalette("seafoam", "38 · Seafoam", "#102720", "#3c7964"),
+    Native3dPalette("tangerine", "39 · Tangerine", "#2c180d", "#8a4c22"),
+    Native3dPalette("amethyst", "40 · Amethyst", "#20142f", "#65458a"),
+    Native3dPalette("petrol", "41 · Petrol", "#0b2225", "#286166"),
+    Native3dPalette("flamingo", "42 · Flamingo", "#2b151e", "#804252"),
+    Native3dPalette("denim", "43 · Denim", "#121f32", "#385a83"),
+    Native3dPalette("pistachio", "44 · Pistachio", "#182619", "#4a7142"),
+    Native3dPalette("cosmic", "45 · Cosmic", "#17132d", "#4a3978"),
+    Native3dPalette("aurora", "46 · Aurora", "#0d2029", "#326d71"),
+    Native3dPalette("smoke", "47 · Smoke", "#202630", "#515e70"),
+    Native3dPalette("midnight", "48 · Midnight", "#080f20", "#26395f"),
+    Native3dPalette("pearl", "49 · Pearl", "#222832", "#65798b"),
+    Native3dPalette("obsidian", "50 · Obsidian", "#101319", "#343b49")
 )
 
 private fun nativeColor(value: String): Color = Color(AndroidColor.parseColor(value))
@@ -70,12 +156,14 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
         context.getSharedPreferences("newstar_preferences", android.content.Context.MODE_PRIVATE)
     }
     var selected by remember { mutableStateOf(prefs.getString("theme", "dark") ?: "dark") }
+    var selected3d by remember { mutableStateOf(prefs.getString("threeDColor", "none") ?: "none") }
     var textScale by remember { mutableStateOf(safeNativeTextScale(prefs.getString("textScale", "1"))) }
     var highContrast by remember { mutableStateOf(prefs.getBoolean("highContrast", false)) }
 
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "theme") selected = prefs.getString("theme", "dark") ?: "dark"
+            if (key == "threeDColor") selected3d = prefs.getString("threeDColor", "none") ?: "none"
             if (key == "textScale") textScale = safeNativeTextScale(prefs.getString("textScale", "1"))
             if (key == "highContrast") highContrast = prefs.getBoolean("highContrast", false)
         }
@@ -86,16 +174,22 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
     val basePalette = nativePalettes[selected] ?: nativePalettes.getValue("dark")
     // High contrast changes text/background contrast, but must never erase the
     // accent selected in Main Settings. Keep the user's theme color across the app.
+    val textPalette = basePalette.copy(foreground = basePalette.accent, muted = basePalette.accent)
     val palette = if (highContrast) {
-        if (selected == "light") basePalette.copy(foreground = "#000000", muted = "#222222")
-        else basePalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff")
-    } else basePalette
+        if (selected == "light") textPalette.copy(foreground = "#000000", muted = "#222222")
+        else textPalette.copy(background = "#000000", foreground = "#ffffff", muted = "#ffffff")
+    } else textPalette
+    val threeD = native3dPalettes.firstOrNull { it.key == selected3d }
+    val gradientTopTarget = nativeColor(threeD?.top ?: palette.background)
+    val gradientBottomTarget = nativeColor(threeD?.bottom ?: palette.surface)
+    val gradientTop by animateColorAsState(gradientTopTarget, tween(650), label = "new-star-3d-top")
+    val gradientBottom by animateColorAsState(gradientBottomTarget, tween(850), label = "new-star-3d-bottom")
     val colors = if (selected == "light") {
         lightColorScheme(
             primary = nativeColor(palette.accent),
             secondary = nativeColor(palette.accent),
-            background = nativeColor(palette.background),
-            surface = nativeColor(palette.surface),
+            background = gradientTop,
+            surface = gradientBottom,
             onBackground = nativeColor(palette.foreground),
             onSurface = nativeColor(palette.foreground),
             onPrimary = Color.White,
@@ -105,8 +199,8 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
         darkColorScheme(
             primary = nativeColor(palette.accent),
             secondary = nativeColor(palette.accent),
-            background = nativeColor(palette.background),
-            surface = nativeColor(palette.surface),
+            background = gradientTop,
+            surface = gradientBottom,
             onBackground = nativeColor(palette.foreground),
             onSurface = nativeColor(palette.foreground),
             onPrimary = Color.Black,
@@ -117,7 +211,11 @@ fun NewStarNativeTheme(content: @Composable () -> Unit) {
     // Respect Android's accessibility font setting and multiply it by New Star's in-app scale.
     val effectiveFontScale = (density.fontScale * safeNativeTextScale(textScale.toString())).coerceIn(0.75f, 2f)
     CompositionLocalProvider(LocalDensity provides Density(density.density, effectiveFontScale)) {
-        MaterialTheme(colorScheme = colors, content = content)
+        MaterialTheme(colorScheme = colors) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(gradientTop, gradientBottom)))) {
+                content()
+            }
+        }
     }
 }
 
