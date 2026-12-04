@@ -67,6 +67,14 @@ internal fun InboxVideoPlayer(signedUrl: String) {
                 factory = { videoView },
                 modifier = Modifier.fillMaxSize()
             )
+            Box(
+                modifier = Modifier.fillMaxSize().clickable {
+                    if (prepared) {
+                        if (playing) videoView.pause() else videoView.start()
+                        playing = !playing
+                    }
+                }
+            )
             if (!playing) {
                 Text(
                     when {
