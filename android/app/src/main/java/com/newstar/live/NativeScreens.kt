@@ -2319,6 +2319,7 @@ fun NativeUploadScreen(session: NativeSession) {
     var locationSearchMessage by remember { mutableStateOf("लोकेशन जोड़ना वैकल्पिक है।") }
     var selectedLocation by remember { mutableStateOf<JSONObject?>(null) }
     var locationVisibility by remember { mutableStateOf("public") }
+    var aspectRatioSetting by remember { mutableStateOf("auto") }
     var progress by remember { mutableIntStateOf(0) }
     var editingProgress by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("60 सेकंड तक Shorts और 10 मिनट तक Long Video चुनें।") }
@@ -2470,6 +2471,7 @@ fun NativeUploadScreen(session: NativeSession) {
         deleteNativeEditorTemp(context, selected)
         splitParts.forEach { deleteNativeEditorTemp(context, it) }
         selected = uri
+        aspectRatioSetting = "auto"
         splitParts = emptyList()
         try {
             if (source == "gallery") {
@@ -2553,6 +2555,8 @@ fun NativeUploadScreen(session: NativeSession) {
                 mediaKind = draft.optString("media_kind", "video")
                 affiliateLink = draft.optString("affiliate_link")
                 locationVisibility = draft.optString("location_visibility", "public")
+                aspectRatioSetting = draft.optString("aspect_ratio_setting", "auto")
+                    .takeIf { it == "auto" || it == "long" } ?: "auto"
                 val savedLocation = draft.optJSONObject("location")
                 selectedLocation = savedLocation
                 locationQuery = savedLocation?.optString("name").orEmpty()
@@ -2653,7 +2657,8 @@ fun NativeUploadScreen(session: NativeSession) {
             mediaKind,
             affiliateLink,
             selectedLocation?.toString(),
-            locationVisibility
+            locationVisibility,
+            aspectRatioSetting
         )
         uploading = true
         hasRecoverableUpload = true
@@ -3234,6 +3239,28 @@ fun NativeUploadScreen(session: NativeSession) {
                 }
             }
         }
+        Text("Video Format", style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = aspectRatioSetting == "auto",
+                onClick = { aspectRatioSetting = "auto" },
+                enabled = !uploading,
+                label = { Text("Auto · Original ratio") }
+            )
+            FilterChip(
+                selected = aspectRatioSetting == "long",
+                onClick = { aspectRatioSetting = "long" },
+                enabled = !uploading,
+                label = { Text("Long · 16:9") }
+            )
+        }
+        Text(
+            if (sourceDurationSeconds > 60) "60 सेकंड से अधिक: Long Video"
+            else if (aspectRatioSetting == "long" || sourceWidth >= sourceHeight) "Long Video"
+            else "Vertical video: Short (60 सेकंड तक)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3708,7 +3735,7 @@ internal object NativeVideoUploader {
     suspend fun upload(
         context: Context, uri: Uri, session: NativeSession, title: String, description: String,
         tags: List<String>, category: String, visibility: String, audienceType: String, mediaKind: String, affiliateLink: String,
-        location: JSONObject?, locationVisibility: String,
+        location: JSONObject?, locationVisibility: String, aspectRatioSetting: String = "auto",
         onProgress: suspend (Int) -> Unit, onStatus: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
         val queriedSize = runCatching {
@@ -3743,7 +3770,9 @@ internal object NativeVideoUploader {
         } finally {
             retriever.release()
         }
-        val videoType = NativeVideoUploadPolicy.videoTypeForDuration(durationExact)
+        val videoType = NativeVideoUploadPolicy.videoTypeForMetadata(
+            durationExact, width, height, aspectRatioSetting
+        )
         val duration = kotlin.math.ceil(durationExact).toInt()
         require(width > 0 && height > 0) { "वीडियो metadata अमान्य है।" }
         val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -3796,6 +3825,7 @@ internal object NativeVideoUploader {
             }
             draft.put("provider", "supabase")
             draft.put("storage_path", storagePath)
+            draft.put("aspect_ratio_setting", aspectRatioSetting)
             NativeUploadDraftStore.save(context, session.userId, draft)
 
             withContext(Dispatchers.Main) { onStatus("Supabase Storage पर वीडियो अपलोड हो रहा है…") }
@@ -3858,7 +3888,7 @@ internal object NativeVideoUploader {
                 put("audience_type", audienceType)
                 put("media_kind", mediaKind)
                 put("affiliate_link", safeAffiliate)
-                put("aspect_ratio_setting", "original")
+                put("aspect_ratio_setting", if (aspectRatioSetting == "long") "16:9" else "original")
                 put("quality_preference", "original")
                 put("source_quality", "${width}x$height")
                 put("frame_fit", "contain")
