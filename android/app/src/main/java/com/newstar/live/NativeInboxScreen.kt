@@ -632,6 +632,22 @@ fun NativeInboxScreen(
                         val mediaFileName = message.mediaPath?.substringAfterLast('/')?.lowercase().orEmpty()
                         val photoMessage = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
                             .any(mediaFileName::endsWith)
+                        var menuExpanded by remember(message.id) { mutableStateOf(false) }
+                        var liked by remember(message.id) { mutableStateOf(false) }
+                        var signedMedia by remember(message.mediaPath) { mutableStateOf("") }
+                        val mediaNameForActions = message.mediaPath?.substringAfterLast('/')?.lowercase().orEmpty()
+                        val mediaMimeForActions = when {
+                            listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif").any(mediaNameForActions::endsWith) -> "image/*"
+                            listOf(".mp4", ".mov", ".webm").any(mediaNameForActions::endsWith) -> "video/*"
+                            listOf(".m4a", ".mp3", ".aac", ".wav").any(mediaNameForActions::endsWith) -> "audio/*"
+                            mediaNameForActions.endsWith(".pdf") -> "application/pdf"
+                            else -> "*/*"
+                        }
+                        LaunchedEffect(message.mediaPath) {
+                            if (!message.mediaPath.isNullOrBlank()) {
+                                runCatching { signedMedia = vm.signedMediaUrl(message.mediaPath) }
+                            }
+                        }
                         Surface(
                             color = if (photoMessage) androidx.compose.ui.graphics.Color.Transparent
                                 else if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -639,7 +655,7 @@ fun NativeInboxScreen(
                             modifier = Modifier.widthIn(max = 300.dp)
                         ) {
                             Column(Modifier.padding(if (photoMessage) 0.dp else 8.dp)) {
-                                Text(message.body)
+                                if (message.mediaPath.isNullOrBlank() && message.body.isNotBlank()) Text(message.body)
                                 val sharedLink = Regex("https?://[^\\\\s]+", RegexOption.IGNORE_CASE)
                                     .find(message.body)?.value?.trimEnd('.', ',', ')', ']', '!')
                                 if (!sharedLink.isNullOrBlank()) {
@@ -648,10 +664,7 @@ fun NativeInboxScreen(
                                     }) { Text("Open shared link") }
                                 }
                                 if (!message.mediaPath.isNullOrBlank()) {
-                                    var signed by remember(message.mediaPath) { mutableStateOf("") }
-                                    LaunchedEffect(message.mediaPath) {
-                                        try { signed = vm.signedMediaUrl(message.mediaPath) } catch (_: Exception) { signed = "" }
-                                    }
+                                    val signed = signedMedia
                                     if (signed.isNotBlank()) {
                                         val mediaName = message.mediaPath.substringAfterLast('/').lowercase()
                                         val isImage = mediaName.endsWith(".jpg") || mediaName.endsWith(".jpeg") ||
@@ -698,15 +711,73 @@ fun NativeInboxScreen(
                                 )
                             }
                         }
-                        if (mine) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (message.readAt != null) Text("Seen", style = MaterialTheme.typography.labelSmall)
-                                TextButton(
-                                    enabled = !vm.sending,
-                                    onClick = { vm.deleteMessage(message.id) },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                ) { Text("Delete", style = MaterialTheme.typography.labelSmall) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = { liked = !liked },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text(if (liked) "♥" else "♡", color = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) { Text("⋮") }
+                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Copy") },
+                                        onClick = {
+                                            menuExpanded = false
+                                            val copyText = when {
+                                                !sharedLink.isNullOrBlank() -> sharedLink
+                                                message.mediaPath.isNullOrBlank() -> message.body
+                                                else -> signedMedia
+                                            }
+                                            if (copyText.isNotBlank()) {
+                                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("New Star message", copyText))
+                                            }
+                                        }
+                                    )
+                                    if (!message.mediaPath.isNullOrBlank()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Download") },
+                                            enabled = signedMedia.isNotBlank(),
+                                            onClick = {
+                                                menuExpanded = false
+                                                runCatching {
+                                                    val request = android.app.DownloadManager.Request(Uri.parse(signedMedia))
+                                                        .setTitle(message.mediaPath.substringAfterLast('/'))
+                                                        .setDescription("Downloading from New Star")
+                                                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, message.mediaPath.substringAfterLast('/'))
+                                                    (context.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(request)
+                                                }.onFailure { android.widget.Toast.makeText(context, "Download शुरू नहीं हुआ।", android.widget.Toast.LENGTH_SHORT).show() }
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Share") },
+                                        enabled = !message.mediaPath.isNullOrBlank() && signedMedia.isNotBlank() || !sharedLink.isNullOrBlank() || message.body.isNotBlank(),
+                                        onClick = {
+                                            menuExpanded = false
+                                            val shareText = when {
+                                                !message.mediaPath.isNullOrBlank() -> signedMedia
+                                                !sharedLink.isNullOrBlank() -> sharedLink
+                                                else -> message.body
+                                            }
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share with")) }
+                                        }
+                                    )
+                                    if (mine) {
+                                        DropdownMenuItem(
+                                            text = { Text("Delete") },
+                                            enabled = !vm.sending,
+                                            onClick = { menuExpanded = false; vm.deleteMessage(message.id) }
+                                        )
+                                    }
+                                }
                             }
+                            if (mine && message.readAt != null) Text("Seen", style = MaterialTheme.typography.labelSmall)
                         }
                         }
                         if (mine) InboxAvatar(selfProfile)
