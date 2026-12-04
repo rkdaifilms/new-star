@@ -209,8 +209,16 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                                     .background(androidx.compose.ui.graphics.Color(0xFF25163E), RoundedCornerShape(26.dp)),
                                 contentAlignment=Alignment.Center
                             ) {
-                                Text("★", color=gold, fontSize=66.sp,
-                                    modifier=Modifier.graphicsLayer(shadowElevation=34f))
+                                AndroidView(
+                                    factory = { viewContext ->
+                                        android.widget.ImageView(viewContext).apply {
+                                            setImageResource(R.mipmap.ic_launcher)
+                                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                            contentDescription = "New Star app icon"
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().padding(5.dp)
+                                )
                             }
                             Spacer(Modifier.height(15.dp))
                             Text("Welcome to New Star", color=androidx.compose.ui.graphics.Color(0xFFFFE6A1),
@@ -461,8 +469,18 @@ fun NativeProfileScreen(
                             listOf(androidx.compose.ui.graphics.Color(0xFF33205A), androidx.compose.ui.graphics.Color(0xFF101B3A))
                         ), RoundedCornerShape(26.dp)),
                     contentAlignment = Alignment.Center
-                ) { Text("✦", color=androidx.compose.ui.graphics.Color(0xFFFFD98B), fontSize=54.sp,
-                    modifier=Modifier.graphicsLayer(shadowElevation=18f)) }
+                ) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            android.widget.ImageView(viewContext).apply {
+                                setImageResource(R.mipmap.ic_launcher)
+                                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                contentDescription = "New Star app icon"
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                    )
+                }
                 Column(Modifier.weight(1f)) {
                     Text("Welcome to New Star", style = MaterialTheme.typography.titleLarge,
                         fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold)
