@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 45
     env:
       GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      HAS_ANDROID_TEST_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -40,7 +41,7 @@ jobs:
           gradle-version: "8.9"
       # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
-        if: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 != '' }}
+        if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
         shell: bash
         env:
           ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
