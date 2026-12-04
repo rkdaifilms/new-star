@@ -214,7 +214,7 @@ jobs:
             adb shell input tap "$((WIDTH * 70 / 100))" "$((HEIGHT * 93 / 100))"
             sleep 3
             dump_ui
-            grep -q "Login with Email" android-test-results/tab-check.xml
+            grep -q 'text="Email address"' android-test-results/tab-check.xml
             adb shell pidof com.newstar.live.test8 >/dev/null
 
             # Create tab must open its native action menu when a creation feature is enabled.
