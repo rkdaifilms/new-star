@@ -688,19 +688,22 @@ fun NativeInboxScreen(
                                                     }
                                             )
                                         }
-                                        TextButton(onClick = {
-                                            try {
-                                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
-                                                    .setDataAndType(Uri.parse(signed), mediaMime)
-                                                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                            } catch (_: Exception) { }
-                                        }) {
-                                            Text(when {
-                                                mediaMime == "video/*" -> "▶ Play video"
-                                                mediaMime == "audio/*" -> "▶ Play voice message"
-                                                isImage -> "Open photo"
-                                                else -> "Open attachment"
-                                            })
+                                        if (mediaMime == "audio/*") {
+                                            InboxAudioPlayer(signedUrl = signed)
+                                        } else {
+                                            TextButton(onClick = {
+                                                try {
+                                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                                        .setDataAndType(Uri.parse(signed), mediaMime)
+                                                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                                } catch (_: Exception) { }
+                                            }) {
+                                                Text(when {
+                                                    mediaMime == "video/*" -> "▶ Play video"
+                                                    isImage -> "Open photo"
+                                                    else -> "Open attachment"
+                                                })
+                                            }
                                         }
                                     } else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
                                 }
