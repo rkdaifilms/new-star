@@ -4,6 +4,10 @@ val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val testStoreFile = providers.environmentVariable("ANDROID_TEST_KEYSTORE_FILE").orNull
+val testStorePassword = providers.environmentVariable("ANDROID_TEST_KEYSTORE_PASSWORD").orNull
+val testKeyAlias = providers.environmentVariable("ANDROID_TEST_KEY_ALIAS").orNull
+val testKeyPassword = providers.environmentVariable("ANDROID_TEST_KEY_PASSWORD").orNull
 
 // Optional AdMob IDs are injected at build time; leave blank until Play Store release.
 fun buildConfigString(name: String): String {
@@ -42,6 +46,14 @@ android {
     }
 
     signingConfigs {
+        if (testStoreFile != null && testStorePassword != null && testKeyAlias != null && testKeyPassword != null) {
+            create("test") {
+                storeFile = file(testStoreFile)
+                storePassword = testStorePassword
+                keyAlias = testKeyAlias
+                keyPassword = testKeyPassword
+            }
+        }
         if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
             create("release") {
                 storeFile = file(releaseStoreFile)
@@ -60,6 +72,9 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".test8"
             versionNameSuffix = "-test"
+            if (testStoreFile != null && testStorePassword != null && testKeyAlias != null && testKeyPassword != null) {
+                signingConfig = signingConfigs.getByName("test")
+            }
         }
         getByName("release") {
             isMinifyEnabled = false
