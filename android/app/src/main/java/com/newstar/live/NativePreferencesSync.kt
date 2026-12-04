@@ -17,7 +17,8 @@ internal object NativePreferencesSync {
     val themes = setOf(
         "dark", "light", "ocean", "forest", "sunset", "purple", "rose", "crimson",
         "gold", "teal", "cyan", "indigo", "lavender", "mint", "emerald", "ruby",
-        "amber", "coral", "slate", "coffee", "plum", "sakura", "neon", "sand", "aurora"
+        "amber", "coral", "slate", "coffee", "plum", "sakura", "neon", "sand", "aurora",
+        "ice", "berry", "cobalt", "jade", "mango", "orchid", "lagoon", "copper", "peacock", "cherry", "periwinkle", "olive", "glacier", "magenta", "citrus", "steel", "wine", "seafoam", "tangerine", "amethyst", "petrol", "flamingo", "denim", "pistachio", "cosmic"
     )
     val textScales = setOf("0.8", "0.9", "1", "1.1", "1.2", "1.3", "1.4")
 
