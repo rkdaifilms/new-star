@@ -25,11 +25,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Records a voice note, stages it, and leaves sending to the separate chat arrow. */
+/** Keeps recording until the chat arrow is pressed, then finalizes the note for immediate sending. */
 @Composable
 internal fun NativeInboxVoiceMessageButton(
     enabled: Boolean,
     onStatusChanged: (String) -> Unit,
+    onSendActionReady: ((() -> Unit)?) -> Unit,
     onRecorded: (String, ByteArray, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -45,6 +46,7 @@ internal fun NativeInboxVoiceMessageButton(
         val active = recorder
         recorder = null
         recording = false
+        onSendActionReady(null)
         var stopSucceeded = active == null
         if (active != null) {
             stopSucceeded = runCatching { active.stop() }.isSuccess
@@ -108,6 +110,7 @@ internal fun NativeInboxVoiceMessageButton(
             recordingSeconds = 0
             recording = true
             status = "Recording चालू है…"
+            onSendActionReady { if (recording) stopRecording(true) }
         } catch (error: Exception) {
             runCatching { candidate?.reset() }
             runCatching { candidate?.release() }
@@ -158,10 +161,9 @@ internal fun NativeInboxVoiceMessageButton(
     IconButton(
         enabled = enabled && !busy,
         onClick = {
-            if (recording) stopRecording(true)
-            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (!recording && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 startRecording()
-            } else permission.launch(Manifest.permission.RECORD_AUDIO)
+            } else if (!recording) permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     ) {
         Text(if (recording) "■" else "🎙️")
