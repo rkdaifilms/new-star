@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
@@ -59,6 +60,26 @@ private fun JSONArray.objects(): List<JSONObject> =
 
 private fun JSONObject.stringOrNull(key: String): String? =
     optString(key).takeIf { it.isNotBlank() && it != "null" }
+
+private fun isStickerOnlyMessage(value: String): Boolean {
+    val text = value.trim()
+    if (text.isEmpty()) return false
+    var index = 0
+    var hasEmojiSymbol = false
+    while (index < text.length) {
+        val codePoint = Character.codePointAt(text, index)
+        val type = Character.getType(codePoint)
+        if (Character.isLetterOrDigit(codePoint)) return false
+        when (type) {
+            Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL -> hasEmojiSymbol = true
+            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK,
+            Character.ENCLOSING_MARK, Character.FORMAT, Character.SURROGATE -> Unit
+            else -> if (!Character.isWhitespace(codePoint)) return false
+        }
+        index += Character.charCount(codePoint)
+    }
+    return hasEmojiSymbol
+}
 
 private class NativeInboxRepository(private val session: NativeSession) {
     private fun q(value: String) = Uri.encode(value)
@@ -480,6 +501,7 @@ fun NativeInboxScreen(
     var voiceStatus by remember { mutableStateOf("") }
     var finishVoiceRecording by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showCameraPermissionSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -549,11 +571,14 @@ fun NativeInboxScreen(
         val action = pendingCameraAction
         pendingCameraAction = null
         if (granted) action?.invoke()
-        else android.widget.Toast.makeText(
-            context,
-            "Inbox camera चलाने के लिए Camera permission Allow करें।",
-            android.widget.Toast.LENGTH_LONG
-        ).show()
+        else {
+            showCameraPermissionSettings = true
+            android.widget.Toast.makeText(
+                context,
+                "Inbox camera चलाने के लिए Camera permission Allow करें।",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
     fun launchWithCameraPermission(action: () -> Unit) {
         if (androidx.core.content.ContextCompat.checkSelfPermission(
@@ -667,6 +692,7 @@ fun NativeInboxScreen(
                         val mediaFileName = message.mediaPath?.substringAfterLast('/')?.lowercase().orEmpty()
                         val photoMessage = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
                             .any(mediaFileName::endsWith)
+                        val stickerMessage = message.mediaPath.isNullOrBlank() && isStickerOnlyMessage(message.body)
                         var menuExpanded by remember(message.id) { mutableStateOf(false) }
                         var liked by remember(message.id) { mutableStateOf(false) }
                         var signedMedia by remember(message.mediaPath) { mutableStateOf("") }
@@ -686,13 +712,18 @@ fun NativeInboxScreen(
                             }
                         }
                         Surface(
-                            color = if (photoMessage) androidx.compose.ui.graphics.Color.Transparent
+                            color = if (photoMessage || stickerMessage) androidx.compose.ui.graphics.Color.Transparent
                                 else if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = if (photoMessage) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp),
+                            shape = if (photoMessage || stickerMessage) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp),
                             modifier = Modifier.widthIn(max = 300.dp)
                         ) {
-                            Column(Modifier.padding(if (photoMessage) 0.dp else 8.dp)) {
-                                if (message.mediaPath.isNullOrBlank() && message.body.isNotBlank()) Text(message.body)
+                            Column(Modifier.padding(if (photoMessage || stickerMessage) 0.dp else 8.dp)) {
+                                if (message.mediaPath.isNullOrBlank() && message.body.isNotBlank()) {
+                                    Text(
+                                        message.body,
+                                        fontSize = if (stickerMessage) 44.sp else MaterialTheme.typography.bodyLarge.fontSize
+                                    )
+                                }
 
                                 if (!sharedLink.isNullOrBlank()) {
                                     TextButton(onClick = {
@@ -929,6 +960,29 @@ fun NativeInboxScreen(
             }
             if (mediaLoading || vm.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
+    }
+    if (showCameraPermissionSettings) {
+        AlertDialog(
+            onDismissRequest = { showCameraPermissionSettings = false },
+            title = { Text("Camera permission") },
+            text = { Text("Inbox में फोटो खींचने और वीडियो रिकॉर्ड करने के लिए New Star को Camera permission दें। अगर permission पहले मना की है, तो App Settings में इसे Allow करें।") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCameraPermissionSettings = false
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null)
+                            )
+                        )
+                    }
+                }) { Text("Open Settings") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCameraPermissionSettings = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
