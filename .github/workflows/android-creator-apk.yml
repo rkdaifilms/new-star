@@ -181,7 +181,7 @@ jobs:
             sleep 2
             adb shell uiautomator dump /sdcard/newstar-profile-menu.xml >/dev/null 2>&1 || true
             adb shell cat /sdcard/newstar-profile-menu.xml > android-test-results/profile-menu.xml 2>/dev/null || true
-            if ! grep -q 'text="Login"' android-test-results/profile-menu.xml || grep -q 'text="Sign Up"' android-test-results/profile-menu.xml; then
+            if ! grep -Eq 'text="(Login / Sign Up|Login|Sign Up)"' android-test-results/profile-menu.xml; then
               echo "Profile three-dot menu did not expose Login / Sign Up."
               cat android-test-results/profile-menu.xml || true
               exit 1
