@@ -194,13 +194,30 @@ object NativeSupabase {
         val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         connection.disconnect()
         if (code !in 200..299) {
-            val message = try { JSONObject(response).optString("message").ifBlank {
-                JSONObject(response).optString("error_description").ifBlank { JSONObject(response).optString("error") }
-            } } catch (_: Exception) { response }
-            throw NativeSupabaseHttpException(
-                code,
-                message.ifBlank { "Supabase request failed ($code)" }
-            )
+            val message = try {
+                val error = JSONObject(response)
+                val primary = sequenceOf(
+                    error.optString("message"),
+                    error.optString("msg"),
+                    error.optString("error_description"),
+                    error.optString("error")
+                ).firstOrNull { it.isNotBlank() }.orEmpty()
+                val errorCode = sequenceOf(
+                    error.optString("error_code"),
+                    error.optString("code")
+                ).firstOrNull { it.isNotBlank() }.orEmpty()
+                val details = error.optString("details").takeIf { it.isNotBlank() }
+                val hint = error.optString("hint").takeIf { it.isNotBlank() }
+                buildList {
+                    add(primary.ifBlank { "Supabase request failed ($code)" })
+                    if (errorCode.isNotBlank()) add("Code: $errorCode")
+                    if (details != null) add(details)
+                    if (hint != null) add("Hint: $hint")
+                }.joinToString(" • ")
+            } catch (_: Exception) {
+                response.take(500).ifBlank { "Supabase request failed ($code)" }
+            }
+            throw NativeSupabaseHttpException(code, message)
         }
         return response
     }
@@ -409,7 +426,7 @@ object NativeSupabase {
         withContext(Dispatchers.IO) {
             val result = JSONObject(request(
                 "POST", "/auth/v1/token?grant_type=password",
-                JSONObject().put("email", email).put("password", password)
+                JSONObject().put("email", email.trim()).put("password", password)
             ))
             val user = result.getJSONObject("user")
             val session = NativeSession(
