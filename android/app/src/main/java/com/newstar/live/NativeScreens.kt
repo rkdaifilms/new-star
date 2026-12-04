@@ -126,211 +126,174 @@ import androidx.work.WorkInfo
 import androidx.compose.runtime.livedata.observeAsState
 
 @Composable
-fun NativeAuthScreen(
-    onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
-    referrerId: String? = null
-) {
+fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> Unit, referrerId: String? = null) {
     val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var otp by remember { mutableStateOf("") }
     var signup by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf("form") }
-    var recoverySession by remember { mutableStateOf<NativeSession?>(null) }
+    var recovery by remember { mutableStateOf<NativeSession?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    if (step == "recovery_password" && recoverySession != null) {
-        NativePasswordRecoveryScreen(recoverySession!!) {
-            val verifiedSession = recoverySession!!
-            recoverySession = null
-            onSignedIn(verifiedSession)
-        }
+    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
+    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
+        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
+        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
+        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+    )
+    if (step == "recovery_password" && recovery != null) {
+        NativePasswordRecoveryScreen(recovery!!) { onSignedIn(recovery!!) }
         return
     }
-
-    val otpStep = step == "signup_otp" || step == "recovery_otp"
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            when (step) {
-                "signup_otp" -> "Email OTP सत्यापित करें"
-                "recovery_otp" -> "Password Reset OTP"
-                else -> if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें"
-            },
-            style = MaterialTheme.typography.titleMedium
-        )
-        if (!referrerId.isNullOrBlank() && step == "form") {
-            Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(18.dp))
-
-        if (otpStep) {
-            Text("6 अंकों का कोड $email पर भेजा गया है। अपना Email inbox देखें।")
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = otp,
-                onValueChange = { otp = it.filter(Char::isDigit).take(6) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("6-digit OTP") },
-                singleLine = true,
-                enabled = !busy,
-            
-    colors = newStarTextFieldColors(),)
-            Spacer(Modifier.height(12.dp))
-            Button(
-                enabled = !busy && otp.length == 6,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (step == "signup_otp") {
-                                // Confirm the email first, then require an explicit password login.
-                                NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
-                                password = ""
-                                confirmPassword = ""
-                                signup = false
-                                step = "form"
-                                otp = ""
-                                message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
-                            } else {
-                                recoverySession = NativeSupabase.verifyEmailOtp(
-                                    context, email, otp, "recovery", persistSession = true
-                                )
-                                step = "recovery_password"
+    Box(Modifier.fillMaxSize().background(
+        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.Color(0xFF080D24),
+            androidx.compose.ui.graphics.Color(0xFF241044),
+            androidx.compose.ui.graphics.Color(0xFF101A3A),
+            androidx.compose.ui.graphics.Color(0xFF090D20)
+        ))
+    )) {
+        Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(190.dp).background(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(pink.copy(alpha=.22f), androidx.compose.ui.graphics.Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(220.dp).background(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(gold.copy(alpha=.15f), androidx.compose.ui.graphics.Color.Transparent)), CircleShape))
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=22.dp, vertical=16.dp),
+            horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center
+        ) {
+            androidx.compose.animation.AnimatedVisibility(true,
+                enter=androidx.compose.animation.fadeIn(tween(550)) +
+                    androidx.compose.animation.scaleIn(initialScale=.82f, animationSpec=tween(650))) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(Modifier.size(100.dp).background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold,pink)), RoundedCornerShape(30.dp)
+                    ).padding(2.dp).background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                            androidx.compose.ui.graphics.Color(0xFF38235F), androidx.compose.ui.graphics.Color(0xFF101B3A)
+                        )), RoundedCornerShape(28.dp)), contentAlignment=Alignment.Center) {
+                        Text("✦", color=gold, fontSize=68.sp, modifier=Modifier.graphicsLayer(shadowElevation=22f))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text("Welcome to New Star", color=ink, style=MaterialTheme.typography.headlineMedium,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                    Text("Create • Connect • Shine", color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Column(Modifier.fillMaxWidth().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                    androidx.compose.ui.graphics.Color(0xE52C2450), androidx.compose.ui.graphics.Color(0xE8141B38)
+                )), RoundedCornerShape(28.dp)).padding(20.dp),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                if (step == "form") {
+                    Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF11152F), RoundedCornerShape(16.dp)).padding(4.dp)) {
+                        listOf(false,true).forEach { tab ->
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(
+                                if (signup==tab) androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold,pink))
+                                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color.Transparent,androidx.compose.ui.graphics.Color.Transparent))
+                            ).clickable(enabled=!busy) { signup=tab; message=""; confirm="" }.padding(12.dp),
+                                contentAlignment=Alignment.Center) {
+                                Text(if(tab) "Sign Up" else "Login",
+                                    color=if(signup==tab) androidx.compose.ui.graphics.Color(0xFF24152F) else ink,
+                                    fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
                             }
-                        } catch (e: Exception) {
-                            message = e.message ?: "OTP सत्यापित नहीं हुआ। नया कोड मँगाकर फिर कोशिश करें।"
-                        } finally {
-                            busy = false
                         }
                     }
-                }
-            ) { Text(if (busy) "जाँच हो रही है…" else "Verify OTP") }
-
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (step == "signup_otp") NativeSupabase.sendSignupOtp(email)
-                            else NativeSupabase.sendPasswordRecovery(email)
-                            message = "नया OTP भेज दिया गया है। Inbox और Spam folder जाँचें।"
-                        } catch (e: Exception) {
-                            message = e.message ?: "अभी OTP दोबारा नहीं भेजा जा सका।"
-                        } finally { busy = false }
+                    Spacer(Modifier.height(18.dp))
+                    Text(if(signup) "अपना नया अकाउंट बनाएँ" else "अपने अकाउंट में वापस आएँ",
+                        color=ink, style=MaterialTheme.typography.titleLarge, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                    Spacer(Modifier.height(14.dp))
+                    if(signup) {
+                        OutlinedTextField(name,{name=it.take(80)},Modifier.fillMaxWidth(),label={Text("पूरा नाम")},
+                            singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                        Spacer(Modifier.height(9.dp))
                     }
-                }
-            ) { Text("Resend OTP") }
-            TextButton(enabled = !busy, onClick = {
-                step = "form"
-                otp = ""
-                message = ""
-            }) { Text("← वापस जाएँ") }
-        } else {
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it.trimStart() },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Email address") },
-                singleLine = true,
-                enabled = !busy,
-            
-    colors = newStarTextFieldColors(),)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (signup) "Password (कम से कम 8 अक्षर)" else "Password") },
-                singleLine = true,
-                enabled = !busy,
-            
-    colors = newStarTextFieldColors(),)
-            if (signup) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Confirm Password") },
-                    singleLine = true,
-                    enabled = !busy,
-                
-    colors = newStarTextFieldColors(),)
-            } else {
-                TextButton(
-                    enabled = !busy && email.contains("@"),
-                    onClick = {
-                        busy = true
-                        message = ""
-                        scope.launch {
-                            try {
-                                NativeSupabase.sendPasswordRecovery(email.trim())
-                                step = "recovery_otp"
-                                otp = ""
-                                message = "अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
-                            } catch (e: Exception) {
-                                message = e.message ?: "Password reset OTP नहीं भेजा जा सका।"
-                            } finally { busy = false }
-                        }
+                    OutlinedTextField(email,{email=it.trimStart()},Modifier.fillMaxWidth(),label={Text("Email address")},
+                        singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                    Spacer(Modifier.height(9.dp))
+                    OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),
+                        label={Text(if(signup) "Password (कम से कम 8 अक्षर)" else "Password")},
+                        singleLine=true,enabled=!busy,colors=fieldColors,
+                        visualTransformation=if(reveal) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon={TextButton({reveal=!reveal}){Text(if(reveal)"Hide" else "Show",color=gold)}},
+                        shape=RoundedCornerShape(15.dp))
+                    if(signup) {
+                        Spacer(Modifier.height(9.dp))
+                        OutlinedTextField(confirm,{confirm=it},Modifier.fillMaxWidth(),label={Text("Confirm Password")},
+                            singleLine=true,enabled=!busy,colors=fieldColors,
+                            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            shape=RoundedCornerShape(15.dp))
+                    } else {
+                        TextButton(enabled=!busy && email.contains("@"),onClick={
+                            busy=true; scope.launch { try {
+                                NativeSupabase.sendPasswordRecovery(email.trim()); step="recovery_otp"; otp=""
+                                message="अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
+                            } catch(e:Exception){message=e.message ?: "Password reset OTP नहीं भेजा जा सका।"} finally{busy=false} }
+                        },modifier=Modifier.align(Alignment.End)){Text("Forgot Password?",color=gold)}
                     }
-                ) { Text("Forgot Password? / Google अकाउंट का Password सेट करें") }
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                enabled = !busy && email.contains("@") &&
-                    if (signup) password.length >= 8 && password == confirmPassword else password.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (signup) {
-                                val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                                if (result.optString("access_token").isNotBlank()) {
-                                    message = "Email OTP verification बंद है। Supabase में Email confirmation चालू करके 6-digit OTP template सेट करना होगा।"
-                                } else {
-                                    step = "signup_otp"
-                                    otp = ""
-                                    message = "OTP भेज दिया गया है। Verify करने के बाद Password से Login होगा।"
-                                }
-                            } else {
-                                onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                            }
-                        } catch (e: Exception) {
-                            message = e.message ?: if (signup) "Account नहीं बन सका।" else "Login नहीं हो सका।"
-                        } finally { busy = false }
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick={
+                        busy=true; message=""
+                        scope.launch { try {
+                            if(signup) {
+                                val result=NativeSupabase.signUp(email.trim(),password,referrerId,fullName=name.trim())
+                                if(result.optString("access_token").isNotBlank()) message="Supabase में Email confirmation और 6-digit OTP template चालू करें।"
+                                else {step="signup_otp";otp="";message="OTP आपके Email पर भेज दिया गया है।"}
+                            } else onSignedIn(NativeSupabase.signIn(context,email.trim(),password))
+                        } catch(e:Exception){message=e.message ?: "Authentication पूरी नहीं हुई।"} finally{busy=false} }
+                    },enabled=!busy && email.contains("@") && if(signup) name.isNotBlank() && password.length>=8 && password==confirm else password.isNotEmpty(),
+                        modifier=Modifier.fillMaxWidth().height(54.dp),shape=RoundedCornerShape(16.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                        elevation=ButtonDefaults.buttonElevation(defaultElevation=10.dp,pressedElevation=2.dp)) {
+                        Text(if(busy)"कृपया प्रतीक्षा करें…" else if(signup)"✦  Create Account" else "✦  Login",
+                            fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,fontSize=16.sp)
                     }
+                    Spacer(Modifier.height(15.dp))
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF5C5277))
+                        Text("  OR  ",color=androidx.compose.ui.graphics.Color(0xFFB9AFD0),fontSize=12.sp)
+                        HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF5C5277))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onGoogleSignIn,enabled=!busy,modifier=Modifier.fillMaxWidth().height(52.dp),
+                        shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=ink)) {
+                        Text("G   Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    }
+                } else {
+                    Text(if(step=="signup_otp")"Email OTP सत्यापित करें" else "Password Reset OTP",color=ink,style=MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(10.dp))
+                    Text("6 अंकों का कोड $email पर भेजा गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(otp,{otp=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                        label={Text("6-digit OTP")},singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Button(enabled=!busy && otp.length==6,modifier=Modifier.fillMaxWidth().height(52.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                        onClick={busy=true;scope.launch{try{
+                            if(step=="signup_otp"){NativeSupabase.verifyEmailOtp(context,email,otp,"signup");password="";confirm="";signup=false;step="form";otp="";message="Email सत्यापित हो गया। अब Password से Login करें।"}
+                            else {recovery=NativeSupabase.verifyEmailOtp(context,email,otp,"recovery",persistSession=true);step="recovery_password"}
+                        }catch(e:Exception){message=e.message ?: "OTP सत्यापित नहीं हुआ।"}finally{busy=false}}}){Text("Verify OTP")}
+                    TextButton(enabled=!busy,onClick={busy=true;scope.launch{try{
+                        if(step=="signup_otp")NativeSupabase.sendSignupOtp(email) else NativeSupabase.sendPasswordRecovery(email)
+                        message="नया OTP भेज दिया गया है।"
+                    }catch(e:Exception){message=e.message ?: "OTP दोबारा नहीं भेजा जा सका।"}finally{busy=false}}}){Text("Resend OTP",color=gold)}
+                    TextButton(enabled=!busy,onClick={step="form";otp="";message=""}){Text("← वापस जाएँ",color=ink)}
                 }
-            ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login with Email") }
-            TextButton(onClick = {
-                signup = !signup
-                message = ""
-                confirmPassword = ""
-            }, enabled = !busy) {
-                Text(if (signup) "पहले से अकाउंट है? Login करें" else "नया अकाउंट बनाएँ")
+                if(message.isNotBlank()){Spacer(Modifier.height(10.dp));Text(message,color=if(message.contains("नहीं"))pink else gold)}
             }
-            OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Continue with Google")
-            }
-        }
-
-        if (message.isNotBlank()) {
+            if(!referrerId.isNullOrBlank() && step=="form") Text("आपको New Star invite link से आमंत्रित किया गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
             Spacer(Modifier.height(12.dp))
-            Text(message, color = MaterialTheme.colorScheme.secondary)
+            Text("NEW STAR  •  CREATE YOUR MOMENT",color=androidx.compose.ui.graphics.Color(0xFF9589B4),fontSize=10.sp)
         }
     }
 }
