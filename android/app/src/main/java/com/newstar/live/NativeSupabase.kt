@@ -651,12 +651,14 @@ object NativeSupabase {
     suspend fun deleteSession(context: Context, session: NativeSession) = withContext(Dispatchers.IO) {
         try { request("POST", "/auth/v1/logout", token = session.accessToken) } finally {
             NativeSessionStore.clear(context)
+            NativeGoogleOAuth.clearCredentialState(context)
         }
     }
 
     suspend fun deleteAllSessions(context: Context, session: NativeSession) = withContext(Dispatchers.IO) {
         try { request("POST", "/auth/v1/logout?scope=global", token = session.accessToken) } finally {
             NativeSessionStore.clear(context)
+            NativeGoogleOAuth.clearCredentialState(context)
         }
     }
 }
