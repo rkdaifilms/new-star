@@ -206,7 +206,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     val vm: NativeHelpCenterViewModel = viewModel(key = "help-center-${session.userId}")
     val state = vm.uiState
     var draft by remember(session.userId) { mutableStateOf("") }
-    var voiceStopSignal by remember { mutableIntStateOf(0) }
+    var voiceStopSignal by remember { mutableStateOf(0) }
     val messageListState = rememberLazyListState()
 
     LaunchedEffect(session.userId) { vm.loadHistory(session) }
