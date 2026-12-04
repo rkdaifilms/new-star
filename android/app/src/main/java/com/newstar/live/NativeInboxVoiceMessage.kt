@@ -70,7 +70,7 @@ internal fun NativeInboxVoiceMessageButton(
                     "Voice message 20 MB से छोटी होनी चाहिए।"
                 }
                 onRecorded("voice-message.m4a", bytes, "audio/mp4")
-                status = "Voice तैयार है। भेजने के लिए arrow दबाएँ।"
+                status = "Voice भेजी जा रही है…"
             } catch (error: Exception) {
                 status = error.message ?: "Voice recording तैयार नहीं हुई।"
             } finally {
@@ -131,7 +131,7 @@ internal fun NativeInboxVoiceMessageButton(
         while (recording) {
             delay(1000)
             recordingSeconds += 1
-            if (recording) onStatusChanged("● Recording ${recordingSeconds / 60}:${(recordingSeconds % 60).toString().padStart(2, '0')} · Stop दबाएँ")
+            if (recording) onStatusChanged("● Recording ${recordingSeconds / 60}:${(recordingSeconds % 60).toString().padStart(2, '0')} · भेजने के लिए arrow दबाएँ")
         }
     }
     LaunchedEffect(recording, status) {
