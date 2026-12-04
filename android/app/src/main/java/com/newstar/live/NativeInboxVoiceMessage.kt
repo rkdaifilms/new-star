@@ -6,10 +6,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,10 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -30,10 +25,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Records a voice note safely and stages it; the chat send arrow performs the upload. */
+/** Records a voice note, stages it, and leaves sending to the separate chat arrow. */
 @Composable
 internal fun NativeInboxVoiceMessageButton(
     enabled: Boolean,
+    onStatusChanged: (String) -> Unit,
     onRecorded: (String, ByteArray, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -49,19 +45,22 @@ internal fun NativeInboxVoiceMessageButton(
         val active = recorder
         recorder = null
         recording = false
+        var stopSucceeded = active == null
         if (active != null) {
-            runCatching { active.stop() }
+            stopSucceeded = runCatching { active.stop() }.isSuccess
             runCatching { active.reset() }
             runCatching { active.release() }
         }
         val file = outputFile
         outputFile = null
-        if (!keep || file == null || !file.exists() || file.length() <= 0L) {
+        if (!keep || !stopSucceeded || file == null || !file.exists() || file.length() < 256L) {
             file?.delete()
-            if (keep) status = "Recording खाली थी। फिर रिकॉर्ड करें।"
+            status = if (keep) "आवाज़ रिकॉर्ड नहीं हुई। Mic permission और microphone जाँचें, फिर दोबारा कोशिश करें।"
+                else "Recording रुक गई। फिर कोशिश करें।"
             return
         }
         busy = true
+        status = "Voice तैयार हो रही है…"
         scope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { file.readBytes() }
@@ -83,17 +82,13 @@ internal fun NativeInboxVoiceMessageButton(
         val file = File(context.cacheDir, "voice-${System.currentTimeMillis()}.m4a")
         var candidate: MediaRecorder? = null
         try {
-            candidate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
+            candidate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else {
                 @Suppress("DEPRECATION")
                 MediaRecorder()
             }
             candidate.setAudioSource(MediaRecorder.AudioSource.MIC)
             candidate.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             candidate.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            candidate.setAudioEncodingBitRate(96000)
-            candidate.setAudioSamplingRate(44100)
             candidate.setMaxDuration(120_000)
             candidate.setMaxFileSize(NativeInboxAttachmentPolicy.MAX_BYTES.toLong())
             candidate.setOutputFile(file.absolutePath)
@@ -103,15 +98,16 @@ internal fun NativeInboxVoiceMessageButton(
                 ) stopRecording(true)
             }
             candidate.setOnErrorListener { _, _, _ ->
-                status = "Recording में समस्या आई। फिर कोशिश करें।"
+                status = "Microphone recording में त्रुटि आई। दोबारा कोशिश करें।"
                 stopRecording(false)
             }
             candidate.prepare()
             candidate.start()
             outputFile = file
             recorder = candidate
+            recordingSeconds = 0
             recording = true
-            status = "रिकॉर्डिंग चालू है… रोकने के लिए ■ दबाएँ।"
+            status = "Recording चालू है…"
         } catch (error: Exception) {
             runCatching { candidate?.reset() }
             runCatching { candidate?.release() }
@@ -123,19 +119,21 @@ internal fun NativeInboxVoiceMessageButton(
         }
     }
 
-    val permission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording()
-        else status = "Voice message के लिए Microphone permission चाहिए।"
+        else status = "Voice message के लिए Microphone permission Allow करें।"
     }
 
     LaunchedEffect(recording) {
-        recordingSeconds = 0
         while (recording) {
             delay(1000)
             recordingSeconds += 1
+            if (recording) onStatusChanged("● Recording ${recordingSeconds / 60}:${(recordingSeconds % 60).toString().padStart(2, '0')} · Stop दबाएँ")
         }
+    }
+    LaunchedEffect(recording, status) {
+        if (!recording && status.isNotBlank()) onStatusChanged(status)
+        if (recording) onStatusChanged("● Recording 0:00 · Stop दबाएँ")
     }
     LaunchedEffect(recording) {
         if (recording) {
@@ -157,40 +155,15 @@ internal fun NativeInboxVoiceMessageButton(
         }
     }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(
-            enabled = enabled && !busy,
-            modifier = Modifier.size(44.dp),
-            onClick = {
-                if (recording) {
-                    stopRecording(true)
-                } else if (
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
-                    startRecording()
-                } else {
-                    permission.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
-        ) {
-            Text(if (recording) "■" else "🎙️")
+    IconButton(
+        enabled = enabled && !busy,
+        onClick = {
+            if (recording) stopRecording(true)
+            else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startRecording()
+            } else permission.launch(Manifest.permission.RECORD_AUDIO)
         }
-        if (recording) {
-            Text(
-                "● रिकॉर्डिंग " + (recordingSeconds / 60) + ":" +
-                    (recordingSeconds % 60).toString().padStart(2, '0') + " · Stop",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        } else if (status.isNotBlank()) {
-            Text(
-                status,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    ) {
+        Text(if (recording) "■" else "🎙️")
     }
 }
