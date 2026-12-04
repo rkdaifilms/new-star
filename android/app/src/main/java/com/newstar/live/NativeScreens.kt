@@ -391,18 +391,28 @@ fun NativeProfileScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    Modifier.size(92.dp).clip(RoundedCornerShape(28.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFFFFD98B), androidx.compose.ui.graphics.Color(0xFFFF78B7))
+                        )).padding(2.dp)
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFF33205A), androidx.compose.ui.graphics.Color(0xFF101B3A))
+                        ), RoundedCornerShape(26.dp)),
                     contentAlignment = Alignment.Center
-                ) { Text("●", style = MaterialTheme.typography.headlineMedium) }
+                ) { Text("✦", color=androidx.compose.ui.graphics.Color(0xFFFFD98B), fontSize=54.sp,
+                    modifier=Modifier.graphicsLayer(shadowElevation=18f)) }
                 Column(Modifier.weight(1f)) {
-                    Text("Welcome to New Star", style = MaterialTheme.typography.titleLarge)
-                    Text("Login to add your profile photo and manage your profile.",
+                    Text("Welcome to New Star", style = MaterialTheme.typography.titleLarge,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                    Text("Create your profile, connect with creators and shine.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Button(onClick = onOpenLogin, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp)) {
-                Text("Login / Sign Up")
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=16.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Button(onClick=onOpenLogin,modifier=Modifier.weight(1f)) { Text("Login") }
+                OutlinedButton(onClick=onOpenLogin,modifier=Modifier.weight(1f)) { Text("Sign Up") }
             }
         }
         return
