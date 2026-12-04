@@ -136,7 +136,7 @@ internal fun NativeInboxVoiceMessageButton(
     }
     LaunchedEffect(recording, status) {
         if (!recording && status.isNotBlank()) onStatusChanged(status)
-        if (recording) onStatusChanged("● Recording 0:00 · Stop दबाएँ")
+        if (recording) onStatusChanged("● Recording 0:00 · भेजने के लिए arrow दबाएँ")
     }
     LaunchedEffect(recording) {
         if (recording) {
