@@ -1,6 +1,8 @@
 package com.newstar.live
 
 import android.app.Activity
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
@@ -16,6 +18,15 @@ import java.util.UUID
  * no browser, WebView, Supabase OAuth redirect, or deployed website is opened.
  */
 object NativeGoogleOAuth {
+    /** Clear Google Credential Manager state when the user signs out of New Star. */
+    suspend fun clearCredentialState(context: Context) {
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: Exception) {
+            // Supabase sign-out must still complete if the Google provider is unavailable.
+        }
+    }
+
     suspend fun signIn(activity: Activity): NativeSession {
         val configuredClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         // Defensive runtime normalization: remove exactly one accidental leading H
