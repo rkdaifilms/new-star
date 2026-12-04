@@ -319,7 +319,7 @@ fun NativeSettingsScreen(session: NativeSession, onBack: () -> Unit, onLogout: (
                     }
                     DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
                         nsThemes.forEach { item ->
-                            val swatch = nativePalettes[item.first]?.accent ?: "#fe2c55"
+                            val swatch = nativeThemeAccent(item.first)
                             DropdownMenuItem(
                                 text = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
