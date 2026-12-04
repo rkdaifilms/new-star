@@ -34,6 +34,19 @@ class NativeVideoUploadPolicyTest {
         assertEquals("long", NativeVideoUploadPolicy.videoTypeForDuration(600.0))
     }
 
+    @Test
+    fun metadataPolicyUsesDurationAndAspectRatioForShortAndLongVideos() {
+        assertEquals("short", NativeVideoUploadPolicy.videoTypeForMetadata(60.0, 1080, 1920))
+        assertEquals("long", NativeVideoUploadPolicy.videoTypeForMetadata(30.0, 1920, 1080))
+        assertEquals("long", NativeVideoUploadPolicy.videoTypeForMetadata(30.0, 1080, 1920, "long"))
+        assertEquals("long", NativeVideoUploadPolicy.videoTypeForMetadata(61.0, 1080, 1920))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun metadataPolicyRejectsInvalidDimensions() {
+        NativeVideoUploadPolicy.videoTypeForMetadata(30.0, 0, 1920)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun durationPolicyRejectsVideosLongerThanTenMinutes() {
         NativeVideoUploadPolicy.videoTypeForDuration(600.01)
