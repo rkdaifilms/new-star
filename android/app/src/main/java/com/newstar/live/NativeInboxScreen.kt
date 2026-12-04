@@ -457,6 +457,9 @@ fun NativeInboxScreen(
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
     var tab by remember { mutableStateOf("Messages") }
     var draft by remember { mutableStateOf("") }
+    var pendingVoiceName by remember { mutableStateOf<String?>(null) }
+    var pendingVoiceBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingVoiceMime by remember { mutableStateOf<String?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -655,8 +658,12 @@ fun NativeInboxScreen(
                 IconButton(onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf")) },
                     enabled = !vm.sending && !mediaLoading) { Text("＋") }
                 NativeInboxVoiceMessageButton(
-                    enabled = !vm.sending && !mediaLoading,
-                    onRecorded = { name, bytes, mime -> vm.sendAttachment(name, bytes, mime) }
+                    enabled = !vm.sending && !mediaLoading && pendingVoiceBytes == null,
+                    onRecorded = { name, bytes, mime ->
+                        pendingVoiceName = name
+                        pendingVoiceBytes = bytes
+                        pendingVoiceMime = mime
+                    }
                 )
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(2000) },
@@ -665,12 +672,37 @@ fun NativeInboxScreen(
                 
     colors = newStarTextFieldColors(),)
                 IconButton(onClick = {
-                    val text = draft
-                    if (text.isNotBlank()) {
-                        vm.sendText(text)
-                        draft = ""
+                    val voiceBytes = pendingVoiceBytes
+                    if (voiceBytes != null) {
+                        vm.sendAttachment(
+                            pendingVoiceName ?: "voice-message.m4a",
+                            voiceBytes,
+                            pendingVoiceMime ?: "audio/mp4"
+                        )
+                        pendingVoiceName = null
+                        pendingVoiceBytes = null
+                        pendingVoiceMime = null
+                    } else {
+                        val text = draft
+                        if (text.isNotBlank()) {
+                            vm.sendText(text)
+                            draft = ""
+                        }
                     }
-                }, enabled = draft.isNotBlank() && !vm.sending) { Text("➤") }
+                }, enabled = (draft.isNotBlank() || pendingVoiceBytes != null) && !vm.sending) { Text("➤") }
+            }
+            if (pendingVoiceBytes != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("● Voice ready · Send arrow दबाएँ",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        pendingVoiceName = null
+                        pendingVoiceBytes = null
+                        pendingVoiceMime = null
+                    }, enabled = !vm.sending) { Text("Remove") }
+                }
             }
             if (mediaLoading || vm.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
