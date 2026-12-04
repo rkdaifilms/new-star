@@ -82,6 +82,14 @@ private class NativeInboxRepository(private val session: NativeSession) {
         return rows.objects().map(::profile).associateBy { it.id }
     }
 
+    suspend fun loadProfile(userId: String): InboxProfile? {
+        val rows = NativeSupabase.get(
+            "/rest/v1/creator_public_profiles?select=user_id,username,full_name,avatar_url,is_private&user_id=eq.${q(userId)}",
+            session
+        )
+        return rows.optJSONObject(0)?.let(::profile)
+    }
+
     private fun message(row: JSONObject) = InboxMessage(
         id = row.optString("id"),
         conversationId = row.optString("conversation_id"),
@@ -252,6 +260,8 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
         private set
     var activePeer by mutableStateOf<InboxProfile?>(null)
         private set
+    var selfProfile by mutableStateOf<InboxProfile?>(null)
+        private set
     var loading by mutableStateOf(true)
         private set
     var sending by mutableStateOf(false)
@@ -276,6 +286,7 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
             loading = true
             error = ""
             try {
+                selfProfile = repository.loadProfile(session.userId) ?: selfProfile
                 threads = repository.loadThreads()
                 followers = repository.loadRelations(true)
                 following = repository.loadRelations(false)
@@ -605,7 +616,9 @@ fun NativeInboxScreen(
             }
         } else {
             val peer = vm.activePeer!!
-            val selfProfile = remember(session.userId) { InboxProfile(session.userId, "You", "", "") }
+            val selfProfile = vm.selfProfile ?: remember(session.userId) {
+                InboxProfile(session.userId, "You", "", "")
+            }
             Row(
                 Modifier.fillMaxWidth().height(54.dp),
                 verticalAlignment = Alignment.CenterVertically,
