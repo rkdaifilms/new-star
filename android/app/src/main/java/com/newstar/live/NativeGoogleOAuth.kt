@@ -6,8 +6,6 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
@@ -48,14 +46,16 @@ object NativeGoogleOAuth {
             .digest(rawNonce.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
 
-        val googleOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(webClientId)
+        // This screen exposes a dedicated "Continue with Google" button.
+        // Google recommends GetSignInWithGoogleOption for this button flow,
+        // especially when the device account requires reauthentication.
+        val googleButtonOption = GetSignInWithGoogleOption.Builder(
+            serverClientId = webClientId
+        )
             .setNonce(hashedNonce)
             .build()
-
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleOption)
+            .addCredentialOption(googleButtonOption)
             .build()
 
         val credentialManager = CredentialManager.create(activity)
@@ -64,36 +64,11 @@ object NativeGoogleOAuth {
                 context = activity,
                 request = request
             )
-        } catch (noCredential: NoCredentialException) {
-            // The account-picker bottom sheet can have no eligible credentials even
-            // when accounts exist on the device (for example, re-authentication).
-            // Fall back to Google's explicit Sign in with Google button flow.
-            val explicitGoogleOption = GetSignInWithGoogleOption.Builder(
-                serverClientId = webClientId
-            )
-                .setNonce(hashedNonce)
-                .build()
-            val explicitRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(explicitGoogleOption)
-                .build()
-            try {
-                credentialManager.getCredential(
-                    context = activity,
-                    request = explicitRequest
-                )
-            } catch (error: GetCredentialException) {
-                throw IllegalStateException(
-                    "Google Credential Manager: ${error::class.java.simpleName}: " +
-                        (error.message?.takeIf { it.isNotBlank() }
-                            ?: "Google sign-in विकल्प उपलब्ध नहीं हुआ। Google Play Services, डिवाइस पर Google account और इंटरनेट जाँचें।"),
-                    error
-                )
-            }
         } catch (error: GetCredentialException) {
             throw IllegalStateException(
                 "Google Credential Manager: ${error::class.java.simpleName}: " +
                     (error.message?.takeIf { it.isNotBlank() }
-                        ?: "Google account चुनना पूरा नहीं हुआ। Google Play Services और इंटरनेट जाँचें।"),
+                        ?: "Google sign-in पूरा नहीं हुआ। Google Play Services, डिवाइस पर Google account और इंटरनेट जाँचें।"),
                 error
             )
         }
