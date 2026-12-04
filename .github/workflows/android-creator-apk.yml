@@ -39,6 +39,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Require the registered stable Android OAuth signing key
+        if: ${{ env.HAS_ANDROID_TEST_KEYSTORE != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::Stable Android test keystore is missing. Refusing to publish an APK signed with a temporary key."
+          echo "Configure ANDROID_TEST_KEYSTORE_BASE64, ANDROID_TEST_KEYSTORE_PASSWORD, ANDROID_TEST_KEY_ALIAS, and ANDROID_TEST_KEY_PASSWORD in repository Actions secrets."
+          exit 1
       # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
         if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
