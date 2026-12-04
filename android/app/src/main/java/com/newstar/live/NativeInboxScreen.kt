@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -356,7 +358,7 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
         messages = emptyList()
     }
 
-    fun sendText(body: String) {
+    fun sendText(body: String, onComplete: (Boolean) -> Unit = {}) {
         val peer = activePeer ?: return
         viewModelScope.launch {
             sending = true
@@ -366,15 +368,17 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
                 repository.sendText(peer.id, conversation, body)
                 messages = repository.loadMessages(conversation)
                 threads = repository.loadThreads()
+                onComplete(true)
             } catch (e: Exception) {
                 error = e.message ?: "Message नहीं भेजा गया।"
+                onComplete(false)
             } finally {
                 sending = false
             }
         }
     }
 
-    fun sendAttachment(name: String, bytes: ByteArray, mime: String) {
+    fun sendAttachment(name: String, bytes: ByteArray, mime: String, onComplete: (Boolean) -> Unit = {}) {
         val peer = activePeer ?: return
         viewModelScope.launch {
             sending = true
@@ -384,8 +388,10 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
                 repository.sendAttachment(peer.id, conversation, name, bytes, mime)
                 messages = repository.loadMessages(conversation)
                 threads = repository.loadThreads()
+                onComplete(true)
             } catch (e: Exception) {
                 error = e.message ?: "Attachment नहीं भेजा गया।"
+                onComplete(false)
             } finally {
                 sending = false
             }
@@ -461,7 +467,10 @@ fun NativeInboxScreen(
     var pendingAttachmentBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingAttachmentMime by remember { mutableStateOf<String?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
+    var voiceStatus by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -704,78 +713,107 @@ fun NativeInboxScreen(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it.take(2000) },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(if (pendingAttachmentBytes != null) "Attachment तैयार है" else "Message…") },
-                    maxLines = 4,
-                    enabled = !vm.sending && pendingAttachmentBytes == null,
-                    leadingIcon = {
-                        Box {
-                            IconButton(onClick = { showAttachmentMenu = true },
-                                enabled = !vm.sending && !mediaLoading && pendingAttachmentBytes == null) { Text("＋") }
-                            DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
-                        DropdownMenuItem(text = { Text("Gallery · Photo / Video") }, onClick = {
-                            showAttachmentMenu = false
-                            picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf"))
-                        })
-                        DropdownMenuItem(text = { Text("Camera · Take photo") }, onClick = {
-                            showAttachmentMenu = false
-                            runCatching { cameraPhoto.launch(null) }.onFailure {
-                                android.widget.Toast.makeText(context, "Camera उपलब्ध नहीं है: ${it.message ?: "इसे खोल नहीं सके"}", android.widget.Toast.LENGTH_LONG).show()
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it.take(2000) },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(if (pendingAttachmentBytes != null) "Attachment तैयार है" else "Message…") },
+                        maxLines = 4,
+                        enabled = !vm.sending && pendingAttachmentBytes == null,
+                        leadingIcon = {
+                            Box {
+                                IconButton(
+                                    onClick = { showAttachmentMenu = true },
+                                    enabled = !vm.sending && !mediaLoading && pendingAttachmentBytes == null
+                                ) { Text("＋") }
+                                DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
+                                    DropdownMenuItem(text = { Text("Gallery · Photo / Video") }, onClick = {
+                                        showAttachmentMenu = false
+                                        picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf"))
+                                    })
+                                    DropdownMenuItem(text = { Text("Camera · Take photo") }, onClick = {
+                                        showAttachmentMenu = false
+                                        runCatching { cameraPhoto.launch(null) }.onFailure {
+                                            android.widget.Toast.makeText(context, "Camera उपलब्ध नहीं है: ${it.message ?: "इसे खोल नहीं सके"}", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    })
+                                    DropdownMenuItem(text = { Text("Camera · Record video") }, onClick = {
+                                        showAttachmentMenu = false
+                                        val intent = android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)
+                                        if (intent.resolveActivity(context.packageManager) == null) {
+                                            android.widget.Toast.makeText(context, "इस फोन में compatible video camera app नहीं मिली।", android.widget.Toast.LENGTH_LONG).show()
+                                        } else runCatching { cameraVideo.launch(intent) }.onFailure {
+                                            android.widget.Toast.makeText(context, "Video camera नहीं खुला: ${it.message ?: "अनजान त्रुटि"}", android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    })
+                                }
                             }
-                        })
-                        DropdownMenuItem(text = { Text("Camera · Record video") }, onClick = {
-                            showAttachmentMenu = false
-                            val intent = android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)
-                            if (intent.resolveActivity(context.packageManager) == null) {
-                                android.widget.Toast.makeText(context, "इस फोन में compatible video camera app नहीं मिली।", android.widget.Toast.LENGTH_LONG).show()
-                            } else runCatching { cameraVideo.launch(intent) }.onFailure {
-                                android.widget.Toast.makeText(context, "Video camera नहीं खुला: ${it.message ?: "अनजान त्रुटि"}", android.widget.Toast.LENGTH_LONG).show()
+                        },
+                        colors = newStarTextFieldColors()
+                    )
+                    if (draft.isBlank() && pendingAttachmentBytes == null) {
+                        NativeInboxVoiceMessageButton(
+                            enabled = !vm.sending && !mediaLoading,
+                            onStatusChanged = { voiceStatus = it },
+                            onRecorded = { name, bytes, mime ->
+                                pendingAttachmentName = name
+                                pendingAttachmentBytes = bytes
+                                pendingAttachmentMime = mime
+                                voiceStatus = "Voice तैयार है। भेजने के लिए arrow दबाएँ।"
                             }
-                        })
+                        )
                     }
-                        }
-                    },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (draft.isBlank() && pendingAttachmentBytes == null) {
-                                NativeInboxVoiceMessageButton(
-                                    enabled = !vm.sending && !mediaLoading,
-                                    onRecorded = { name, bytes, mime ->
-                                        pendingAttachmentName = name
-                                        pendingAttachmentBytes = bytes
-                                        pendingAttachmentMime = mime
-                                    }
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val attachment = pendingAttachmentBytes
-                                    if (attachment != null) {
-                                        vm.sendAttachment(
-                                            pendingAttachmentName ?: "attachment",
-                                            attachment,
-                                            pendingAttachmentMime ?: "application/octet-stream"
-                                        )
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            val attachment = pendingAttachmentBytes
+                            if (attachment != null) {
+                                vm.sendAttachment(
+                                    pendingAttachmentName ?: "attachment",
+                                    attachment,
+                                    pendingAttachmentMime ?: "application/octet-stream"
+                                ) { success ->
+                                    if (success) {
                                         pendingAttachmentName = null
                                         pendingAttachmentBytes = null
                                         pendingAttachmentMime = null
-                                    } else {
-                                        val text = draft
-                                        if (text.isNotBlank()) {
-                                            vm.sendText(text)
-                                            draft = ""
-                                        }
+                                        voiceStatus = ""
                                     }
-                                },
-                                enabled = !vm.sending && !mediaLoading && (draft.isNotBlank() || pendingAttachmentBytes != null)
-                            ) { Text("➤") }
-                        }
-                    },
-                    colors = newStarTextFieldColors()
-                )
+                                }
+                            } else {
+                                val text = draft
+                                if (text.isNotBlank()) {
+                                    vm.sendText(text) { success ->
+                                        if (success) draft = ""
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !vm.sending && !mediaLoading &&
+                            (draft.isNotBlank() || pendingAttachmentBytes != null),
+                        modifier = Modifier.size(48.dp)
+                    ) { Text("➤", style = MaterialTheme.typography.titleLarge) }
+                }
+                if (voiceStatus.isNotBlank()) {
+                    Text(
+                        voiceStatus,
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (voiceStatus.startsWith("●")) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (vm.error.isNotBlank()) {
+                    Text(
+                        vm.error,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
             if (mediaLoading || vm.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
