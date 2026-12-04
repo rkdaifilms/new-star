@@ -24,6 +24,7 @@ android {
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_BANNER_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_REWARDED_AD_UNIT_ID") + "\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + buildConfigString("GOOGLE_WEB_CLIENT_ID") + "\"")
     }
 
     signingConfigs {
@@ -95,6 +96,9 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
