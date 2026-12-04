@@ -12,9 +12,13 @@ import androidx.lifecycle.lifecycleScope
 
 object NativeGoogleOAuth {
     fun launch(activity: Activity, onSuccess: (NativeSession) -> Unit, onError: (String) -> Unit) {
-        val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+        val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         if (clientId.isBlank()) {
             onError("GOOGLE_WEB_CLIENT_ID सेट नहीं है। Google Cloud का Web OAuth Client ID जोड़ें।")
+            return
+        }
+        if (!clientId.endsWith(".apps.googleusercontent.com")) {
+            onError("GOOGLE_WEB_CLIENT_ID गलत format में है। Google Cloud का Web application OAuth Client ID लगाएँ, Android client ID नहीं।")
             return
         }
         val host = activity as? androidx.activity.ComponentActivity
@@ -38,7 +42,15 @@ object NativeGoogleOAuth {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                onError(error.message ?: "Google Sign-In पूरा नहीं हुआ।")
+                val detail = error.message.orEmpty()
+                val friendly = when {
+                    detail.contains("28444") || detail.contains("Developer console", ignoreCase = true) ->
+                        "Google Sign-In का OAuth setup match नहीं हो रहा। Google Cloud में इस APK के applicationId और signing SHA-1 वाला Android OAuth client बनाएँ, और GOOGLE_WEB_CLIENT_ID में उसी project का Web application Client ID रखें।"
+                    detail.contains("No credential", ignoreCase = true) ->
+                        "इस डिवाइस पर कोई उपलब्ध Google account credential नहीं मिला। Google account और Google Play services जाँचें।"
+                    else -> detail.ifBlank { "Google Sign-In पूरा नहीं हुआ।" }
+                }
+                onError(friendly)
             }
         }
     }
