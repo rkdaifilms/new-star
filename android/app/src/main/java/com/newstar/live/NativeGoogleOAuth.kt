@@ -57,7 +57,7 @@ object NativeGoogleOAuth {
             "Google ID Token खाली मिला।"
         }
 
-        NativeSupabase.signInWithGoogleIdToken(
+        return NativeSupabase.signInWithGoogleIdToken(
             activity = activity,
             idToken = googleCredential.idToken,
             nonce = rawNonce
