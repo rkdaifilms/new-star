@@ -71,9 +71,9 @@ private fun isStickerOnlyMessage(value: String): Boolean {
         val type = Character.getType(codePoint)
         if (Character.isLetterOrDigit(codePoint)) return false
         when (type) {
-            Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL -> hasEmojiSymbol = true
-            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK,
-            Character.ENCLOSING_MARK, Character.FORMAT, Character.SURROGATE -> Unit
+            Character.OTHER_SYMBOL.toInt(), Character.MODIFIER_SYMBOL.toInt() -> hasEmojiSymbol = true
+            Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt(), Character.FORMAT.toInt(), Character.SURROGATE.toInt() -> Unit
             else -> if (!Character.isWhitespace(codePoint)) return false
         }
         index += Character.charCount(codePoint)
