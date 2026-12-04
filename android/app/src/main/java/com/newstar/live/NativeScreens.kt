@@ -42,6 +42,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
@@ -142,28 +143,47 @@ fun NativeAuthScreen(
     var message by remember { mutableStateOf("") }
     var revealPassword by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val launcherIcon = remember(context) {
+        context.packageManager.getApplicationIcon(context.packageName)
+            .toBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            .asImageBitmap()
+    }
+    val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-launcher-icon")
+        .animateFloat(
+            initialValue = 1f,
+            targetValue = 1.045f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(
+                    durationMillis = 1900,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "new-star-launcher-icon-scale"
+        ).value
 
-    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
-    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
-    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
-    val muted = androidx.compose.ui.graphics.Color(0xFFC9BCEB)
+    val ink = androidx.compose.ui.graphics.Color(0xFFFFF8E6)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFD36B)
+    val goldLight = androidx.compose.ui.graphics.Color(0xFFFFE9A8)
+    val errorAccent = androidx.compose.ui.graphics.Color(0xFFFF8A80)
+    val muted = androidx.compose.ui.graphics.Color(0xFFC7AD72)
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = ink,
         unfocusedTextColor = ink,
         cursorColor = gold,
         focusedBorderColor = gold,
-        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF80652A),
         focusedLabelColor = gold,
-        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
-        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
-        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD8BD7A),
+        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06),
+        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06)
     )
     val background = androidx.compose.ui.graphics.Brush.linearGradient(
         listOf(
-            androidx.compose.ui.graphics.Color(0xFF080D24),
-            androidx.compose.ui.graphics.Color(0xFF241044),
-            androidx.compose.ui.graphics.Color(0xFF101A3A),
-            androidx.compose.ui.graphics.Color(0xFF090D20)
+            androidx.compose.ui.graphics.Color(0xFF030302),
+            androidx.compose.ui.graphics.Color(0xFF171105),
+            androidx.compose.ui.graphics.Color(0xFF090804),
+            androidx.compose.ui.graphics.Color(0xFF020201)
         )
     )
 
@@ -181,7 +201,7 @@ fun NativeAuthScreen(
             Modifier.align(Alignment.TopEnd).padding(12.dp).size(210.dp)
                 .background(
                     androidx.compose.ui.graphics.Brush.radialGradient(
-                        listOf(pink.copy(alpha = .24f), androidx.compose.ui.graphics.Color.Transparent)
+                        listOf(goldLight.copy(alpha = .22f), androidx.compose.ui.graphics.Color.Transparent)
                     ),
                     CircleShape
                 )
@@ -211,28 +231,37 @@ fun NativeAuthScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
-                        Modifier.size(100.dp)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold, pink)),
-                                RoundedCornerShape(30.dp)
+                        Modifier.size(108.dp)
+                            .graphicsLayer(
+                                scaleX = iconScale,
+                                scaleY = iconScale,
+                                shadowElevation = 26f,
+                                shape = RoundedCornerShape(32.dp)
                             )
-                            .padding(2.dp)
                             .background(
                                 androidx.compose.ui.graphics.Brush.linearGradient(
                                     listOf(
-                                        androidx.compose.ui.graphics.Color(0xFF38235F),
-                                        androidx.compose.ui.graphics.Color(0xFF101B3A)
+                                        androidx.compose.ui.graphics.Color(0xFFFFF1B8),
+                                        androidx.compose.ui.graphics.Color(0xFFFFC52E),
+                                        androidx.compose.ui.graphics.Color(0xFF9B5B08),
+                                        androidx.compose.ui.graphics.Color(0xFFFFE69A)
                                     )
                                 ),
-                                RoundedCornerShape(28.dp)
-                            ),
+                                RoundedCornerShape(32.dp)
+                            )
+                            .padding(3.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Color(0xFF090704),
+                                RoundedCornerShape(29.dp)
+                            )
+                            .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            "✦",
-                            color = gold,
-                            fontSize = 68.sp,
-                            modifier = Modifier.graphicsLayer(shadowElevation = 22f)
+                        Image(
+                            bitmap = launcherIcon,
+                            contentDescription = "New Star app launcher icon",
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(25.dp)),
+                            contentScale = ContentScale.Fit
                         )
                     }
                     Spacer(Modifier.height(14.dp))
@@ -252,8 +281,8 @@ fun NativeAuthScreen(
                     .background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
                             listOf(
-                                androidx.compose.ui.graphics.Color(0xE52C2450),
-                                androidx.compose.ui.graphics.Color(0xE8141B38)
+                                androidx.compose.ui.graphics.Color(0xE51D1608),
+                                androidx.compose.ui.graphics.Color(0xE80B0905)
                             )
                         ),
                         RoundedCornerShape(28.dp)
@@ -265,7 +294,7 @@ fun NativeAuthScreen(
                     Row(
                         Modifier.fillMaxWidth()
                             .background(
-                                androidx.compose.ui.graphics.Color(0xFF11152F),
+                                androidx.compose.ui.graphics.Color(0xFF0B0905),
                                 RoundedCornerShape(16.dp)
                             )
                             .padding(4.dp)
@@ -276,7 +305,7 @@ fun NativeAuthScreen(
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(
                                         if (signup == tab) {
-                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold, pink))
+                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold, goldLight))
                                         } else {
                                             androidx.compose.ui.graphics.Brush.linearGradient(
                                                 listOf(
@@ -393,12 +422,27 @@ fun NativeAuthScreen(
                                 try {
                                     if (signup) {
                                         val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                                        if (result.optString("access_token").isNotBlank()) {
-                                            message = "Supabase में Email confirmation और 6-digit OTP template चालू करें।"
+                                        val accessToken = result.optString("access_token")
+                                        if (accessToken.isNotBlank()) {
+                                            val user = result.optJSONObject("user")
+                                                ?: error("Supabase ने signup session के साथ user विवरण नहीं लौटाया।")
+                                            val session = NativeSession(
+                                                accessToken = accessToken,
+                                                refreshToken = result.optString("refresh_token"),
+                                                expiresAt = System.currentTimeMillis() / 1000 +
+                                                    result.optLong("expires_in", 3600),
+                                                userId = user.optString("id"),
+                                                email = user.optString("email", email.trim())
+                                            )
+                                            require(session.userId.isNotBlank()) {
+                                                "Supabase signup response में user ID नहीं मिली।"
+                                            }
+                                            NativeSessionStore.save(context, session)
+                                            onSignedIn(session)
                                         } else {
                                             step = "signup_otp"
                                             otp = ""
-                                            message = "OTP आपके Email पर भेज दिया गया है।"
+                                            message = "OTP आपके Email पर भेज दिया गया है। Inbox और Spam folder जाँचें।"
                                         }
                                     } else {
                                         onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
@@ -541,7 +585,7 @@ fun NativeAuthScreen(
 
                 if (message.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-                    Text(message, color = if (message.contains("नहीं")) pink else muted)
+                    Text(message, color = if (message.contains("नहीं")) errorAccent else muted)
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -588,8 +632,8 @@ fun NativePasswordRecoveryScreen(
                 Modifier.fillMaxWidth().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
-                            androidx.compose.ui.graphics.Color(0xE52C2450),
-                            androidx.compose.ui.graphics.Color(0xE8141B38)
+                            androidx.compose.ui.graphics.Color(0xE51D1608),
+                            androidx.compose.ui.graphics.Color(0xE80B0905)
                         )
                     ),
                     RoundedCornerShape(26.dp)
@@ -606,10 +650,10 @@ fun NativePasswordRecoveryScreen(
                     singleLine = true, enabled = !busy,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
-                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
-                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
-                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
-                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF80652A),
+                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD8BD7A),
+                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06),
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06)
                     ),
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     shape = RoundedCornerShape(15.dp)
@@ -621,10 +665,10 @@ fun NativePasswordRecoveryScreen(
                     singleLine = true, enabled = !busy,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
-                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
-                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
-                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
-                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+                        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF80652A),
+                        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD8BD7A),
+                        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06),
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF120E06)
                     ),
                     visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     shape = RoundedCornerShape(15.dp)
