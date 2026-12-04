@@ -159,7 +159,6 @@ private class NativeInboxRepository(private val session: NativeSession) {
             "Attachment 20 MB से छोटी होनी चाहिए।"
         }
         val normalizedMime = NativeInboxAttachmentPolicy.normalizeMimeType(mime)
-        val safeName = NativeInboxAttachmentPolicy.safeDisplayName(displayName, normalizedMime)
         val extension = NativeInboxAttachmentPolicy.extensionForMimeType(normalizedMime)
         val path = "${session.userId}/${System.currentTimeMillis()}_${java.util.UUID.randomUUID()}.$extension"
         val storedPath = NativeSupabase.uploadPrivateObject("message-media", path, bytes, normalizedMime, session)
@@ -167,7 +166,7 @@ private class NativeInboxRepository(private val session: NativeSession) {
             "/rest/v1/messages",
             JSONObject().put("conversation_id", conversationId)
                 .put("sender_id", session.userId).put("recipient_id", peerId)
-                .put("body", "📎 $safeName").put("media_url", storedPath),
+                .put("body", "").put("media_url", storedPath),
             session
         )
     }
