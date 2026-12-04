@@ -478,6 +478,8 @@ fun NativeInboxScreen(
     var pendingAttachmentMime by remember { mutableStateOf<String?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf("") }
+    var finishVoiceRecording by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingCameraAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -541,6 +543,27 @@ fun NativeInboxScreen(
             } catch (e: Exception) {
                 android.widget.Toast.makeText(context, e.message ?: "Video भेजा नहीं गया।", android.widget.Toast.LENGTH_LONG).show()
             } finally { mediaLoading = false }
+        }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingCameraAction
+        pendingCameraAction = null
+        if (granted) action?.invoke()
+        else android.widget.Toast.makeText(
+            context,
+            "Inbox camera चलाने के लिए Camera permission Allow करें।",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
+    }
+    fun launchWithCameraPermission(action: () -> Unit) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.CAMERA
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+        } else {
+            pendingCameraAction = action
+            cameraPermission.launch(android.Manifest.permission.CAMERA)
         }
     }
     var showAttachmentMenu by remember { mutableStateOf(false) }
@@ -816,17 +839,21 @@ fun NativeInboxScreen(
                                     })
                                     DropdownMenuItem(text = { Text("Camera · Take photo") }, onClick = {
                                         showAttachmentMenu = false
-                                        runCatching { cameraPhoto.launch(null) }.onFailure {
-                                            android.widget.Toast.makeText(context, "Camera उपलब्ध नहीं है: ${it.message ?: "इसे खोल नहीं सके"}", android.widget.Toast.LENGTH_LONG).show()
+                                        launchWithCameraPermission {
+                                            runCatching { cameraPhoto.launch(null) }.onFailure {
+                                                android.widget.Toast.makeText(context, "Camera उपलब्ध नहीं है: ${it.message ?: "इसे खोल नहीं सके"}", android.widget.Toast.LENGTH_LONG).show()
+                                            }
                                         }
                                     })
                                     DropdownMenuItem(text = { Text("Camera · Record video") }, onClick = {
                                         showAttachmentMenu = false
                                         val intent = android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)
-                                        if (intent.resolveActivity(context.packageManager) == null) {
-                                            android.widget.Toast.makeText(context, "इस फोन में compatible video camera app नहीं मिली।", android.widget.Toast.LENGTH_LONG).show()
-                                        } else runCatching { cameraVideo.launch(intent) }.onFailure {
-                                            android.widget.Toast.makeText(context, "Video camera नहीं खुला: ${it.message ?: "अनजान त्रुटि"}", android.widget.Toast.LENGTH_LONG).show()
+                                        launchWithCameraPermission {
+                                            if (intent.resolveActivity(context.packageManager) == null) {
+                                                android.widget.Toast.makeText(context, "इस फोन में compatible video camera app नहीं मिली।", android.widget.Toast.LENGTH_LONG).show()
+                                            } else runCatching { cameraVideo.launch(intent) }.onFailure {
+                                                android.widget.Toast.makeText(context, "Video camera नहीं खुला: ${it.message ?: "अनजान त्रुटि"}", android.widget.Toast.LENGTH_LONG).show()
+                                            }
                                         }
                                     })
                                 }
@@ -838,11 +865,12 @@ fun NativeInboxScreen(
                         NativeInboxVoiceMessageButton(
                             enabled = !vm.sending && !mediaLoading,
                             onStatusChanged = { voiceStatus = it },
+                            onSendActionReady = { action -> finishVoiceRecording = action },
                             onRecorded = { name, bytes, mime ->
-                                pendingAttachmentName = name
-                                pendingAttachmentBytes = bytes
-                                pendingAttachmentMime = mime
-                                voiceStatus = "Voice तैयार है। भेजने के लिए arrow दबाएँ।"
+                                voiceStatus = "Voice भेजी जा रही है…"
+                                vm.sendAttachment(name, bytes, mime) { success ->
+                                    if (success) voiceStatus = "Voice भेज दी गई।"
+                                }
                             }
                         )
                     }
@@ -850,8 +878,11 @@ fun NativeInboxScreen(
                         onClick = {
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
+                            val finishRecording = finishVoiceRecording
                             val attachment = pendingAttachmentBytes
-                            if (attachment != null) {
+                            if (finishRecording != null) {
+                                finishRecording.invoke()
+                            } else if (attachment != null) {
                                 vm.sendAttachment(
                                     pendingAttachmentName ?: "attachment",
                                     attachment,
@@ -874,7 +905,7 @@ fun NativeInboxScreen(
                             }
                         },
                         enabled = !vm.sending && !mediaLoading &&
-                            (draft.isNotBlank() || pendingAttachmentBytes != null),
+                            (draft.isNotBlank() || pendingAttachmentBytes != null || finishVoiceRecording != null),
                         modifier = Modifier.size(48.dp)
                     ) { Text("➤", style = MaterialTheme.typography.titleLarge) }
                 }
