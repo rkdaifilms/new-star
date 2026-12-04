@@ -527,14 +527,16 @@ fun NativeInboxScreen(
     DisposableEffect(vm) { onDispose { vm.close() } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Inbox", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { vm.refresh() }, enabled = !vm.loading) { Text("Refresh") }
-        }
-        Text(vm.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (vm.error.isNotBlank()) {
-            Text(vm.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (vm.activePeer == null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Inbox", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { vm.refresh() }, enabled = !vm.loading) { Text("Refresh") }
+            }
+            Text(vm.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (vm.error.isNotBlank()) {
+                Text(vm.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (vm.activePeer == null) {
             ScrollableTabRow(selectedTabIndex = listOf("Messages", "Followers", "Following", "Requests").indexOf(tab)) {
@@ -585,24 +587,30 @@ fun NativeInboxScreen(
             }
         } else {
             val peer = vm.activePeer!!
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    vm.closeConversation()
-                    draft = ""
-                }) { Text("← Inbox") }
+            val selfProfile = remember(session.userId) { InboxProfile(session.userId, "You", "", "") }
+            Row(
+                Modifier.fillMaxWidth().height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
                 InboxAvatar(peer)
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(peer.name, fontWeight = FontWeight.SemiBold)
-                    if (peer.username.isNotBlank()) Text("@${peer.username}", style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(onClick = { onOpenCreator(peer.id) }) { Text("Profile") }
+                Text(peer.name, modifier = Modifier.padding(start = 10.dp),
+                    fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false,
                 contentPadding = PaddingValues(vertical = 10.dp)) {
                 items(vm.messages, key = { it.id }) { message ->
                     val mine = message.senderId == session.userId
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+                    ) {
+                        if (!mine) InboxAvatar(peer)
+                        Column(
+                            Modifier.weight(1f).padding(horizontal = 8.dp),
+                            horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+                        ) {
                         val mediaFileName = message.mediaPath?.substringAfterLast('/')?.lowercase().orEmpty()
                         val photoMessage = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif")
                             .any(mediaFileName::endsWith)
@@ -682,6 +690,8 @@ fun NativeInboxScreen(
                                 ) { Text("Delete", style = MaterialTheme.typography.labelSmall) }
                             }
                         }
+                        }
+                        if (mine) InboxAvatar(selfProfile)
                     }
                 }
             }
