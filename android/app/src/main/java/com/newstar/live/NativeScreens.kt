@@ -685,8 +685,8 @@ fun NativePasswordRecoveryScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("नया Password सेट करें", color = ink, style = MaterialTheme.typography.titleLarge)
-                Text("Password सेट होने के बाद आप Google या Email + Password, दोनों से Login कर सकेंगे।",
-                    color = androidx.compose.ui.graphics.Color(0xFFC9BCEB))
+                Text("नया Password सेव होने के बाद आप Email + Password से Login कर सकेंगे।",
+                    color = androidx.compose.ui.graphics.Color(0xFFC7AD72))
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
