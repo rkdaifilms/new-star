@@ -15,7 +15,15 @@ import java.util.UUID
  */
 object NativeGoogleOAuth {
     suspend fun signIn(activity: Activity): NativeSession {
-        val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        val configuredClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        // Defensive runtime normalization: remove exactly one accidental leading H
+        // only when the remaining value is a complete, otherwise-valid Web Client ID.
+        val webClientId = if (
+            configuredClientId.startsWith("H") &&
+            Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$")
+                .matches(configuredClientId.drop(1))
+        ) configuredClientId.drop(1) else configuredClientId
+
         require(
             Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)
         ) {
