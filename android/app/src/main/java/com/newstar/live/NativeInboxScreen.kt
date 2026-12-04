@@ -457,9 +457,9 @@ fun NativeInboxScreen(
     val vm = remember(session.userId) { NativeInboxViewModel(session) }
     var tab by remember { mutableStateOf("Messages") }
     var draft by remember { mutableStateOf("") }
-    var pendingVoiceName by remember { mutableStateOf<String?>(null) }
-    var pendingVoiceBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var pendingVoiceMime by remember { mutableStateOf<String?>(null) }
+    var pendingAttachmentName by remember { mutableStateOf<String?>(null) }
+    var pendingAttachmentBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingAttachmentMime by remember { mutableStateOf<String?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -478,7 +478,10 @@ fun NativeInboxScreen(
                         NativeInboxAttachmentPolicy.readBounded(input)
                     } ?: throw IllegalStateException("Attachment पढ़ी नहीं जा सकी।")
                 }
-                vm.sendAttachment(safeName, bytes, mime)
+                pendingAttachmentName = safeName
+                pendingAttachmentBytes = bytes
+                pendingAttachmentMime = mime
+                android.widget.Toast.makeText(context, "Attachment तैयार है। भेजने के लिए arrow दबाएँ।", android.widget.Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 android.widget.Toast.makeText(context, e.message ?: "Attachment upload असफल।", android.widget.Toast.LENGTH_LONG).show()
             } finally {
@@ -493,7 +496,10 @@ fun NativeInboxScreen(
             try {
                 val output = java.io.ByteArrayOutputStream()
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, output)
-                vm.sendAttachment("camera-photo.jpg", output.toByteArray(), "image/jpeg")
+                pendingAttachmentName = "camera-photo.jpg"
+                pendingAttachmentBytes = output.toByteArray()
+                pendingAttachmentMime = "image/jpeg"
+                android.widget.Toast.makeText(context, "Photo तैयार है। भेजने के लिए arrow दबाएँ।", android.widget.Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 android.widget.Toast.makeText(context, e.message ?: "Photo भेजी नहीं गई।", android.widget.Toast.LENGTH_LONG).show()
             } finally { mediaLoading = false }
@@ -509,7 +515,10 @@ fun NativeInboxScreen(
                     context.contentResolver.openInputStream(uri)?.use { NativeInboxAttachmentPolicy.readBounded(it) }
                         ?: throw IllegalStateException("Camera video पढ़ी नहीं जा सकी।")
                 }
-                vm.sendAttachment("camera-video.mp4", bytes, mime)
+                pendingAttachmentName = "camera-video.mp4"
+                pendingAttachmentBytes = bytes
+                pendingAttachmentMime = mime
+                android.widget.Toast.makeText(context, "Video तैयार है। भेजने के लिए arrow दबाएँ।", android.widget.Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 android.widget.Toast.makeText(context, e.message ?: "Video भेजा नहीं गया।", android.widget.Toast.LENGTH_LONG).show()
             } finally { mediaLoading = false }
@@ -696,53 +705,63 @@ fun NativeInboxScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    IconButton(onClick = { showAttachmentMenu = true },
-                        enabled = !vm.sending && !mediaLoading) { Text("＋") }
-                    DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it.take(2000) },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(if (pendingAttachmentBytes != null) "Attachment तैयार है" else "Message…") },
+                    maxLines = 4,
+                    enabled = !vm.sending && pendingAttachmentBytes == null,
+                    leadingIcon = {
+                        Box {
+                            IconButton(onClick = { showAttachmentMenu = true },
+                                enabled = !vm.sending && !mediaLoading && pendingAttachmentBytes == null) { Text("＋") }
+                            DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
                         DropdownMenuItem(text = { Text("Gallery · Photo / Video") }, onClick = {
                             showAttachmentMenu = false
                             picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf"))
                         })
                         DropdownMenuItem(text = { Text("Camera · Take photo") }, onClick = {
                             showAttachmentMenu = false
-                            cameraPhoto.launch(null)
+                            runCatching { cameraPhoto.launch(null) }.onFailure {
+                                android.widget.Toast.makeText(context, "Camera उपलब्ध नहीं है: ${it.message ?: "इसे खोल नहीं सके"}", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         })
                         DropdownMenuItem(text = { Text("Camera · Record video") }, onClick = {
                             showAttachmentMenu = false
-                            cameraVideo.launch(android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE))
+                            val intent = android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE)
+                            if (intent.resolveActivity(context.packageManager) == null) {
+                                android.widget.Toast.makeText(context, "इस फोन में compatible video camera app नहीं मिली।", android.widget.Toast.LENGTH_LONG).show()
+                            } else runCatching { cameraVideo.launch(intent) }.onFailure {
+                                android.widget.Toast.makeText(context, "Video camera नहीं खुला: ${it.message ?: "अनजान त्रुटि"}", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         })
                     }
-                }
-                OutlinedTextField(
-                    value = draft, onValueChange = { draft = it.take(2000) },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Message…") },
-                    maxLines = 4,
-                    enabled = !vm.sending && pendingVoiceBytes == null,
+                        }
+                    },
                     trailingIcon = {
-                        if (draft.isBlank() && pendingVoiceBytes == null) {
-                            NativeInboxVoiceMessageButton(
-                                enabled = !vm.sending && !mediaLoading,
-                                onRecorded = { name, bytes, mime ->
-                                    pendingVoiceName = name
-                                    pendingVoiceBytes = bytes
-                                    pendingVoiceMime = mime
-                                }
-                            )
-                        } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (draft.isBlank() && pendingAttachmentBytes == null) {
+                                NativeInboxVoiceMessageButton(
+                                    enabled = !vm.sending && !mediaLoading,
+                                    onRecorded = { name, bytes, mime ->
+                                        pendingAttachmentName = name
+                                        pendingAttachmentBytes = bytes
+                                        pendingAttachmentMime = mime
+                                    }
+                                )
+                            }
                             IconButton(
                                 onClick = {
-                                    val voiceBytes = pendingVoiceBytes
-                                    if (voiceBytes != null) {
+                                    val attachment = pendingAttachmentBytes
+                                    if (attachment != null) {
                                         vm.sendAttachment(
-                                            pendingVoiceName ?: "voice-message.m4a",
-                                            voiceBytes,
-                                            pendingVoiceMime ?: "audio/mp4"
+                                            pendingAttachmentName ?: "attachment",
+                                            attachment,
+                                            pendingAttachmentMime ?: "application/octet-stream"
                                         )
-                                        pendingVoiceName = null
-                                        pendingVoiceBytes = null
-                                        pendingVoiceMime = null
+                                        pendingAttachmentName = null
+                                        pendingAttachmentBytes = null
+                                        pendingAttachmentMime = null
                                     } else {
                                         val text = draft
                                         if (text.isNotBlank()) {
@@ -751,7 +770,7 @@ fun NativeInboxScreen(
                                         }
                                     }
                                 },
-                                enabled = !vm.sending && !mediaLoading
+                                enabled = !vm.sending && !mediaLoading && (draft.isNotBlank() || pendingAttachmentBytes != null)
                             ) { Text("➤") }
                         }
                     },
