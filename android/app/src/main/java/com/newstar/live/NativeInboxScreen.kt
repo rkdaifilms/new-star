@@ -643,6 +643,8 @@ fun NativeInboxScreen(
                             mediaNameForActions.endsWith(".pdf") -> "application/pdf"
                             else -> "*/*"
                         }
+                        val sharedLink = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
+                            .find(message.body)?.value?.trimEnd('.', ',', ')', ']', '!')
                         LaunchedEffect(message.mediaPath) {
                             if (!message.mediaPath.isNullOrBlank()) {
                                 runCatching { signedMedia = vm.signedMediaUrl(message.mediaPath) }
@@ -656,8 +658,7 @@ fun NativeInboxScreen(
                         ) {
                             Column(Modifier.padding(if (photoMessage) 0.dp else 8.dp)) {
                                 if (message.mediaPath.isNullOrBlank() && message.body.isNotBlank()) Text(message.body)
-                                val sharedLink = Regex("https?://[^\\\\s]+", RegexOption.IGNORE_CASE)
-                                    .find(message.body)?.value?.trimEnd('.', ',', ')', ']', '!')
+
                                 if (!sharedLink.isNullOrBlank()) {
                                     TextButton(onClick = {
                                         runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(sharedLink))) }
