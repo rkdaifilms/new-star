@@ -176,18 +176,67 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                 enter=androidx.compose.animation.fadeIn(tween(550)) +
                     androidx.compose.animation.scaleIn(initialScale=.82f, animationSpec=tween(650))) {
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                    Box(Modifier.size(100.dp).background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold,pink)), RoundedCornerShape(30.dp)
-                    ).padding(2.dp).background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                            androidx.compose.ui.graphics.Color(0xFF38235F), androidx.compose.ui.graphics.Color(0xFF101B3A)
-                        )), RoundedCornerShape(28.dp)), contentAlignment=Alignment.Center) {
-                        Text("✦", color=gold, fontSize=68.sp, modifier=Modifier.graphicsLayer(shadowElevation=22f))
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .graphicsLayer(shadowElevation=30f, shape=RoundedCornerShape(30.dp), clip=false)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(androidx.compose.ui.graphics.Color(0xFFFFE6A1),
+                                        androidx.compose.ui.graphics.Color(0xFF9A5C19),
+                                        androidx.compose.ui.graphics.Color(0xFFFFD36E))
+                                ), RoundedCornerShape(30.dp)
+                            ).padding(2.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(androidx.compose.ui.graphics.Color(0xFF35204F),
+                                        androidx.compose.ui.graphics.Color(0xFF111A38),
+                                        androidx.compose.ui.graphics.Color(0xFF25113D))
+                                ), RoundedCornerShape(28.dp)
+                            ).padding(horizontal=18.dp, vertical=20.dp),
+                        contentAlignment=Alignment.Center
+                    ) {
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(92.dp)
+                                    .graphicsLayer(shadowElevation=32f, rotationX=8f, rotationY=(-8f))
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(androidx.compose.ui.graphics.Color(0xFFFFF0B8),
+                                                androidx.compose.ui.graphics.Color(0xFFD58A25),
+                                                androidx.compose.ui.graphics.Color(0xFF7B3E13))
+                                        ), RoundedCornerShape(28.dp)
+                                    ).padding(2.dp)
+                                    .background(androidx.compose.ui.graphics.Color(0xFF25163E), RoundedCornerShape(26.dp)),
+                                contentAlignment=Alignment.Center
+                            ) {
+                                Text("★", color=gold, fontSize=66.sp,
+                                    modifier=Modifier.graphicsLayer(shadowElevation=34f))
+                            }
+                            Spacer(Modifier.height(15.dp))
+                            Text("Welcome to New Star", color=androidx.compose.ui.graphics.Color(0xFFFFE6A1),
+                                style=MaterialTheme.typography.headlineSmall,
+                                fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                                textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("CREATE  •  CONNECT  •  SHINE",
+                                color=androidx.compose.ui.graphics.Color(0xFFF5D69A),
+                                fontSize=11.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                            Spacer(Modifier.height(16.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Button(onClick={signup=false;step="form";message=""},
+                                    modifier=Modifier.weight(1f).height(46.dp),
+                                    shape=RoundedCornerShape(14.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                                    elevation=ButtonDefaults.buttonElevation(defaultElevation=12.dp,pressedElevation=2.dp)
+                                ) { Text("Login",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold) }
+                                Button(onClick={signup=true;step="form";message=""},
+                                    modifier=Modifier.weight(1f).height(46.dp),
+                                    shape=RoundedCornerShape(14.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFDB8AB8),contentColor=androidx.compose.ui.graphics.Color(0xFF25132E)),
+                                    elevation=ButtonDefaults.buttonElevation(defaultElevation=12.dp,pressedElevation=2.dp)
+                                ) { Text("Sign Up",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold) }
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Text("Welcome to New Star", color=ink, style=MaterialTheme.typography.headlineMedium,
-                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold)
-                    Text("Create • Connect • Shine", color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -259,17 +308,7 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                         Text(if(busy)"कृपया प्रतीक्षा करें…" else if(signup)"✦  Create Account" else "✦  Login",
                             fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,fontSize=16.sp)
                     }
-                    Spacer(Modifier.height(15.dp))
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF5C5277))
-                        Text("  OR  ",color=androidx.compose.ui.graphics.Color(0xFFB9AFD0),fontSize=12.sp)
-                        HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF5C5277))
-                    }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onGoogleSignIn,enabled=!busy,modifier=Modifier.fillMaxWidth().height(52.dp),
-                        shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=ink)) {
-                        Text("G   Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    }
                 } else {
                     Text(if(step=="signup_otp")"Email OTP सत्यापित करें" else "Password Reset OTP",color=ink,style=MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(10.dp))
@@ -291,6 +330,29 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                     TextButton(enabled=!busy,onClick={step="form";otp="";message=""}){Text("← वापस जाएँ",color=ink)}
                 }
                 if(message.isNotBlank()){Spacer(Modifier.height(10.dp));Text(message,color=if(message.contains("नहीं"))pink else gold)}
+            }
+            if(step=="form") {
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF8C704A))
+                    Text("  OR  ",color=androidx.compose.ui.graphics.Color(0xFFFFDFA0),fontSize=12.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                    HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF8C704A))
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onGoogleSignIn,enabled=!busy,
+                    modifier=Modifier.fillMaxWidth().height(56.dp)
+                        .graphicsLayer(shadowElevation=14f,shape=RoundedCornerShape(18.dp),clip=false),
+                    shape=RoundedCornerShape(18.dp),
+                    border=androidx.compose.foundation.BorderStroke(1.5.dp,gold),
+                    colors=ButtonDefaults.outlinedButtonColors(
+                        containerColor=androidx.compose.ui.graphics.Color(0xFFF8F2E8),
+                        contentColor=androidx.compose.ui.graphics.Color(0xFF21172E)
+                    )
+                ) {
+                    Text("G   Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        fontSize=15.sp)
+                }
             }
             if(!referrerId.isNullOrBlank() && step=="form") Text("आपको New Star invite link से आमंत्रित किया गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
             Spacer(Modifier.height(12.dp))
