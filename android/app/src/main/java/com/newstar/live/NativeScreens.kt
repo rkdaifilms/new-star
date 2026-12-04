@@ -217,8 +217,20 @@ fun NativeAuthScreen(
                 )
         )
 
+        val pageZoom = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-auth-page-zoom")
+            .animateFloat(
+                initialValue = 0.992f,
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                ),
+                label = "new-star-auth-page-scale"
+            ).value
+
         Column(
             Modifier.fillMaxSize()
+                .graphicsLayer(scaleX = pageZoom, scaleY = pageZoom)
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 22.dp, vertical = 16.dp),
@@ -327,7 +339,7 @@ fun NativeAuthScreen(
                                 Text(
                                     if (tab) "Sign Up" else "Login",
                                     color = if (signup == tab) {
-                                        androidx.compose.ui.graphics.Color(0xFF24152F)
+                                        androidx.compose.ui.graphics.Color(0xFF211500)
                                     } else ink,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                                 )
@@ -462,7 +474,7 @@ fun NativeAuthScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = gold,
-                            contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF211500)
                         ),
                         elevation = ButtonDefaults.buttonElevation(
                             defaultElevation = 10.dp,
@@ -527,7 +539,7 @@ fun NativeAuthScreen(
                         shape = RoundedCornerShape(15.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = gold,
-                            contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF211500)
                         ),
                         onClick = {
                             busy = true
@@ -605,17 +617,24 @@ fun NativePasswordRecoveryScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
-    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
-    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
+    val context = LocalContext.current
+    val launcherIcon = remember(context) {
+        context.packageManager.getApplicationIcon(context.packageName)
+            .toBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            .asImageBitmap()
+    }
+    val ink = androidx.compose.ui.graphics.Color(0xFFFFF8E6)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFD36B)
+    val pink = androidx.compose.ui.graphics.Color(0xFFFF8A80)
 
     Box(
         Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
                 listOf(
-                    androidx.compose.ui.graphics.Color(0xFF080D24),
-                    androidx.compose.ui.graphics.Color(0xFF241044),
-                    androidx.compose.ui.graphics.Color(0xFF101A3A)
+                    androidx.compose.ui.graphics.Color(0xFF030302),
+                    androidx.compose.ui.graphics.Color(0xFF171105),
+                    androidx.compose.ui.graphics.Color(0xFF090804),
+                    androidx.compose.ui.graphics.Color(0xFF020201)
                 )
             )
         ),
@@ -625,7 +644,31 @@ fun NativePasswordRecoveryScreen(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("✦", color = gold, fontSize = 68.sp, modifier = Modifier.graphicsLayer(shadowElevation = 22f))
+            Box(
+                Modifier.size(104.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.Color(0xFFFFF1B8),
+                                androidx.compose.ui.graphics.Color(0xFFFFC52E),
+                                androidx.compose.ui.graphics.Color(0xFF9B5B08),
+                                androidx.compose.ui.graphics.Color(0xFFFFE69A)
+                            )
+                        ),
+                        RoundedCornerShape(30.dp)
+                    )
+                    .padding(3.dp)
+                    .background(androidx.compose.ui.graphics.Color(0xFF090704), RoundedCornerShape(27.dp))
+                    .padding(3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = launcherIcon,
+                    contentDescription = "New Star app launcher icon",
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(23.dp)),
+                    contentScale = ContentScale.Fit
+                )
+            }
             Text("New Star", color = ink, style = MaterialTheme.typography.headlineMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
             Spacer(Modifier.height(18.dp))
@@ -681,7 +724,7 @@ fun NativePasswordRecoveryScreen(
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = gold,
-                        contentColor = androidx.compose.ui.graphics.Color(0xFF24152F)
+                        contentColor = androidx.compose.ui.graphics.Color(0xFF211500)
                     ),
                     onClick = {
                         busy = true
