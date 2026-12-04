@@ -43,11 +43,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -125,207 +128,276 @@ import androidx.work.WorkInfo
 import androidx.compose.runtime.livedata.observeAsState
 
 @Composable
-fun NativeAuthScreen(
-    onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
-    referrerId: String? = null
-) {
+fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> Unit, referrerId: String? = null) {
     val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var otp by remember { mutableStateOf("") }
     var signup by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf("form") }
-    var recoverySession by remember { mutableStateOf<NativeSession?>(null) }
+    var recovery by remember { mutableStateOf<NativeSession?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var reveal by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    if (step == "recovery_password" && recoverySession != null) {
-        NativePasswordRecoveryScreen(recoverySession!!) {
-            val verifiedSession = recoverySession!!
-            recoverySession = null
-            onSignedIn(verifiedSession)
-        }
+    val heroPulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-welcome-depth")
+        .animateFloat(initialValue = 1f, targetValue = 1.018f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(1900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ), label = "welcome-scale")
+    val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
+    val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
+    val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = ink, unfocusedTextColor = ink, cursorColor = gold,
+        focusedBorderColor = gold, unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF77718F),
+        focusedLabelColor = gold, unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFC8C0DA),
+        focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F),
+        unfocusedContainerColor = androidx.compose.ui.graphics.Color(0xFF19172F)
+    )
+    if (step == "recovery_password" && recovery != null) {
+        NativePasswordRecoveryScreen(recovery!!) { onSignedIn(recovery!!) }
         return
     }
-
-    val otpStep = step == "signup_otp" || step == "recovery_otp"
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            when (step) {
-                "signup_otp" -> "Email OTP सत्यापित करें"
-                "recovery_otp" -> "Password Reset OTP"
-                else -> if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें"
-            },
-            style = MaterialTheme.typography.titleMedium
-        )
-        if (!referrerId.isNullOrBlank() && step == "form") {
-            Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(18.dp))
-
-        if (otpStep) {
-            Text("6 अंकों का कोड $email पर भेजा गया है। अपना Email inbox देखें।")
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = otp,
-                onValueChange = { otp = it.filter(Char::isDigit).take(6) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("6-digit OTP") },
-                singleLine = true,
-                enabled = !busy
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                enabled = !busy && otp.length == 6,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (step == "signup_otp") {
-                                // Confirm the email first, then require an explicit password login.
-                                NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
-                                password = ""
-                                confirmPassword = ""
-                                signup = false
-                                step = "form"
-                                otp = ""
-                                message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
-                            } else {
-                                recoverySession = NativeSupabase.verifyEmailOtp(
-                                    context, email, otp, "recovery", persistSession = true
+    Box(Modifier.fillMaxSize().background(
+        androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+            androidx.compose.ui.graphics.Color(0xFF080D24),
+            androidx.compose.ui.graphics.Color(0xFF241044),
+            androidx.compose.ui.graphics.Color(0xFF101A3A),
+            androidx.compose.ui.graphics.Color(0xFF090D20)
+        ))
+    )) {
+        Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(190.dp).background(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(pink.copy(alpha=.22f), androidx.compose.ui.graphics.Color.Transparent)), CircleShape))
+        Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(220.dp).background(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(gold.copy(alpha=.15f), androidx.compose.ui.graphics.Color.Transparent)), CircleShape))
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=22.dp, vertical=16.dp),
+            horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center
+        ) {
+            androidx.compose.animation.AnimatedVisibility(true,
+                enter=androidx.compose.animation.fadeIn(tween(550)) +
+                    androidx.compose.animation.scaleIn(initialScale=.82f, animationSpec=tween(650))) {
+                Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .graphicsLayer(shadowElevation=36f, shape=RoundedCornerShape(30.dp), clip=false,
+                                scaleX=heroPulse, scaleY=heroPulse)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(androidx.compose.ui.graphics.Color(0xFFFFE6A1),
+                                        androidx.compose.ui.graphics.Color(0xFF9A5C19),
+                                        androidx.compose.ui.graphics.Color(0xFFFFD36E))
+                                ), RoundedCornerShape(30.dp)
+                            ).padding(2.dp)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(androidx.compose.ui.graphics.Color(0xFF35204F),
+                                        androidx.compose.ui.graphics.Color(0xFF111A38),
+                                        androidx.compose.ui.graphics.Color(0xFF25113D))
+                                ), RoundedCornerShape(28.dp)
+                            ).padding(horizontal=18.dp, vertical=20.dp),
+                        contentAlignment=Alignment.Center
+                    ) {
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(92.dp)
+                                    .graphicsLayer(shadowElevation=32f, rotationX=8f, rotationY=(-8f))
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(androidx.compose.ui.graphics.Color(0xFFFFF0B8),
+                                                androidx.compose.ui.graphics.Color(0xFFD58A25),
+                                                androidx.compose.ui.graphics.Color(0xFF7B3E13))
+                                        ), RoundedCornerShape(28.dp)
+                                    ).padding(2.dp)
+                                    .background(androidx.compose.ui.graphics.Color(0xFF25163E), RoundedCornerShape(26.dp)),
+                                contentAlignment=Alignment.Center
+                            ) {
+                                AndroidView(
+                                    factory = { viewContext ->
+                                        android.widget.ImageView(viewContext).apply {
+                                            setImageResource(R.mipmap.ic_launcher)
+                                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                            contentDescription = "New Star app icon"
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().padding(5.dp)
                                 )
-                                step = "recovery_password"
                             }
-                        } catch (e: Exception) {
-                            message = e.message ?: "OTP सत्यापित नहीं हुआ। नया कोड मँगाकर फिर कोशिश करें।"
-                        } finally {
-                            busy = false
+                            Spacer(Modifier.height(15.dp))
+                            Text("Welcome to New Star", color=androidx.compose.ui.graphics.Color(0xFFFFE6A1),
+                                style=MaterialTheme.typography.headlineSmall.copy(
+                                    shadow=androidx.compose.ui.graphics.Shadow(
+                                        color=gold.copy(alpha=.78f), blurRadius=22f
+                                    )
+                                ),
+                                fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                                textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.height(5.dp))
+                            Text("YOUR CREATOR JOURNEY STARTS HERE",
+                                color=androidx.compose.ui.graphics.Color(0xFFFFE0A0),
+                                fontSize=10.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,
+                                letterSpacing=1.1.sp)
+                            Text("CREATE  •  CONNECT  •  SHINE",
+                                color=androidx.compose.ui.graphics.Color(0xFFF5D69A),
+                                fontSize=11.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                            Spacer(Modifier.height(16.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Button(onClick={signup=false;step="form";message=""},
+                                    modifier=Modifier.weight(1f).height(46.dp),
+                                    shape=RoundedCornerShape(14.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                                    elevation=ButtonDefaults.buttonElevation(defaultElevation=12.dp,pressedElevation=2.dp)
+                                ) { Text("Login",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold) }
+                                Button(onClick={signup=true;step="form";message=""},
+                                    modifier=Modifier.weight(1f).height(46.dp),
+                                    shape=RoundedCornerShape(14.dp),
+                                    colors=ButtonDefaults.buttonColors(containerColor=androidx.compose.ui.graphics.Color(0xFFDB8AB8),contentColor=androidx.compose.ui.graphics.Color(0xFF25132E)),
+                                    elevation=ButtonDefaults.buttonElevation(defaultElevation=12.dp,pressedElevation=2.dp)
+                                ) { Text("Sign Up",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold) }
+                            }
                         }
                     }
                 }
-            ) { Text(if (busy) "जाँच हो रही है…" else "Verify OTP") }
-
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (step == "signup_otp") NativeSupabase.sendSignupOtp(email)
-                            else NativeSupabase.sendPasswordRecovery(email)
-                            message = "नया OTP भेज दिया गया है। Inbox और Spam folder जाँचें।"
-                        } catch (e: Exception) {
-                            message = e.message ?: "अभी OTP दोबारा नहीं भेजा जा सका।"
-                        } finally { busy = false }
-                    }
-                }
-            ) { Text("Resend OTP") }
-            TextButton(enabled = !busy, onClick = {
-                step = "form"
-                otp = ""
-                message = ""
-            }) { Text("← वापस जाएँ") }
-        } else {
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it.trimStart() },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Email address") },
-                singleLine = true,
-                enabled = !busy
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (signup) "Password (कम से कम 8 अक्षर)" else "Password") },
-                singleLine = true,
-                enabled = !busy
-            )
-            if (signup) {
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Confirm Password") },
-                    singleLine = true,
-                    enabled = !busy
-                )
-            } else {
-                TextButton(
-                    enabled = !busy && email.contains("@"),
-                    onClick = {
-                        busy = true
-                        message = ""
-                        scope.launch {
-                            try {
-                                NativeSupabase.sendPasswordRecovery(email.trim())
-                                step = "recovery_otp"
-                                otp = ""
-                                message = "अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
-                            } catch (e: Exception) {
-                                message = e.message ?: "Password reset OTP नहीं भेजा जा सका।"
-                            } finally { busy = false }
+            }
+            Spacer(Modifier.height(24.dp))
+            Column(Modifier.fillMaxWidth().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                    androidx.compose.ui.graphics.Color(0xE52C2450), androidx.compose.ui.graphics.Color(0xE8141B38)
+                )), RoundedCornerShape(28.dp)).padding(20.dp),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                if (step == "form") {
+                    Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF11152F), RoundedCornerShape(16.dp)).padding(4.dp)) {
+                        listOf(false,true).forEach { tab ->
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(13.dp)).background(
+                                if (signup==tab) androidx.compose.ui.graphics.Brush.linearGradient(listOf(gold,pink))
+                                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color.Transparent,androidx.compose.ui.graphics.Color.Transparent))
+                            ).clickable(enabled=!busy) { signup=tab; message=""; confirm="" }.padding(12.dp),
+                                contentAlignment=Alignment.Center) {
+                                Text(if(tab) "Sign Up" else "Login",
+                                    color=if(signup==tab) androidx.compose.ui.graphics.Color(0xFF24152F) else ink,
+                                    fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                            }
                         }
                     }
-                ) { Text("Forgot Password? / Google अकाउंट का Password सेट करें") }
+                    Spacer(Modifier.height(18.dp))
+                    Text(if(signup) "अपना नया अकाउंट बनाएँ" else "अपने अकाउंट में वापस आएँ",
+                        color=ink, style=MaterialTheme.typography.titleLarge, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                    Spacer(Modifier.height(14.dp))
+                    if(signup) {
+                        OutlinedTextField(name,{name=it.take(80)},Modifier.fillMaxWidth(),label={Text("पूरा नाम")},
+                            singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                        Spacer(Modifier.height(9.dp))
+                    }
+                    OutlinedTextField(email,{email=it.trimStart()},Modifier.fillMaxWidth(),label={Text("Email address")},
+                        singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                    Spacer(Modifier.height(9.dp))
+                    OutlinedTextField(password,{password=it},Modifier.fillMaxWidth(),
+                        label={Text(if(signup) "Password (कम से कम 8 अक्षर)" else "Password")},
+                        singleLine=true,enabled=!busy,colors=fieldColors,
+                        visualTransformation=if(reveal) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon={TextButton({reveal=!reveal}){Text(if(reveal)"Hide" else "Show",color=gold)}},
+                        shape=RoundedCornerShape(15.dp))
+                    if(signup) {
+                        Spacer(Modifier.height(9.dp))
+                        OutlinedTextField(confirm,{confirm=it},Modifier.fillMaxWidth(),label={Text("Confirm Password")},
+                            singleLine=true,enabled=!busy,colors=fieldColors,
+                            visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            shape=RoundedCornerShape(15.dp))
+                    } else {
+                        TextButton(enabled=!busy && email.contains("@"),onClick={
+                            busy=true; scope.launch { try {
+                                NativeSupabase.sendPasswordRecovery(email.trim()); step="recovery_otp"; otp=""
+                                message="अगर इस Email पर अकाउंट है, तो 6 अंकों का OTP भेजा गया है।"
+                            } catch(e:Exception){message=e.message ?: "Password reset OTP नहीं भेजा जा सका।"} finally{busy=false} }
+                        },modifier=Modifier.align(Alignment.End)){Text("Forgot Password?",color=gold)}
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick={
+                        busy=true; message=""
+                        scope.launch { try {
+                            if(signup) {
+                                val result=NativeSupabase.signUp(email.trim(),password,referrerId,fullName=name.trim())
+                                if(result.optString("access_token").isNotBlank()) message="Supabase में Email confirmation और 6-digit OTP template चालू करें।"
+                                else {step="signup_otp";otp="";message="OTP आपके Email पर भेज दिया गया है।"}
+                            } else onSignedIn(NativeSupabase.signIn(context,email.trim(),password))
+                        } catch(e:Exception){message=e.message ?: "Authentication पूरी नहीं हुई।"} finally{busy=false} }
+                    },enabled=!busy && email.contains("@") && if(signup) name.isNotBlank() && password.length>=8 && password==confirm else password.isNotEmpty(),
+                        modifier=Modifier.fillMaxWidth().height(54.dp),shape=RoundedCornerShape(16.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                        elevation=ButtonDefaults.buttonElevation(defaultElevation=10.dp,pressedElevation=2.dp)) {
+                        Text(if(busy)"कृपया प्रतीक्षा करें…" else if(signup)"✦  Create Account" else "✦  Login",
+                            fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,fontSize=16.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                } else {
+                    Text(if(step=="signup_otp")"Email OTP सत्यापित करें" else "Password Reset OTP",color=ink,style=MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(10.dp))
+                    Text("6 अंकों का कोड $email पर भेजा गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(otp,{otp=it.filter(Char::isDigit).take(6)},Modifier.fillMaxWidth(),
+                        label={Text("6-digit OTP")},singleLine=true,enabled=!busy,colors=fieldColors,shape=RoundedCornerShape(15.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Button(enabled=!busy && otp.length==6,modifier=Modifier.fillMaxWidth().height(52.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=gold,contentColor=androidx.compose.ui.graphics.Color(0xFF24152F)),
+                        onClick={busy=true;scope.launch{try{
+                            if(step=="signup_otp"){NativeSupabase.verifyEmailOtp(context,email,otp,"signup");password="";confirm="";signup=false;step="form";otp="";message="Email सत्यापित हो गया। अब Password से Login करें।"}
+                            else {recovery=NativeSupabase.verifyEmailOtp(context,email,otp,"recovery",persistSession=true);step="recovery_password"}
+                        }catch(e:Exception){message=e.message ?: "OTP सत्यापित नहीं हुआ।"}finally{busy=false}}}){Text("Verify OTP")}
+                    TextButton(enabled=!busy,onClick={busy=true;scope.launch{try{
+                        if(step=="signup_otp")NativeSupabase.sendSignupOtp(email) else NativeSupabase.sendPasswordRecovery(email)
+                        message="नया OTP भेज दिया गया है।"
+                    }catch(e:Exception){message=e.message ?: "OTP दोबारा नहीं भेजा जा सका।"}finally{busy=false}}}){Text("Resend OTP",color=gold)}
+                    TextButton(enabled=!busy,onClick={step="form";otp="";message=""}){Text("← वापस जाएँ",color=ink)}
+                }
+                if(message.isNotBlank()){Spacer(Modifier.height(10.dp));Text(message,color=if(message.contains("नहीं"))pink else gold)}
             }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                enabled = !busy && email.contains("@") &&
-                    if (signup) password.length >= 8 && password == confirmPassword else password.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            if (signup) {
-                                val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                                if (result.optString("access_token").isNotBlank()) {
-                                    message = "Email OTP verification बंद है। Supabase में Email confirmation चालू करके 6-digit OTP template सेट करना होगा।"
-                                } else {
-                                    step = "signup_otp"
-                                    otp = ""
-                                    message = "OTP भेज दिया गया है। Verify करने के बाद Password से Login होगा।"
-                                }
-                            } else {
-                                onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                            }
-                        } catch (e: Exception) {
-                            message = e.message ?: if (signup) "Account नहीं बन सका।" else "Login नहीं हो सका।"
-                        } finally { busy = false }
+            if(step=="form") {
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF8C704A))
+                    Text("  OR  ",color=androidx.compose.ui.graphics.Color(0xFFFFDFA0),fontSize=12.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                    HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF8C704A))
+                }
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(androidx.compose.ui.graphics.Color(0xCC4B371F),
+                                    androidx.compose.ui.graphics.Color(0xCC17162E))
+                            ), RoundedCornerShape(22.dp)
+                        )
+                        .padding(10.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally
+                ) {
+                    Text("SECURE GOOGLE SIGN-IN", color=gold, fontSize=10.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        letterSpacing=1.3.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onGoogleSignIn,enabled=!busy,
+                        modifier=Modifier.fillMaxWidth().height(56.dp)
+                            .graphicsLayer(shadowElevation=18f,shape=RoundedCornerShape(18.dp),clip=false),
+                        shape=RoundedCornerShape(18.dp),
+                        border=androidx.compose.foundation.BorderStroke(1.8.dp,gold),
+                        colors=ButtonDefaults.outlinedButtonColors(
+                            containerColor=androidx.compose.ui.graphics.Color(0xFFFFFBF3),
+                            contentColor=androidx.compose.ui.graphics.Color(0xFF21172E)
+                        )
+                    ) {
+                        Text("Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                            fontSize=15.sp)
                     }
                 }
-            ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login with Email") }
-            TextButton(onClick = {
-                signup = !signup
-                message = ""
-                confirmPassword = ""
-            }, enabled = !busy) {
-                Text(if (signup) "पहले से अकाउंट है? Login करें" else "नया अकाउंट बनाएँ")
             }
-            OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Continue with Google")
-            }
-        }
-
-        if (message.isNotBlank()) {
+            if(!referrerId.isNullOrBlank() && step=="form") Text("आपको New Star invite link से आमंत्रित किया गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
             Spacer(Modifier.height(12.dp))
-            Text(message, color = MaterialTheme.colorScheme.secondary)
+            Text("NEW STAR  •  CREATE YOUR MOMENT",color=androidx.compose.ui.graphics.Color(0xFF9589B4),fontSize=10.sp)
         }
     }
 }
@@ -352,14 +424,16 @@ fun NativePasswordRecoveryScreen(
         OutlinedTextField(
             value = password, onValueChange = { password = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("New Password") },
-            singleLine = true, enabled = !busy
-        )
+            singleLine = true, enabled = !busy,
+        
+    colors = newStarTextFieldColors(),)
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = confirm, onValueChange = { confirm = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Confirm Password") },
-            singleLine = true, enabled = !busy
-        )
+            singleLine = true, enabled = !busy,
+        
+    colors = newStarTextFieldColors(),)
         Spacer(Modifier.height(12.dp))
         Button(
             modifier = Modifier.fillMaxWidth(),
@@ -386,9 +460,126 @@ fun NativePasswordRecoveryScreen(
 
 @Composable
 fun NativeProfileScreen(
+    session: NativeSession?,
+    onLogout: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenVideo: (String) -> Unit,
+    onOpenLogin: () -> Unit
+) {
+    if (session == null) {
+        var showLoginMenu by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                    Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                    IconButton(onClick = { showLoginMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Text("⋮")
+                    }
+                    DropdownMenu(expanded = showLoginMenu, onDismissRequest = { showLoginMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Login / Sign Up") },
+                            onClick = { showLoginMenu = false; onOpenLogin() }
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(92.dp).clip(RoundedCornerShape(28.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFFFFD98B), androidx.compose.ui.graphics.Color(0xFFFF78B7))
+                        )).padding(2.dp)
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(androidx.compose.ui.graphics.Color(0xFF33205A), androidx.compose.ui.graphics.Color(0xFF101B3A))
+                        ), RoundedCornerShape(26.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            android.widget.ImageView(viewContext).apply {
+                                setImageResource(R.mipmap.ic_launcher)
+                                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                                contentDescription = "New Star app icon"
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().padding(5.dp)
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Welcome to New Star", style = MaterialTheme.typography.titleLarge,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                    Text("Create your profile, connect with creators and shine.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(top=16.dp),
+                horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Button(onClick=onOpenLogin,modifier=Modifier.weight(1f)) { Text("Login") }
+                OutlinedButton(onClick=onOpenLogin,modifier=Modifier.weight(1f)) { Text("Sign Up") }
+            }
+        }
+        return
+    }
+    NativeAuthenticatedProfileScreen(
+        session = session,
+        onLogout = onLogout,
+        onOpenSettings = onOpenSettings,
+        onBack = onBack,
+        onOpenMonetization = onOpenMonetization,
+        onNavigate = onNavigate,
+        onOpenVideo = onOpenVideo
+    )
+}
+
+@Composable
+private fun NativeProfileOverflowMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMonetization: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onLogout: () -> Unit
+) {
+    Box {
+        IconButton(onClick = { onExpandedChange(true) }, modifier = Modifier.size(40.dp)) { Text("⋮") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
+                onClick = { onExpandedChange(false); onOpenSettings() })
+            DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
+                onClick = { onExpandedChange(false); onNavigate("Upload") })
+            DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
+                onClick = { onExpandedChange(false); onNavigate("Wallet") })
+            DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
+                onClick = { onExpandedChange(false); onNavigate("Inbox") })
+            DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
+                onClick = { onExpandedChange(false); onOpenMonetization() })
+            DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
+                onClick = { onExpandedChange(false); onNavigate("Live") })
+            DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
+                onClick = { onExpandedChange(false); onNavigate("Gaming") })
+            DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
+                onClick = { onExpandedChange(false); onLogout() })
+        }
+    }
+}
+
+@Composable
+@androidx.compose.runtime.NonRestartableComposable
+private fun NativeAuthenticatedProfileScreen(
     session: NativeSession,
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
+    onBack: () -> Unit,
     onOpenMonetization: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenVideo: (String) -> Unit
@@ -398,19 +589,22 @@ fun NativeProfileScreen(
     var videos by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var avatarUrl by remember { mutableStateOf("") }
     var coverUrl by remember { mutableStateOf("") }
-    var coverScale by remember { mutableFloatStateOf(1f) }
     var coverX by remember { mutableFloatStateOf(0f) }
     var coverY by remember { mutableFloatStateOf(0f) }
+    var coverScale by remember { mutableFloatStateOf(1f) }
+    var avatarX by remember { mutableFloatStateOf(0f) }
+    var avatarY by remember { mutableFloatStateOf(0f) }
+    var avatarScale by remember { mutableFloatStateOf(1f) }
     var coverPreviewSize by remember { mutableStateOf(IntSize.Zero) }
     var coverSaveBusy by remember { mutableStateOf(false) }
     var showAvatarPreview by remember { mutableStateOf(false) }
-    var showProfileMenu by remember { mutableStateOf(false) }
     var showMainMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var photoBusy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    BackHandler(enabled = editing) { editing = false }
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
@@ -561,6 +755,7 @@ fun NativeProfileScreen(
         }
     }
 
+
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             photoBusy = true
@@ -577,7 +772,7 @@ fun NativeProfileScreen(
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("cover_url", url)
-                metadata.put("cover_transform", JSONObject().put("scale", coverScale).put("x", coverX).put("y", coverY))
+                metadata.put("cover_transform", JSONObject().put("x", coverX).put("y", coverY).put("scale", coverScale))
                 NativeSupabase.updateUserMetadata(metadata, session)
                 NativeSupabase.upsert(
                     "/rest/v1/creator_profile_extras",
@@ -622,6 +817,10 @@ fun NativeProfileScreen(
             } else null
             val user = NativeSupabase.currentUser(session)
             val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+            val avatarTransform = metadata.optJSONObject("avatar_transform") ?: JSONObject()
+            avatarX = avatarTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
+            avatarY = avatarTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
+            avatarScale = avatarTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 4f)
             val extrasRows = NativeSupabase.get(
                 "/rest/v1/creator_profile_extras?select=cover_url,cover_transform,website,facebook,instagram,youtube,tiktok&user_id=eq.$id",
                 session
@@ -631,9 +830,9 @@ fun NativeProfileScreen(
                 ?: metadata.optString("cover_url").orEmpty()
             val coverTransform = extras?.optJSONObject("cover_transform")
                 ?: metadata.optJSONObject("cover_transform") ?: JSONObject()
-            coverScale = coverTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
             coverX = coverTransform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
             coverY = coverTransform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
+            coverScale = coverTransform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 4f)
             socialLinks = socialLinks.mapValues { (key, _) ->
                 extras?.optString(key)?.takeIf { it.isNotBlank() && it != "null" }
                     ?: metadata.optString(key).takeUnless { it == "null" }.orEmpty()
@@ -657,87 +856,50 @@ fun NativeProfileScreen(
         finally { loading = false }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("My Profile", style = MaterialTheme.typography.headlineSmall)
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(onClick = { editing = !editing }) {
-                    Text("✎", style = MaterialTheme.typography.headlineSmall)
-                }
-                Box {
-                    IconButton(onClick = { showMainMenu = true }) {
-                        Text("⋮", style = MaterialTheme.typography.headlineMedium)
-                    }
-                    DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                        DropdownMenuItem(text = { Text("Main Settings") }, leadingIcon = { Text("⚙") },
-                            onClick = { showMainMenu = false; onOpenSettings() })
-                        DropdownMenuItem(text = { Text("Upload") }, leadingIcon = { Text("＋") },
-                            onClick = { showMainMenu = false; onNavigate("Upload") })
-                        DropdownMenuItem(text = { Text("Wallet") }, leadingIcon = { Text("◉") },
-                            onClick = { showMainMenu = false; onNavigate("Wallet") })
-                        DropdownMenuItem(text = { Text("Inbox") }, leadingIcon = { Text("✉") },
-                            onClick = { showMainMenu = false; onNavigate("Inbox") })
-                        DropdownMenuItem(text = { Text("Monetization") }, leadingIcon = { Text("₹") },
-                            onClick = { showMainMenu = false; onOpenMonetization() })
-                        DropdownMenuItem(text = { Text("LIVE") }, leadingIcon = { Text("●") },
-                            onClick = { showMainMenu = false; onNavigate("Live") })
-                        DropdownMenuItem(text = { Text("Gaming") }, leadingIcon = { Text("🎮") },
-                            onClick = { showMainMenu = false; onNavigate("Gaming") })
-                        DropdownMenuItem(text = { Text("Logout") }, leadingIcon = { Text("↪") },
-                            onClick = { showMainMenu = false; onLogout() })
-                    }
-                }
-            }
-        }
-        if (loading) CircularProgressIndicator()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        if (loading) CircularProgressIndicator(Modifier.padding(16.dp))
         else {
             if (coverUrl.isNotBlank()) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().height(120.dp)
+                        .graphicsLayer { translationY = -8.dp.toPx() }
                         .onSizeChanged { coverPreviewSize = it }
                         .pointerInput(coverPreviewSize, editing) {
-                            if (editing) detectDragGestures { change, dragAmount ->
-                                change.consume()
+                            if (editing) detectTransformGestures { _, pan, zoom, _ ->
+                                coverScale = (coverScale * zoom).coerceIn(1f, 4f)
                                 if (coverPreviewSize.width > 0 && coverPreviewSize.height > 0) {
-                                    coverX = (coverX + dragAmount.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
-                                    coverY = (coverY + dragAmount.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
+                                    coverX = (coverX + pan.x / coverPreviewSize.width * 100f).coerceIn(-50f, 50f)
+                                    coverY = (coverY + pan.y / coverPreviewSize.height * 100f).coerceIn(-50f, 50f)
                                 }
                             }
                         }
                 ) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                        Text("←", color = androidx.compose.ui.graphics.Color.White, fontSize = 24.sp)
+                    }
                     AsyncImage(
                         model = coverUrl, contentDescription = "Profile cover preview",
                         modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
                             translationX = coverX / 100f * coverPreviewSize.width
                             translationY = coverY / 100f * coverPreviewSize.height
+                            scaleX = coverScale
+                            scaleY = coverScale
                         },
                         contentScale = ContentScale.Crop
                     )
-                    if (avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = avatarUrl,
-                            contentDescription = "Profile photo — tap to enlarge",
-                            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                                .size(84.dp).clip(CircleShape)
-                                .clickable { showAvatarPreview = true },
-                            contentScale = ContentScale.Crop
+                    Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        NativeProfileOverflowMenu(
+                            expanded = showMainMenu,
+                            onExpandedChange = { showMainMenu = it },
+                            onOpenSettings = onOpenSettings,
+                            onOpenMonetization = onOpenMonetization,
+                            onNavigate = onNavigate,
+                            onLogout = onLogout
                         )
                     }
                 }
-                Text("एक उँगली से फोटो खिसकाएँ। Zoom और Position नीचे सेट करें।",
-                    style = MaterialTheme.typography.bodySmall)
                 if (editing) {
-                Text("Zoom")
-                Slider(value = coverScale, onValueChange = { coverScale = it }, valueRange = 1f..3.5f)
-                Text("Horizontal position")
-                Slider(value = coverX, onValueChange = { coverX = it }, valueRange = -50f..50f)
-                Text("Vertical position")
-                Slider(value = coverY, onValueChange = { coverY = it }, valueRange = -50f..50f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { coverScale = 1f; coverX = 0f; coverY = 0f }) { Text("Reset position") }
                     Button(enabled = !coverSaveBusy, onClick = {
                         scope.launch {
                             coverSaveBusy = true
@@ -745,9 +907,10 @@ fun NativeProfileScreen(
                             try {
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
-                                val transform = JSONObject().put("scale", coverScale.coerceIn(1f, 3.5f))
+                                val transform = JSONObject()
                                     .put("x", coverX.coerceIn(-50f, 50f))
                                     .put("y", coverY.coerceIn(-50f, 50f))
+                                    .put("scale", coverScale.coerceIn(1f, 4f))
                                 metadata.put("cover_url", coverUrl).put("cover_transform", transform)
                                 NativeSupabase.updateUserMetadata(metadata, session)
                                 NativeSupabase.upsert(
@@ -769,23 +932,91 @@ fun NativeProfileScreen(
                     }) { Text(if (coverSaveBusy) "Saving…" else "Save cover position") }
                 }
                 }
+            } else {
+                // Keep the cover edit affordance inside the Profile header even
+                // before the creator has uploaded a banner image.
+                Box(
+                    Modifier.fillMaxWidth().height(120.dp)
+                        .graphicsLayer { translationY = -8.dp.toPx() }
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).size(40.dp)) {
+                        Text("←", color = MaterialTheme.colorScheme.onSurface, fontSize = 24.sp)
+                    }
+                    Text(
+                        "Add cover photo",
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                        NativeProfileOverflowMenu(
+                            expanded = showMainMenu,
+                            onExpandedChange = { showMainMenu = it },
+                            onOpenSettings = onOpenSettings,
+                            onOpenMonetization = onOpenMonetization,
+                            onNavigate = onNavigate,
+                            onLogout = onLogout
+                        )
+                    }
+                }
             }
-            Row(Modifier.fillMaxWidth().padding(top = if (coverUrl.isNotBlank() && avatarUrl.isNotBlank()) 8.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (coverUrl.isBlank() && avatarUrl.isNotBlank()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (editing) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { editing = false }, enabled = !saving && !photoBusy) { Text("← Back") }
+                    Spacer(Modifier.weight(1f))
+                    Text("Edit profile", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            // Keep the avatar and identity block entirely below the cover banner.
+            Box(
+                Modifier.padding(top = 24.dp).size(84.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (avatarUrl.isNotBlank()) {
                     AsyncImage(
                         model = avatarUrl,
                         contentDescription = "Profile photo — tap to enlarge",
-                        modifier = Modifier.size(84.dp).clip(CircleShape)
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                            .pointerInput(editing, avatarScale) {
+                                if (editing) detectTransformGestures { _, pan, zoom, _ ->
+                                    avatarScale = (avatarScale * zoom).coerceIn(1f, 4f)
+                                    avatarX = (avatarX + pan.x / size.width.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
+                                    avatarY = (avatarY + pan.y / size.height.coerceAtLeast(1) * 100f).coerceIn(-50f, 50f)
+                                }
+                            }
+                            .graphicsLayer {
+                                translationX = avatarX / 100f * size.width
+                                translationY = avatarY / 100f * size.height
+                                scaleX = avatarScale
+                                scaleY = avatarScale
+                            }
                             .clickable { showAvatarPreview = true },
                         contentScale = ContentScale.Crop
                     )
+                } else {
+                    Text("●", style = MaterialTheme.typography.headlineMedium)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(fullName.ifBlank { username.ifBlank { session.email } }, style = MaterialTheme.typography.titleLarge)
-                    Text("@$username")
-                }
+                IconButton(
+                    onClick = { editing = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).size(30.dp)
+                ) { Text("✎") }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    fullName.ifBlank { username.ifBlank { session.email } },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "@${username}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
             if (editing) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -796,9 +1027,12 @@ fun NativeProfileScreen(
                         Text("✎ Cover photo")
                     }
                 }
-                OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true)
-                OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-                OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3)
+                OutlinedTextField(fullName, { fullName = it }, Modifier.fillMaxWidth(), label = { Text("Display name") }, singleLine = true,
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(username, { username = it.trim().replace(" ", "") }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true,
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(bio, { bio = it }, Modifier.fillMaxWidth(), label = { Text("Bio") }, minLines = 3,
+    colors = newStarTextFieldColors(),)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -820,8 +1054,9 @@ fun NativeProfileScreen(
                         if (locationQuery.isNotBlank()) TextButton(onClick = {
                             locationQuery = ""; selectedLocation = null; locationResults = emptyList()
                         }) { Text("Clear") }
-                    }
-                )
+                    },
+                
+    colors = newStarTextFieldColors(),)
                 if (locationSearching) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -873,8 +1108,9 @@ fun NativeProfileScreen(
                         onValueChange = { value -> socialLinks = socialLinks.toMutableMap().apply { put(key, value) } },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(label) },
-                        singleLine = true
-                    )
+                        singleLine = true,
+                    
+    colors = newStarTextFieldColors(),)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !saving && username.matches(Regex("[A-Za-z0-9_.]{3,30}")), onClick = {
@@ -887,6 +1123,10 @@ fun NativeProfileScreen(
                                 val cleanBio = bio.trim()
                                 val user = NativeSupabase.currentUser(session)
                                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
+                                metadata.put("avatar_transform", JSONObject()
+                                    .put("x", avatarX.coerceIn(-50f, 50f))
+                                    .put("y", avatarY.coerceIn(-50f, 50f))
+                                    .put("scale", avatarScale.coerceIn(1f, 4f)))
                                 metadata.put("full_name", cleanName)
                                     .put("username", cleanUsername)
                                     .put("bio", cleanBio)
@@ -896,8 +1136,8 @@ fun NativeProfileScreen(
                                     "/rest/v1/creator_profile_extras",
                                     JSONObject().put("user_id", session.userId)
                                         .put("cover_url", coverUrl.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-                                        .put("cover_transform", JSONObject().put("scale", coverScale)
-                                            .put("x", coverX).put("y", coverY))
+                                        .put("cover_transform", JSONObject()
+                                            .put("x", coverX).put("y", coverY).put("scale", coverScale))
                                         .put("website", socialLinks["website"].orEmpty().trim())
                                         .put("facebook", socialLinks["facebook"].orEmpty().trim())
                                         .put("instagram", socialLinks["instagram"].orEmpty().trim())
@@ -951,7 +1191,7 @@ fun NativeProfileScreen(
                 Text(bio)
 
             }
-            OutlinedButton(onClick = { giftHistoryOpen = true }) {
+            TextButton(onClick = { giftHistoryOpen = true }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) {
                 Text("🎁 Gifts received · Gift history")
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
@@ -969,14 +1209,22 @@ fun NativeProfileScreen(
                     Text("Following", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 listOf("All Videos", "Short Videos", "Long Videos").forEach { tab ->
-                    FilterChip(selected = videoTab == tab, onClick = { videoTab = tab }, label = { Text(tab) })
+                    Column(Modifier.weight(1f).clickable { videoTab = tab }.padding(vertical = 9.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(tab, maxLines = 1, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (videoTab == tab) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                            color = if (videoTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(5.dp))
+                        Divider(Modifier.fillMaxWidth().height(2.dp),
+                            color = if (videoTab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    }
                 }
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             if (videoManagerNotice.isNotBlank()) Text(videoManagerNotice, color = MaterialTheme.colorScheme.primary)
-            TextButton(onClick = { refresh++ }, enabled = !saving && !photoBusy && !videoManagerState.busy) { Text("Refresh") }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 filteredVideos.chunked(3).forEach { videoRow ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1026,6 +1274,7 @@ fun NativeProfileScreen(
                     }
                 }
                 if (filteredVideos.isEmpty()) Text("इस श्रेणी में अभी कोई वीडियो नहीं है।")
+            }
             }
         }
     }
@@ -1099,16 +1348,18 @@ fun NativeProfileScreen(
                         label = { Text("Title / Caption") },
                         minLines = 2,
                         maxLines = 4,
-                        enabled = !videoManagerState.busy
-                    )
+                        enabled = !videoManagerState.busy,
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoTags,
                         onValueChange = { editVideoTags = it.take(1000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Hashtags (comma separated)") },
                         supportingText = { Text("अधिकतम 30 hashtags; # अपने आप जोड़ा जाएगा।") },
-                        enabled = !videoManagerState.busy
-                    )
+                        enabled = !videoManagerState.busy,
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !videoManagerState.busy,
@@ -1249,6 +1500,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var selectedAttachmentName by remember { mutableStateOf("") }
     var voiceFile by remember { mutableStateOf<File?>(null) }
     var voiceRecording by remember { mutableStateOf(false) }
+    var voiceRecordingSeconds by remember { mutableIntStateOf(0) }
     var voicePlaying by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf("") }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
@@ -1260,15 +1512,22 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(voiceRecording) {
+        voiceRecordingSeconds = 0
+        while (voiceRecording) {
+            delay(1000)
+            voiceRecordingSeconds += 1
+        }
+    }
     val inboxFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        disabledTextColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        cursorColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        focusedBorderColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFFB71C1C),
-        focusedLabelColor = androidx.compose.ui.graphics.Color(0xFFD50000),
-        unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB71C1C)
+        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+        cursorColor = MaterialTheme.colorScheme.primary,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
     )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -1847,7 +2106,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Creator का नाम या @username खोजें") },
             singleLine = true,
-            colors = inboxFieldColors
+            colors = newStarTextFieldColors()
         )
         if (creatorResults.isNotEmpty()) {
             LazyColumn(Modifier.heightIn(max = 150.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1916,7 +2175,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
         Text("Selected creator: " + (peerProfiles[peer]?.optString("full_name").orEmpty()
             .ifBlank { peerProfiles[peer]?.optString("username").orEmpty().ifBlank { peer } }))
         OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(),
-            label = { Text("Message") }, minLines = 2, colors = inboxFieldColors)
+            label = { Text("Message") }, minLines = 2, colors = newStarTextFieldColors())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             OutlinedButton(
@@ -1942,7 +2201,8 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
                 Button(onClick = { stopVoiceNote() }, colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error
                 )) { Text("Stop recording") }
-                Text("Recording…", color = MaterialTheme.colorScheme.error)
+                Text("● " + (voiceRecordingSeconds / 60) + ":" + (voiceRecordingSeconds % 60).toString().padStart(2, '0'),
+                    color = MaterialTheme.colorScheme.error)
             } else if (voiceFile != null) {
                 OutlinedButton(onClick = { if (voicePlaying) {
                     voicePlayer?.pause()
@@ -1970,7 +2230,7 @@ fun NativeInboxScreen(session: NativeSession, initialPeer: String? = null) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("External HTTPS link (optional)") },
             singleLine = true,
-            colors = inboxFieldColors
+            colors = newStarTextFieldColors()
         )
         Text("Private attachments Supabase Storage में upload होते हैं और केवल chat के सदस्यों को उपलब्ध रहते हैं। अधिकतम 20 MB।",
             style = MaterialTheme.typography.labelSmall)
@@ -2871,7 +3131,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
         } else {
         if (selected != null && videoInfoExpanded) {
                 Card(Modifier.fillMaxWidth()) {
-                    Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(videoInfoDetails, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -2901,8 +3162,9 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text("गाना खोजें") },
-                        placeholder = { Text("Song या artist का नाम लिखें") }
-                    )
+                        placeholder = { Text("Song या artist का नाम लिखें") },
+                    
+    colors = newStarTextFieldColors(),)
                     Text(audioLibraryMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val filteredMusic = deviceMusic.filter { it.first.contains(musicSearchQuery, true) || it.second.contains(musicSearchQuery, true) }
                     if (filteredMusic.isNotEmpty()) {
@@ -3019,7 +3281,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 Text("Video Editor · $sourceDurationSeconds sec", style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { editing = false }) { Text("Close") }
             }
-            OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading)
+            OutlinedTextField(value = splitAtSeconds, onValueChange = { splitAtSeconds = it.filter(Char::isDigit) }, modifier = Modifier.fillMaxWidth(), label = { Text("Split point (seconds)") }, singleLine = true, enabled = !uploading,
+    colors = newStarTextFieldColors(),)
             Button(enabled = !uploading && !voiceRecording && selected != null, onClick = {
                 val input = selected ?: return@Button
                 val start = trimStartSeconds.toLongOrNull()
@@ -3093,8 +3356,10 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 }
             }) { Text("Split into 2 clips") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = trimStartSeconds, onValueChange = { trimStartSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim start (sec)") }, singleLine = true, enabled = !uploading)
-                OutlinedTextField(value = trimEndSeconds, onValueChange = { trimEndSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim end (sec)") }, singleLine = true, enabled = !uploading)
+                OutlinedTextField(value = trimStartSeconds, onValueChange = { trimStartSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim start (sec)") }, singleLine = true, enabled = !uploading,
+    colors = newStarTextFieldColors(),)
+                OutlinedTextField(value = trimEndSeconds, onValueChange = { trimEndSeconds = it.filter(Char::isDigit) }, modifier = Modifier.weight(1f), label = { Text("Trim end (sec)") }, singleLine = true, enabled = !uploading,
+    colors = newStarTextFieldColors(),)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { rotationDegrees = (rotationDegrees + 270) % 360 }, enabled = !uploading) { Text("Rotate left") }
@@ -3252,8 +3517,9 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Video text overlay (optional)") },
                 maxLines = 2,
-                enabled = !uploading
-            )
+                enabled = !uploading,
+            
+    colors = newStarTextFieldColors(),)
             Text("Subtitle Timing · preview और exported MP4 में समय लागू होगा", style = MaterialTheme.typography.titleSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -3262,16 +3528,18 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     modifier = Modifier.weight(1f),
                     label = { Text("Show from (sec)") },
                     singleLine = true,
-                    enabled = !uploading && overlayText.isNotBlank()
-                )
+                    enabled = !uploading && overlayText.isNotBlank(),
+                
+    colors = newStarTextFieldColors(),)
                 OutlinedTextField(
                     value = subtitleEndSeconds,
                     onValueChange = { subtitleEndSeconds = it.filter(Char::isDigit).take(6) },
                     modifier = Modifier.weight(1f),
                     label = { Text("Hide at (sec)") },
                     singleLine = true,
-                    enabled = !uploading && overlayText.isNotBlank()
-                )
+                    enabled = !uploading && overlayText.isNotBlank(),
+                
+    colors = newStarTextFieldColors(),)
             }
             Text("Subtitle preview: ${previewPositionMs / 1000f}s · समय चुने हुए source video के अनुसार है।", style = MaterialTheme.typography.bodySmall)
             Text("Text Size · $overlayTextSize px", style = MaterialTheme.typography.labelLarge)
@@ -3387,7 +3655,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") })
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Title") },
+    colors = newStarTextFieldColors(),)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Hashtags और Description", style = MaterialTheme.typography.titleSmall)
@@ -3398,12 +3667,14 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
                     label = { Text("Hashtags") },
                     placeholder = { Text("#NewStar, #Creator, #Video") },
                     supportingText = { Text("Comma या space से अलग करें · अधिकतम 30 hashtags") },
-                    enabled = !uploading
-                )
+                    enabled = !uploading,
+                
+    colors = newStarTextFieldColors(),)
                 OutlinedTextField(
                     description, { description = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Description") }, minLines = 3, enabled = !uploading
-                )
+                    label = { Text("Description") }, minLines = 3, enabled = !uploading,
+                
+    colors = newStarTextFieldColors(),)
             }
         }
         Box(Modifier.fillMaxWidth()) {
@@ -3450,8 +3721,9 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             label = { Text("City, region या country") },
             singleLine = true,
-            enabled = !uploading
-        )
+            enabled = !uploading,
+        
+    colors = newStarTextFieldColors(),)
         if (locationResults.isNotEmpty()) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 locationResults.forEach { feature ->
@@ -3471,7 +3743,8 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             Text(locationSearchMessage, style = MaterialTheme.typography.bodySmall)
         }
         OutlinedTextField(affiliateLink, { affiliateLink = it.take(1000) }, Modifier.fillMaxWidth(),
-            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading)
+            label = { Text("Affiliate Program link (optional)") }, singleLine = true, enabled = !uploading,
+    colors = newStarTextFieldColors(),)
         if (advancedUploadSettingsOpen) {
             Text("Advanced Settings", style = MaterialTheme.typography.titleMedium)
             Text("Location Visibility", style = MaterialTheme.typography.titleSmall)
@@ -3494,10 +3767,6 @@ fun NativeUploadScreen(session: NativeSession, onBack: () -> Unit) {
             val uri = selected ?: return@Button
             if (editing) {
                 status = "पहले ⚙ Editor में बदलाव Apply edits and save करें, फिर Publish करें।"
-                return@Button
-            }
-            if (title.isBlank()) {
-                status = "Publish करने से पहले Video Title लिखें।"
                 return@Button
             }
             try {
@@ -4193,8 +4462,9 @@ fun NativeGamingScreen(
             onValueChange = gamingViewModel::setTitle,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Gaming room title") },
-            enabled = !state.preparing && !state.streaming
-        )
+            enabled = !state.preparing && !state.streaming,
+        
+    colors = newStarTextFieldColors(),)
         Button(
             enabled = !state.preparing && !state.streaming && state.title.trim().isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
@@ -4338,8 +4608,9 @@ fun NativeGamingScreen(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Username या creator name") },
                         singleLine = true,
-                        enabled = !state.creatorSearching
-                    )
+                        enabled = !state.creatorSearching,
+                    
+    colors = newStarTextFieldColors(),)
                     Button(
                         onClick = { gamingViewModel.searchCreators() },
                         enabled = !state.creatorSearching && state.creatorQuery.trim().length >= 2,
@@ -4400,8 +4671,9 @@ fun NativeGamingScreen(
                     modifier = Modifier.weight(1f),
                     label = { Text("Message (max 500)") },
                     enabled = !state.chatSending,
-                    maxLines = 3
-                )
+                    maxLines = 3,
+                
+    colors = newStarTextFieldColors(),)
                 Button(
                     enabled = !state.chatSending && state.chatText.isNotBlank(),
                     onClick = { gamingViewModel.sendMessage(roomId) }
@@ -4955,7 +5227,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
     }
 
     Column(Modifier.fillMaxSize().imePadding().padding(14.dp)) {
-        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.Red)
+        Text("New Star AI Engine", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
         if (historyLoading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -5020,15 +5292,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
             minLines = 2,
             maxLines = 5,
             enabled = !busy,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = androidx.compose.ui.graphics.Color.Red,
-                unfocusedTextColor = androidx.compose.ui.graphics.Color.Red,
-                disabledTextColor = androidx.compose.ui.graphics.Color.Red,
-                cursorColor = androidx.compose.ui.graphics.Color.Red,
-                focusedLabelColor = androidx.compose.ui.graphics.Color.Red,
-                unfocusedLabelColor = androidx.compose.ui.graphics.Color.Red,
-                focusedBorderColor = androidx.compose.ui.graphics.Color.Red
-            )
+            colors = newStarTextFieldColors()
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NativeInboxVoiceInputButton(enabled = !busy, stopSignal = voiceStopSignal) { spoken ->
@@ -5072,7 +5336,7 @@ fun NativeCreatorAiScreen(session: NativeSession, initialPrompt: String = "") {
                     }
                 }
             ) {
-                Text(if (busy) "…" else "➤", color = androidx.compose.ui.graphics.Color.Red, fontSize = 27.sp)
+                Text(if (busy) "…" else "➤", color = MaterialTheme.colorScheme.primary, fontSize = 27.sp)
             }
         }
     }

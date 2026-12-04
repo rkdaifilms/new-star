@@ -108,8 +108,11 @@ class NativeProfileVideoManagementRepository {
 }
 
 class NativeProfileVideoManagementViewModel(
-    private val repository: NativeProfileVideoManagementRepository = NativeProfileVideoManagementRepository()
+    private val repository: NativeProfileVideoManagementRepository
 ) : ViewModel() {
+    // Android's default ViewModelProvider factory requires a public no-argument
+    // constructor. NativeProfileScreen uses viewModel() without a custom factory.
+    constructor() : this(NativeProfileVideoManagementRepository())
     var uiState by mutableStateOf(NativeProfileVideoManagementUiState())
         private set
 

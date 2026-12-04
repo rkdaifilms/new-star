@@ -2,6 +2,7 @@ package com.newstar.live
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -37,16 +39,42 @@ private val nsThemes = listOf(
     "ruby" to "16 · Ruby", "amber" to "17 · Amber", "coral" to "18 · Coral",
     "slate" to "19 · Slate Grey", "coffee" to "20 · Coffee Brown", "plum" to "21 · Plum",
     "sakura" to "22 · Sakura", "neon" to "23 · Neon Night", "sand" to "24 · Desert Sand",
-    "aurora" to "25 · Aurora"
+    "aurora" to "25 · Aurora",
+    "ice" to "26 · Ice Blue",
+    "berry" to "27 · Berry",
+    "cobalt" to "28 · Cobalt",
+    "jade" to "29 · Jade",
+    "mango" to "30 · Mango",
+    "orchid" to "31 · Orchid",
+    "lagoon" to "32 · Lagoon",
+    "copper" to "33 · Copper",
+    "peacock" to "34 · Peacock",
+    "cherry" to "35 · Cherry",
+    "periwinkle" to "36 · Periwinkle",
+    "olive" to "37 · Olive",
+    "glacier" to "38 · Glacier",
+    "magenta" to "39 · Magenta",
+    "citrus" to "40 · Citrus",
+    "steel" to "41 · Steel Blue",
+    "wine" to "42 · Wine",
+    "seafoam" to "43 · Seafoam",
+    "tangerine" to "44 · Tangerine",
+    "amethyst" to "45 · Amethyst",
+    "petrol" to "46 · Petrol",
+    "flamingo" to "47 · Flamingo",
+    "denim" to "48 · Denim",
+    "pistachio" to "49 · Pistachio",
+    "cosmic" to "50 · Cosmic"
 )
 
 @Composable
-fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
+fun NativeSettingsScreen(session: NativeSession, onBack: () -> Unit, onLogout: () -> Unit, onLogoutAll: () -> Unit, onOpenDeveloperReports: () -> Unit, onOpenHelpCenter: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val local = remember { context.getSharedPreferences("newstar_preferences", Context.MODE_PRIVATE) }
     var language by remember { mutableStateOf(local.getString("language", "hi") ?: "hi") }
     var theme by remember { mutableStateOf(local.getString("theme", "dark") ?: "dark") }
+    var threeDColor by remember { mutableStateOf(local.getString("threeDColor", "none") ?: "none") }
     var textScale by remember { mutableStateOf(local.getString("textScale", "1") ?: "1") }
     var reduceMotion by remember { mutableStateOf(local.getBoolean("reducedMotion", false)) }
     var highContrast by remember { mutableStateOf(local.getBoolean("highContrast", false)) }
@@ -61,6 +89,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
     var blockedAccounts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var languageMenu by remember { mutableStateOf(false) }
     var themeMenu by remember { mutableStateOf(false) }
+    var threeDMenu by remember { mutableStateOf(false) }
     var scaleMenu by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("स्थानीय सेटिंग तैयार हैं।") }
     var busy by remember { mutableStateOf(false) }
@@ -114,6 +143,7 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
 
     fun localSave() {
         local.edit().putString("language", language).putString("theme", theme)
+            .putString("threeDColor", threeDColor)
             .putString("textScale", textScale).putBoolean("reducedMotion", reduceMotion)
             .putBoolean("highContrast", highContrast).putBoolean("notifyFollow", notifyFollow)
             .putBoolean("notifyLike", notifyLike).putBoolean("notifyComment", notifyComment)
@@ -169,7 +199,11 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("← Back") }
+            Spacer(Modifier.weight(1f))
+            Text("⚙️ Main Settings", style = MaterialTheme.typography.headlineSmall)
+        }
         Text("Account: ${session.email}", style = MaterialTheme.typography.bodyMedium)
         HorizontalDivider()
         Text("01 · Notifications", style = MaterialTheme.typography.titleLarge)
@@ -184,7 +218,8 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         Text("02 · Account", style = MaterialTheme.typography.titleLarge)
         Text("Signed-in email: ${session.email}")
         OutlinedTextField(value = newEmail, onValueChange = { newEmail = it },
-            modifier = Modifier.fillMaxWidth(), label = { Text("New email address") }, singleLine = true)
+            modifier = Modifier.fillMaxWidth(), label = { Text("New email address") }, singleLine = true,
+    colors = newStarTextFieldColors(),)
         Button(onClick = {
             val email = newEmail.trim()
             if (!email.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
@@ -201,10 +236,12 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
         }, enabled = !busy) { Text("Change Email") }
         OutlinedTextField(value = newPassword, onValueChange = { newPassword = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("New password (minimum 8 characters)") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
+            visualTransformation = PasswordVisualTransformation(),
+    colors = newStarTextFieldColors(),)
         OutlinedTextField(value = confirmPassword, onValueChange = { confirmPassword = it },
             modifier = Modifier.fillMaxWidth(), label = { Text("Confirm new password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
+            visualTransformation = PasswordVisualTransformation(),
+    colors = newStarTextFieldColors(),)
         Button(onClick = {
             when {
                 newPassword.length < 8 -> status = "Password कम-से-कम 8 अक्षर का होना चाहिए।"
@@ -274,17 +311,60 @@ fun NativeSettingsScreen(session: NativeSession, onLogout: () -> Unit, onLogoutA
                 ) }
             }
         }
-        Text("App Theme")
-        Box {
-            OutlinedButton(onClick = { themeMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(nsThemes.firstOrNull { it.first == theme }?.second ?: theme)
-            }
-            DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
-                nsThemes.forEach { item -> DropdownMenuItem(
-                    text = { Text(item.second) }, onClick = {
-                        theme = item.first; themeMenu = false; localSave()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Text Color · 50 रंग")
+                Box {
+                    OutlinedButton(onClick = { themeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(nsThemes.firstOrNull { it.first == theme }?.second ?: theme)
                     }
-                ) }
+                    DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                        nsThemes.forEach { item ->
+                            val swatch = nativeThemeAccent(item.first)
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(18.dp).background(androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(swatch)), androidx.compose.foundation.shape.CircleShape))
+                                        Spacer(Modifier.width(9.dp))
+                                        Text(item.second)
+                                    }
+                                },
+                                onClick = { theme = item.first; themeMenu = false; localSave() }
+                            )
+                        }
+                    }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text("3D Color · 50 रंग")
+                Box {
+                    OutlinedButton(onClick = { threeDMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(native3dPalettes.firstOrNull { it.key == threeDColor }?.label ?: "Default · ऐप का रंग")
+                    }
+                    DropdownMenu(expanded = threeDMenu, onDismissRequest = { threeDMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("कोई कलर नहीं चुना गया (ऐप का अपना डिफ़ॉल्ट कलर)") },
+                            onClick = { threeDColor = "none"; threeDMenu = false; localSave() }
+                        )
+                        native3dPalettes.forEach { item ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(18.dp).background(
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+                                                androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(item.top)),
+                                                androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(item.bottom))
+                                            )), androidx.compose.foundation.shape.CircleShape
+                                        ))
+                                        Spacer(Modifier.width(9.dp))
+                                        Text(item.label)
+                                    }
+                                },
+                                onClick = { threeDColor = item.key; threeDMenu = false; localSave() }
+                            )
+                        }
+                    }
+                }
             }
         }
         Text("05 · Accessibility & Display", style = MaterialTheme.typography.titleLarge)

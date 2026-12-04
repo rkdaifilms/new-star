@@ -36,6 +36,7 @@ class NativeRuntimeFeaturePolicyTest {
         assertEquals("live_streaming", NativeRuntimeFeaturePolicy.featureForPage("Live"))
         assertEquals("live_gaming", NativeRuntimeFeaturePolicy.featureForPage("Gaming"))
         assertEquals("creator_ai", NativeRuntimeFeaturePolicy.featureForPage("Creator AI"))
+        assertEquals("creator_ai", NativeRuntimeFeaturePolicy.featureForPage("AI Engine"))
         assertEquals("show_profile", NativeRuntimeFeaturePolicy.featureForPage("Profile"))
         assertEquals("show_search", NativeRuntimeFeaturePolicy.featureForPage("Search"))
         assertEquals(null, NativeRuntimeFeaturePolicy.featureForPage("Inbox"))
@@ -56,5 +57,6 @@ class NativeRuntimeFeaturePolicyTest {
     fun featureLabelsAreReadable() {
         assertEquals("LIVE Gaming", NativeRuntimeFeaturePolicy.displayName("Gaming"))
         assertEquals("Video Upload", NativeRuntimeFeaturePolicy.displayName("Upload"))
+        assertEquals("AI Engine", NativeRuntimeFeaturePolicy.displayName("AI Engine"))
     }
 }

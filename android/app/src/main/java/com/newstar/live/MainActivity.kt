@@ -236,7 +236,13 @@ class MainActivity : ComponentActivity() {
                         sharedVideoId = sharedVideoId.value,
                         onSharedVideoIntentHandled = { sharedVideoId.value = null },
                         referralId = referralId.value,
-                        onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                        onGoogleSignIn = {
+                            NativeGoogleOAuth.launch(
+                                this,
+                                onSuccess = { signedIn -> oauthSession.value = signedIn },
+                                onError = { error -> android.widget.Toast.makeText(this, error, android.widget.Toast.LENGTH_LONG).show() }
+                            )
+                        },
                         gamingRoomId = activeGamingRoomState.value,
                         onStartGaming = ::prepareGaming,
                         onStopGaming = ::stopGaming
@@ -464,6 +470,17 @@ private fun NativeApp(
     val isSettingsFlowPage = page == "Settings" || page == "Developer Reports" || page == "Help Center"
     BackHandler(enabled = isSettingsFlowPage) {
         page = if (page == "Settings") settingsOriginPage else "Settings"
+    }
+    // Logged-out navigation destinations return to Home; Login opened from Me
+    // returns to Profile instead of unexpectedly exiting the app.
+    BackHandler(enabled = page == "Profile") {
+        page = "Home"
+    }
+    BackHandler(enabled = page == "Login") {
+        page = "Profile"
+    }
+    BackHandler(enabled = session == null && page != "Home" && page != "Profile" && page != "Login") {
+        page = "Home"
     }
 
     LaunchedEffect(page, runtimeConfig.toString()) {
@@ -771,7 +788,24 @@ private fun NativeApp(
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
-    } else if (session == null) {
+    } else if (page == "Profile") {
+        NativeProfileScreen(
+            session = session,
+            onLogout = {
+                val current = session
+                if (current != null) scope.launch {
+                    try { NativeSupabase.deleteSession(context, current) }
+                    finally { session = null; page = "Home" }
+                }
+            },
+            onOpenSettings = { settingsOriginPage = page; page = "Settings" },
+            onBack = { page = "Home" },
+            onOpenMonetization = { page = "Monetization" },
+            onNavigate = { destination -> page = destination },
+            onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" },
+            onOpenLogin = { page = "Login" }
+        )
+    } else if (page == "Login" || session == null) {
         NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
@@ -780,7 +814,7 @@ private fun NativeApp(
         )
     } else {
         Column(Modifier.fillMaxSize()) {
-            if (page != "Upload") {
+            if (page != "Upload" && page != "Settings") {
                 Row(
                     Modifier.fillMaxWidth()
                         .background(androidx.compose.ui.graphics.Color.Transparent)
@@ -829,6 +863,7 @@ private fun NativeApp(
                 when (targetPage) {
                 "Settings" -> NativeSettingsScreen(
                     session = session!!,
+                    onBack = { page = settingsOriginPage },
                     onOpenDeveloperReports = { page = "Developer Reports" },
                     onOpenHelpCenter = { page = "Help Center" },
                     onLogout = {
@@ -912,20 +947,6 @@ private fun NativeApp(
                         page = "Inbox"
                     }
                 }
-                "Profile" -> NativeProfileScreen(
-                    session = session!!,
-                    onLogout = {
-                        val current = session
-                        if (current != null) scope.launch {
-                            try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
-                        }
-                    },
-                    onOpenSettings = { settingsOriginPage = page; page = "Settings" },
-                    onOpenMonetization = { page = "Monetization" },
-                    onNavigate = { destination -> page = destination },
-                    onOpenVideo = { videoId -> selectedSharedVideoId = videoId; page = "Shared Video" }
-                )
                 else -> NativeHome(
                     session = session,
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
@@ -1494,8 +1515,9 @@ private fun NativeLiveGuestControls(session: NativeSession, roomId: String, isHo
                 onValueChange = { creatorQuery = it.take(80) },
                 label = { Text("Creator name या username खोजें") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+                modifier = Modifier.fillMaxWidth(),
+            
+    colors = newStarTextFieldColors(),)
             OutlinedButton(
                 enabled = !busy && !searchingCreators && creatorQuery.trim().length >= 2,
                 onClick = {
@@ -1766,8 +1788,9 @@ private fun NativeLiveRoomChat(session: NativeSession, roomId: String) {
                         chatViewModel.sendMessage()
                         keyboard?.hide()
                     }
-                )
-            )
+                ),
+            
+    colors = newStarTextFieldColors(),)
             Button(
                 enabled = chatState.draft.isNotBlank() && !chatState.sending,
                 onClick = {
@@ -1955,19 +1978,19 @@ private fun NativePublicCreatorScreen(creatorId: String, session: NativeSession,
             val cover = extras?.optString("cover_url").orEmpty()
             if (cover.startsWith("https://")) {
                 val transform = extras?.optJSONObject("cover_transform") ?: JSONObject()
-                val scale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 3.5f)
                 val offsetX = transform.optDouble("x", 0.0).toFloat().coerceIn(-50f, 50f)
                 val offsetY = transform.optDouble("y", 0.0).toFloat().coerceIn(-50f, 50f)
+                val coverScale = transform.optDouble("scale", 1.0).toFloat().coerceIn(1f, 4f)
                 AsyncImage(
                     model = cover,
                     contentDescription = "Creator profile cover",
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(12.dp))
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
                             translationX = offsetX / 100f * size.width
                             translationY = offsetY / 100f * size.height
+                            scaleX = coverScale
+                            scaleY = coverScale
                         },
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
@@ -2446,9 +2469,17 @@ private fun NativeHome(
     var videoSearchLoading by remember { mutableStateOf(false) }
     var videoSearchError by remember { mutableStateOf<String?>(null) }
     var feed by remember { mutableStateOf<List<NativeVideo>>(emptyList()) }
-    val visibleFeed = remember(feed, search) {
+    val visibleFeed = remember(feed, search, session?.userId) {
+        val currentUserId = session?.userId
+        // Keep a creator's own Shorts on their profile, but never recommend them
+        // back to that same creator in the Home/Shorts feed.
+        val otherCreatorsFeed = feed.filterNot { video ->
+            !currentUserId.isNullOrBlank() &&
+                video.userId == currentUserId &&
+                video.type.equals("short", ignoreCase = true)
+        }
         val term = search.trim().lowercase()
-        if (term.isEmpty()) feed else feed.filter { video ->
+        if (term.isEmpty()) otherCreatorsFeed else otherCreatorsFeed.filter { video ->
             video.caption.lowercase().contains(term) ||
                 video.username.lowercase().contains(term) ||
                 video.category.lowercase().contains(term)
@@ -2674,8 +2705,9 @@ private fun NativeHome(
                             search = ""
                             searchExpanded = false
                         }) { Text("Clear") }
-                    }
-                )
+                    },
+                
+    colors = newStarTextFieldColors(),)
             }
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "creator_ai") && search.trim().isNotEmpty()) {
                 TextButton(onClick = { onAskAi(search.trim()) },
@@ -2821,7 +2853,7 @@ private fun NativeHome(
                                 modifier = Modifier.size(44.dp).clickable { menuExpanded = true },
                                 contentScale = ContentScale.Fit)
                             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                listOf("My Profile" to "Profile", "Settings" to "Settings",
+                                listOf("My Profile" to "Profile", "Main Settings" to "Settings",
                                     "AI Engine" to "AI Engine", "Help Center AI" to "Help Center",
                                     "Upload Video" to "Upload", "Inbox / Messages" to "Inbox",
                                     "Notifications" to "Notifications", "Wallet / Coins" to "Wallet",
@@ -4270,23 +4302,26 @@ private fun NativeVideoCard(
                         onValueChange = { editVideoTitle = it.take(2000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Title") },
-                        enabled = !videoManagerState.busy
-                    )
+                        enabled = !videoManagerState.busy,
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoDescription,
                         onValueChange = { editVideoDescription = it.take(4000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Description") },
                         minLines = 3,
-                        enabled = !videoManagerState.busy
-                    )
+                        enabled = !videoManagerState.busy,
+                    
+    colors = newStarTextFieldColors(),)
                     OutlinedTextField(
                         value = editVideoTags,
                         onValueChange = { editVideoTags = it.take(1000) },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Hashtags") },
-                        enabled = !videoManagerState.busy
-                    )
+                        enabled = !videoManagerState.busy,
+                    
+    colors = newStarTextFieldColors(),)
                     Text("Visibility")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf("public" to "Public", "private" to "Private", "unlisted" to "Unlisted").forEach { option ->
@@ -4488,8 +4523,9 @@ private fun NativeVideoCard(
                             label = { Text("अतिरिक्त जानकारी (वैकल्पिक)") },
                             minLines = 2,
                             maxLines = 4,
-                            enabled = !reportState.isSubmitting
-                        )
+                            enabled = !reportState.isSubmitting,
+                        
+    colors = newStarTextFieldColors(),)
                         if (reportState.error != null) {
                             Text(reportState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         }
@@ -4803,8 +4839,9 @@ private fun NativeVideoCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(if (replyTarget == null) "अपना Comment लिखें" else "अपना Reply लिखें") },
                         minLines = 2,
-                        enabled = session != null && !commentBusy
-                    )
+                        enabled = session != null && !commentBusy,
+                    
+    colors = newStarTextFieldColors(),)
                 }
             },
             confirmButton = {
@@ -5050,6 +5087,10 @@ private object NativeFeed {
                 "&or=${Uri.encode("(visibility.eq.public,visibility.is.null)")}" +
                 "&or=${Uri.encode("(audience_type.eq.all,audience_type.is.null)")}" +
                 (if (videoType.isNullOrBlank()) "" else "&video_type=eq.${Uri.encode(videoType)}") +
+                // A creator must not receive their own uploads in the Shorts/Reels feed.
+                // Keep this filter scoped to short-feed requests; profile queries stay unchanged.
+                (if (videoType.equals("short", ignoreCase = true) && !session?.userId.isNullOrBlank())
+                    "&user_id=neq.${Uri.encode(session!!.userId)}" else "") +
                 (if (category == "All") "" else "&category=eq.${Uri.encode(category)}")
             try {
                 val direct = NativeSupabase.get(

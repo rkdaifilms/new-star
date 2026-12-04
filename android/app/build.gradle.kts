@@ -7,7 +7,9 @@ val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").o
 
 // Optional AdMob IDs are injected at build time; leave blank until Play Store release.
 fun buildConfigString(name: String): String =
-    providers.environmentVariable(name).orNull.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+    providers.environmentVariable(name).orNull.orEmpty()
+        .replace("\r", "").replace("\n", "").replace("\u0000", "")
+        .replace("\\", "\\\\").replace("\"", "\\\"")
 
 
 android {
@@ -20,6 +22,7 @@ android {
         targetSdk = 35
         versionCode = 8
         versionName = "1.2.3"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"" + buildConfigString("GOOGLE_WEB_CLIENT_ID") + "\"")
         buildConfigField("String", "ADMOB_APP_ID", "\"" + buildConfigString("ADMOB_APP_ID") + "\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_BANNER_AD_UNIT_ID") + "\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"" + buildConfigString("ADMOB_INTERSTITIAL_AD_UNIT_ID") + "\"")
@@ -95,7 +98,9 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.9.0")
     implementation("androidx.media3:media3-effect:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")

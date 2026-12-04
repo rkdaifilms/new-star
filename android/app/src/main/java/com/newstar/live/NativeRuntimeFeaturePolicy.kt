@@ -17,7 +17,7 @@ internal object NativeRuntimeFeaturePolicy {
         "Upload" -> "allow_video_upload"
         "Live" -> "live_streaming"
         "Gaming" -> "live_gaming"
-        "Creator AI" -> "creator_ai"
+        "Creator AI", "AI Engine" -> "creator_ai"
         "Profile", "Creator" -> "show_profile"
         "Search" -> "show_search"
         else -> null
@@ -33,6 +33,7 @@ internal object NativeRuntimeFeaturePolicy {
         "Live" -> "LIVE Streaming"
         "Gaming" -> "LIVE Gaming"
         "Creator AI" -> "Creator Studio AI"
+        "AI Engine" -> "AI Engine"
         "Profile" -> "Creator Profile"
         "Search" -> "Search"
         else -> "यह सुविधा"

@@ -339,12 +339,16 @@ object NativeSupabase {
         email: String,
         password: String,
         referrerId: String? = null,
-        codeChallenge: String? = null
+        codeChallenge: String? = null,
+        fullName: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("email", email.trim()).put("password", password)
+        val metadata = JSONObject()
         referrerId?.takeIf {
             it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-        }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
+        }?.let { metadata.put("referrer_id", it) }
+        fullName?.trim()?.takeIf { it.isNotBlank() }?.let { metadata.put("full_name", it.take(120)) }
+        if (metadata.length() > 0) payload.put("data", metadata)
         codeChallenge?.takeIf { it.isNotBlank() }?.let {
             payload.put("code_challenge", it).put("code_challenge_method", "s256")
         }
@@ -404,6 +408,23 @@ object NativeSupabase {
         if (persistSession) NativeSessionStore.save(context, session)
         session
     }
+
+    suspend fun signInWithGoogleIdToken(context: Context, idToken: String): NativeSession =
+        withContext(Dispatchers.IO) {
+            require(idToken.isNotBlank()) { "Google ID token खाली है।" }
+            val result = JSONObject(request(
+                "POST", "/auth/v1/token?grant_type=id_token",
+                JSONObject().put("provider", "google").put("id_token", idToken)
+            ))
+            val user = result.getJSONObject("user")
+            val session = NativeSession(
+                result.getString("access_token"), result.getString("refresh_token"),
+                System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+                user.getString("id"), user.optString("email")
+            )
+            NativeSessionStore.save(context, session)
+            session
+        }
 
     suspend fun signIn(context: Context, email: String, password: String): NativeSession =
         withContext(Dispatchers.IO) {

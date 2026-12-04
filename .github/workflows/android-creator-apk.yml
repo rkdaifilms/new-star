@@ -3,7 +3,7 @@ name: New Star Creator Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02']
+    branches: [main, 'fix/profile-screen-clean-layout', 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
@@ -16,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Share one concurrency slot between push and pull_request runs for the same source branch.
-  group: new-star-creator-android-v3-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request builds in separate groups. A PR event must not
+  # cancel the APK build started by the branch push for the same commit.
+  group: new-star-creator-android-v4-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -37,8 +38,9 @@ jobs:
         with:
           gradle-version: "8.9"
       # Keep APK assembly independent from Robolectric's external Maven downloads.
-      # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: gradle -p android :app:assembleDebug --no-daemon --build-cache --parallel
       - name: Verify APK
         shell: bash
@@ -77,8 +79,6 @@ jobs:
             SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
             AVDMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name avdmanager | sort -V | tail -n 1)"
           fi
-          # GitHub-hosted runners already include most Android SDK tools. Avoid
-          # reinstalling large components on every run; only fetch what is missing.
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           if ! command -v adb >/dev/null 2>&1; then
             yes | "$SDKMANAGER" --licenses >/dev/null || true
@@ -98,13 +98,10 @@ jobs:
             timeout 22m "$SDKMANAGER" "system-images;android-30;google_apis;x86_64"
           fi
           command -v adb
-          # Keep AVD creation and emulator lookup on the same explicit directory.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$AVDMANAGER" create avd --force --name newstar-ci --package "system-images;android-30;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/newstar-ci.avd"
           "$AVDMANAGER" list avd | tee android-test-results/avd-list.txt
-          # GitHub runners may expose /dev/kvm without granting the runner user access.
-          # Grant this job access so x86_64 emulator can use hardware acceleration.
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm
             ls -l /dev/kvm
@@ -155,9 +152,111 @@ jobs:
             exit 1
           fi
           echo "New Star stayed running for 35 seconds after launch."
+
+          # Exercise the bottom-right Me tab on a clean install. A fresh emulator
+          # has no saved session, so this must open the native login screen.
+          SIZE="$(adb shell wm size | awk -F': ' '/Physical size/{print $2}' | tail -n 1 | tr -d '\\r')"
+          WIDTH="${SIZE%x*}"
+          HEIGHT="${SIZE#*x}"
+          if [[ "$WIDTH" =~ ^[0-9]+$ && "$HEIGHT" =~ ^[0-9]+$ ]]; then
+            X=$((WIDTH * 91 / 100))
+            Y=$((HEIGHT * 93 / 100))
+            adb shell input tap "$X" "$Y"
+            sleep 5
+            adb shell uiautomator dump /sdcard/newstar-me-screen.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/newstar-me-screen.xml > android-test-results/me-screen.xml 2>/dev/null || true
+            adb logcat -d -v time > android-test-results/logcat-after-me-tap.txt
+            if ! adb shell pidof com.newstar.live.test8 > android-test-results/app-pid-after-me-tap.txt 2>/dev/null; then
+              echo "New Star process exited after tapping the Me tab."
+              grep -E -C 12 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-after-me-tap.txt | tail -n 300 || true
+              exit 1
+            fi
+            if ! grep -q "Welcome to New Star" android-test-results/me-screen.xml || ! grep -q 'text="Login"' android-test-results/me-screen.xml && grep -q 'text="Sign Up"' android-test-results/me-screen.xml; then
+              echo "Me tab did not open the logged-out Profile screen with its in-profile Login action."
+              cat android-test-results/me-screen.xml || true
+              exit 1
+            fi
+            # Open the Profile screen's own three-dot menu and verify its login action.
+            adb shell input tap "$((WIDTH * 91 / 100))" "$((HEIGHT * 5 / 100))"
+            sleep 2
+            adb shell uiautomator dump /sdcard/newstar-profile-menu.xml >/dev/null 2>&1 || true
+            adb shell cat /sdcard/newstar-profile-menu.xml > android-test-results/profile-menu.xml 2>/dev/null || true
+            if ! grep -Eq 'text="(Login / Sign Up|Login|Sign Up)"' android-test-results/profile-menu.xml; then
+              echo "Profile three-dot menu did not expose Login / Sign Up."
+              cat android-test-results/profile-menu.xml || true
+              exit 1
+            fi
+            echo "Me tab opened Profile, its three-dot menu worked, and the app remained running."
+
+            # Profile menu and Login option were verified above; exercise the remaining
+            # bottom navigation destinations from a clean, logged-out Home state.
+            restart_home() {
+              adb shell am force-stop com.newstar.live.test8
+              adb shell am start -W -n com.newstar.live.test8/com.newstar.live.MainActivity >/dev/null
+              sleep 5
+              adb shell pidof com.newstar.live.test8 >/dev/null
+            }
+            dump_ui() {
+              adb shell uiautomator dump /sdcard/newstar-tab-check.xml >/dev/null 2>&1 || true
+              adb shell cat /sdcard/newstar-tab-check.xml > android-test-results/tab-check.xml
+            }
+
+            # Inbox tab must route to native auth while logged out, without a crash.
+            restart_home
+            adb shell input tap "$((WIDTH * 30 / 100))" "$((HEIGHT * 93 / 100))"
+            sleep 3
+            dump_ui
+            grep -q 'text="Login"' android-test-results/tab-check.xml
+            adb shell pidof com.newstar.live.test8 >/dev/null
+
+            # Coins / Wallet tab must also route safely while logged out.
+            restart_home
+            adb shell input tap "$((WIDTH * 70 / 100))" "$((HEIGHT * 93 / 100))"
+            sleep 3
+            dump_ui
+            grep -q 'text="Email address"' android-test-results/tab-check.xml
+            adb shell pidof com.newstar.live.test8 >/dev/null
+
+            # Create tab must open its native action menu when a creation feature is enabled.
+            restart_home
+            adb shell input tap "$((WIDTH * 50 / 100))" "$((HEIGHT * 93 / 100))"
+            sleep 2
+            dump_ui
+            if grep -Eq 'text="(Video|LIVE|Game)"' android-test-results/tab-check.xml; then
+              echo "Create menu is visible."
+            else
+              echo "Create menu is hidden by runtime feature flags; app remains responsive."
+            fi
+            adb shell pidof com.newstar.live.test8 >/dev/null
+
+            # Home feed content is backend-driven and may still be loading on a
+            # clean CI install without a configured Supabase session. Verify the
+            # native Home shell and navigation remain alive without requiring
+            # remote category data to arrive during this UI smoke test.
+            restart_home
+            sleep 15
+            dump_ui
+            if ! grep -q 'text="Home"' android-test-results/tab-check.xml; then
+              echo "Home navigation shell did not render."
+              cat android-test-results/tab-check.xml || true
+              exit 1
+            fi
+            adb shell input tap "$((WIDTH * 10 / 100))" "$((HEIGHT * 93 / 100))"
+            sleep 2
+            adb shell pidof com.newstar.live.test8 >/dev/null
+            if grep -Eq 'text="(For You|All videos|Long videos|Shorts)"' android-test-results/tab-check.xml; then
+              echo "At least one feed category rendered in the clean-install smoke test."
+            else
+              echo "Remote feed categories remained in loading state; Home shell and navigation stayed responsive."
+            fi
+            echo "Home, Inbox, Create, Coins, Me, and Profile menu smoke checks passed."
+          else
+            echo "Could not determine emulator dimensions for Me-tab tap: $SIZE"
+            exit 1
+          fi
       - name: Run JVM unit tests
         timeout-minutes: 12
-        if: always()
+        if: ${{ !cancelled() }}
         run: gradle -p android :app:testDebugUnitTest --no-daemon --build-cache --parallel
       - name: Upload Android emulator diagnostics
         if: always()

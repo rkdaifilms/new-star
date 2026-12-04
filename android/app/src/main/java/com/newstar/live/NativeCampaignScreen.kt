@@ -110,14 +110,22 @@ fun NativeCampaignScreen(session: NativeSession) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Create campaign draft", style = MaterialTheme.typography.titleLarge)
                         Text("Draft निजी और unpaid रहेगा। यह publish नहीं होगा और कोई भुगतान नहीं करेगा।", style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(kind, { kind = it }, label = { Text("Campaign type") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(title, { title = it.take(120) }, label = { Text("Campaign title") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(brand, { brand = it.take(100) }, label = { Text("Brand / artist") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(description, { description = it.take(4000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = createAllowed && !saving)
-                        OutlinedTextField(destination, { destination = it.take(1000) }, label = { Text("Destination HTTPS link (optional)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(budget, { budget = it.filter { c -> c.isDigit() || c == '.' }.take(12) }, label = { Text("Budget (display only; draft remains unpaid)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(currency, { currency = it.filter(Char::isLetter).uppercase(Locale.ROOT).take(3) }, label = { Text("Currency ISO code") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
-                        OutlinedTextField(countries, { countries = it.uppercase(Locale.ROOT).take(100) }, label = { Text("Target countries (ISO-2, comma-separated)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving)
+                        OutlinedTextField(kind, { kind = it }, label = { Text("Campaign type") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(title, { title = it.take(120) }, label = { Text("Campaign title") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(brand, { brand = it.take(100) }, label = { Text("Brand / artist") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(description, { description = it.take(4000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(destination, { destination = it.take(1000) }, label = { Text("Destination HTTPS link (optional)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(budget, { budget = it.filter { c -> c.isDigit() || c == '.' }.take(12) }, label = { Text("Budget (display only; draft remains unpaid)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(currency, { currency = it.filter(Char::isLetter).uppercase(Locale.ROOT).take(3) }, label = { Text("Currency ISO code") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
+                        OutlinedTextField(countries, { countries = it.uppercase(Locale.ROOT).take(100) }, label = { Text("Target countries (ISO-2, comma-separated)") }, modifier = Modifier.fillMaxWidth(), enabled = createAllowed && !saving,
+    colors = newStarTextFieldColors(),)
                         Button(
                             onClick = {
                                 scope.launch {
@@ -177,8 +185,9 @@ fun NativeCampaignScreen(session: NativeSession) {
                             value = proposalById[id].orEmpty(),
                             onValueChange = { value -> proposalById = proposalById + (id to value.take(2000)) },
                             label = { Text("Your proposal (no payment details)") },
-                            modifier = Modifier.fillMaxWidth(), minLines = 2, enabled = joinAllowed && applyingId != id && !alreadyApplied
-                        )
+                            modifier = Modifier.fillMaxWidth(), minLines = 2, enabled = joinAllowed && applyingId != id && !alreadyApplied,
+                        
+    colors = newStarTextFieldColors(),)
                         Button(
                             enabled = joinAllowed && !alreadyApplied && applyingId != id && proposalById[id].orEmpty().isNotBlank(),
                             onClick = {

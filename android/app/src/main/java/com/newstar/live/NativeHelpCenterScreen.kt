@@ -206,6 +206,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     val vm: NativeHelpCenterViewModel = viewModel(key = "help-center-${session.userId}")
     val state = vm.uiState
     var draft by remember(session.userId) { mutableStateOf("") }
+    var voiceStopSignal by remember { mutableStateOf(0) }
     val messageListState = rememberLazyListState()
 
     LaunchedEffect(session.userId) { vm.loadHistory(session) }
@@ -213,6 +214,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
     fun sendDraft() {
         val question = draft.trim()
         if (question.isNotBlank() && !state.isLoading) {
+            voiceStopSignal++
             vm.send(session, question)
             draft = ""
         }
@@ -331,19 +333,10 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 enabled = !state.isLoading,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { sendDraft() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color(0xFFD50000),
-                    unfocusedTextColor = Color(0xFFD50000),
-                    disabledTextColor = Color(0xFFD50000),
-                    cursorColor = Color(0xFFD50000),
-                    focusedLabelColor = Color(0xFFD50000),
-                    unfocusedLabelColor = Color(0xFFB71C1C),
-                    focusedBorderColor = Color(0xFFD50000),
-                    unfocusedBorderColor = Color(0xFFB71C1C)
-                )
+                colors = newStarTextFieldColors()
             )
             Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                NativeInboxVoiceInputButton(enabled = !state.isLoading) { spoken ->
+                NativeInboxVoiceInputButton(enabled = !state.isLoading, stopSignal = voiceStopSignal) { spoken ->
                     draft = listOf(draft.trim(), spoken.trim())
                         .filter { it.isNotBlank() }
                         .joinToString(" ")
@@ -355,7 +348,7 @@ fun NativeHelpCenterScreen(session: NativeSession) {
                 ) {
                     Text(
                         if (state.isLoading) "…" else "➤",
-                        color = Color(0xFFD50000),
+                        color = MaterialTheme.colorScheme.primary,
                         fontSize = 27.sp
                     )
                 }

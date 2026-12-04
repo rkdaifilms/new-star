@@ -1,52 +1,60 @@
 package com.newstar.live
 
 import android.app.Activity
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.UUID
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 object NativeGoogleOAuth {
-    private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
-
-    suspend fun signUpCreator(
-        context: android.content.Context,
-        email: String,
-        password: String,
-        referrerId: String?
-    ): org.json.JSONObject {
-        return NativeSupabase.signUp(email, password, referrerId)
-    }
-
-    suspend fun requestPasswordRecovery(context: android.content.Context, email: String) {
-        require(email.trim().contains("@")) { "सही Email डालें।" }
-        NativeSupabase.sendPasswordRecovery(email)
-    }
-
-    fun launch(activity: Activity) {
-        val random = SecureRandom()
-        val verifierBytes = ByteArray(32).also(random::nextBytes)
-        val verifier = Base64.encodeToString(
-            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val state = UUID.randomUUID().toString()
-        NativeSessionStore.savePendingOAuth(activity, state, verifier)
-
-        val redirect = Uri.parse(REDIRECT_URI)
-        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", redirect.toString())
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("prompt", "select_account")
-            .build()
-        CustomTabsIntent.Builder().build().launchUrl(activity, authorize)
+    fun launch(activity: Activity, onSuccess: (NativeSession) -> Unit, onError: (String) -> Unit) {
+        val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        if (clientId.isBlank()) {
+            onError("GOOGLE_WEB_CLIENT_ID सेट नहीं है। Google Cloud का Web OAuth Client ID जोड़ें।")
+            return
+        }
+        if (!clientId.endsWith(".apps.googleusercontent.com")) {
+            onError("GOOGLE_WEB_CLIENT_ID गलत format में है। Google Cloud का Web application OAuth Client ID लगाएँ, Android client ID नहीं।")
+            return
+        }
+        val host = activity as? androidx.activity.ComponentActivity
+        if (host == null) { onError("Google Sign-In के लिए ComponentActivity आवश्यक है।"); return }
+        host.lifecycleScope.launch {
+            try {
+                val option = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val result = CredentialManager.create(activity).getCredential(activity, request)
+                val credential = result.credential
+                if (credential !is CustomCredential ||
+                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    throw IllegalStateException("Google अकाउंट credential नहीं मिला।")
+                }
+                val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                onSuccess(NativeSupabase.signInWithGoogleIdToken(activity, token))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val detail = listOfNotNull(error.message, error.cause?.message)
+                    .joinToString(" ")
+                val exceptionType = error.javaClass.simpleName
+                val friendly = when {
+                    detail.contains("28444") || detail.contains("Developer console", ignoreCase = true) ||
+                        exceptionType.contains("ProviderConfiguration", ignoreCase = true) ->
+                        "Google Sign-In का OAuth setup match नहीं हो रहा। Google Cloud में इस APK के applicationId और signing SHA-1 वाला Android OAuth client बनाएँ, और GOOGLE_WEB_CLIENT_ID में उसी project का Web application Client ID रखें।"
+                    detail.contains("No credential", ignoreCase = true) ->
+                        "इस डिवाइस पर कोई उपलब्ध Google account credential नहीं मिला। Google account और Google Play services जाँचें।"
+                    else -> detail.ifBlank { "Google Sign-In पूरा नहीं हुआ।" }
+                }
+                onError(friendly)
+            }
+        }
     }
 }
