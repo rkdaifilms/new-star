@@ -200,16 +200,14 @@ class MainActivity : ComponentActivity() {
             android.util.Log.e("NewStarStartup", "Gaming status receiver registration failed", error)
         }
 
-        // Deep-link parsing and encrypted referral storage must never prevent the
-        // primary Compose activity from being created.
+        // Parse native notification, OAuth, and app-video links without
+        // allowing a malformed external intent to block Compose startup.
         runCatching { handleNotificationIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Notification intent ignored", it) }
         runCatching { handleOAuthCallback(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "OAuth callback ignored", it) }
         runCatching { handleSharedVideoIntent(intent) }
             .onFailure { android.util.Log.e("NewStarStartup", "Shared-video intent ignored", it) }
-        runCatching { handleReferralIntent(intent) }
-            .onFailure { android.util.Log.e("NewStarStartup", "Referral intent ignored", it) }
 
         setContent {
             NewStarNativeTheme {
