@@ -1,52 +1,66 @@
 package com.newstar.live
 
 import android.app.Activity
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.UUID
 
+/**
+ * Native Android Google sign-in. Google returns an ID token directly to the app;
+ * no browser, WebView, Supabase OAuth redirect, or deployed website is opened.
+ */
 object NativeGoogleOAuth {
-    private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
+    suspend fun signIn(activity: Activity): NativeSession {
+        val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        require(webClientId.endsWith(".apps.googleusercontent.com")) {
+            "Google Web Client ID अभी Android build में सेट नहीं है। Build configuration में GOOGLE_WEB_CLIENT_ID जोड़ना होगा।"
+        }
 
-    suspend fun signUpCreator(
-        context: android.content.Context,
-        email: String,
-        password: String,
-        referrerId: String?
-    ): org.json.JSONObject {
-        return NativeSupabase.signUp(email, password, referrerId)
-    }
+        val rawNonce = UUID.randomUUID().toString()
+        val hashedNonce = MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
 
-    suspend fun requestPasswordRecovery(context: android.content.Context, email: String) {
-        require(email.trim().contains("@")) { "सही Email डालें।" }
-        NativeSupabase.sendPasswordRecovery(email)
-    }
-
-    fun launch(activity: Activity) {
-        val random = SecureRandom()
-        val verifierBytes = ByteArray(32).also(random::nextBytes)
-        val verifier = Base64.encodeToString(
-            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val state = UUID.randomUUID().toString()
-        NativeSessionStore.savePendingOAuth(activity, state, verifier)
-
-        val redirect = Uri.parse(REDIRECT_URI)
-        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", redirect.toString())
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("prompt", "select_account")
+        val googleOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
+            .setNonce(hashedNonce)
             .build()
-        CustomTabsIntent.Builder().build().launchUrl(activity, authorize)
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
+            .build()
+
+        val response = try {
+            CredentialManager.create(activity).getCredential(
+                context = activity,
+                request = request
+            )
+        } catch (error: GetCredentialException) {
+            throw IllegalStateException(
+                error.message?.takeIf { it.isNotBlank() }
+                    ?: "Google account चुनना पूरा नहीं हुआ। Google Play Services और इंटरनेट जाँचें।",
+                error
+            )
+        }
+
+        val credential = response.credential
+        require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            "Google ने मान्य ID Token credential नहीं लौटाया।"
+        }
+        val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+        require(googleCredential.idToken.isNotBlank()) {
+            "Google ID Token खाली मिला।"
+        }
+
+        NativeSupabase.signInWithGoogleIdToken(
+            activity = activity,
+            idToken = googleCredential.idToken,
+            nonce = rawNonce
+        )
     }
 }
