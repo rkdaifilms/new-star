@@ -141,6 +141,12 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
     var message by remember { mutableStateOf("") }
     var reveal by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val heroPulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-welcome-depth")
+        .animateFloat(initialValue = 1f, targetValue = 1.018f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(1900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ), label = "welcome-scale")
     val ink = androidx.compose.ui.graphics.Color(0xFFF8F5FF)
     val gold = androidx.compose.ui.graphics.Color(0xFFFFCF78)
     val pink = androidx.compose.ui.graphics.Color(0xFFFF78B7)
@@ -178,7 +184,8 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                 Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(
                         Modifier.fillMaxWidth()
-                            .graphicsLayer(shadowElevation=30f, shape=RoundedCornerShape(30.dp), clip=false)
+                            .graphicsLayer(shadowElevation=36f, shape=RoundedCornerShape(30.dp), clip=false,
+                                scaleX=heroPulse, scaleY=heroPulse)
                             .background(
                                 androidx.compose.ui.graphics.Brush.linearGradient(
                                     listOf(androidx.compose.ui.graphics.Color(0xFFFFE6A1),
@@ -222,9 +229,18 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                             }
                             Spacer(Modifier.height(15.dp))
                             Text("Welcome to New Star", color=androidx.compose.ui.graphics.Color(0xFFFFE6A1),
-                                style=MaterialTheme.typography.headlineSmall,
+                                style=MaterialTheme.typography.headlineSmall.copy(
+                                    shadow=androidx.compose.ui.graphics.Shadow(
+                                        color=gold.copy(alpha=.78f), blurRadius=22f
+                                    )
+                                ),
                                 fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
                                 textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.height(5.dp))
+                            Text("YOUR CREATOR JOURNEY STARTS HERE",
+                                color=androidx.compose.ui.graphics.Color(0xFFFFE0A0),
+                                fontSize=10.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold,
+                                letterSpacing=1.1.sp)
                             Text("CREATE  •  CONNECT  •  SHINE",
                                 color=androidx.compose.ui.graphics.Color(0xFFF5D69A),
                                 fontSize=11.sp, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
@@ -348,18 +364,34 @@ fun NativeAuthScreen(onSignedIn: (NativeSession) -> Unit, onGoogleSignIn: () -> 
                     HorizontalDivider(Modifier.weight(1f),color=androidx.compose.ui.graphics.Color(0xFF8C704A))
                 }
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onGoogleSignIn,enabled=!busy,
-                    modifier=Modifier.fillMaxWidth().height(56.dp)
-                        .graphicsLayer(shadowElevation=14f,shape=RoundedCornerShape(18.dp),clip=false),
-                    shape=RoundedCornerShape(18.dp),
-                    border=androidx.compose.foundation.BorderStroke(1.5.dp,gold),
-                    colors=ButtonDefaults.outlinedButtonColors(
-                        containerColor=androidx.compose.ui.graphics.Color(0xFFF8F2E8),
-                        contentColor=androidx.compose.ui.graphics.Color(0xFF21172E)
-                    )
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(androidx.compose.ui.graphics.Color(0xCC4B371F),
+                                    androidx.compose.ui.graphics.Color(0xCC17162E))
+                            ), RoundedCornerShape(22.dp)
+                        )
+                        .padding(10.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally
                 ) {
-                    Text("G   Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                        fontSize=15.sp)
+                    Text("SECURE GOOGLE SIGN-IN", color=gold, fontSize=10.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        letterSpacing=1.3.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onGoogleSignIn,enabled=!busy,
+                        modifier=Modifier.fillMaxWidth().height(56.dp)
+                            .graphicsLayer(shadowElevation=18f,shape=RoundedCornerShape(18.dp),clip=false),
+                        shape=RoundedCornerShape(18.dp),
+                        border=androidx.compose.foundation.BorderStroke(1.8.dp,gold),
+                        colors=ButtonDefaults.outlinedButtonColors(
+                            containerColor=androidx.compose.ui.graphics.Color(0xFFFFFBF3),
+                            contentColor=androidx.compose.ui.graphics.Color(0xFF21172E)
+                        )
+                    ) {
+                        Text("Continue with Google",fontWeight=androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                            fontSize=15.sp)
+                    }
                 }
             }
             if(!referrerId.isNullOrBlank() && step=="form") Text("आपको New Star invite link से आमंत्रित किया गया है।",color=androidx.compose.ui.graphics.Color(0xFFC9BCEB))
