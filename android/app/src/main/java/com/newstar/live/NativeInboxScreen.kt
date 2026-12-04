@@ -487,6 +487,37 @@ fun NativeInboxScreen(
         }
     }
 
+    val cameraPhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) scope.launch {
+            mediaLoading = true
+            try {
+                val output = java.io.ByteArrayOutputStream()
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, output)
+                vm.sendAttachment("camera-photo.jpg", output.toByteArray(), "image/jpeg")
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(context, e.message ?: "Photo भेजी नहीं गई।", android.widget.Toast.LENGTH_LONG).show()
+            } finally { mediaLoading = false }
+        }
+    }
+    val cameraVideo = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) scope.launch {
+            mediaLoading = true
+            try {
+                val mime = NativeInboxAttachmentPolicy.normalizeMimeType(context.contentResolver.getType(uri) ?: "video/mp4")
+                val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { NativeInboxAttachmentPolicy.readBounded(it) }
+                        ?: throw IllegalStateException("Camera video पढ़ी नहीं जा सकी।")
+                }
+                vm.sendAttachment("camera-video.mp4", bytes, mime)
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(context, e.message ?: "Video भेजा नहीं गया।", android.widget.Toast.LENGTH_LONG).show()
+            } finally { mediaLoading = false }
+        }
+    }
+    var showAttachmentMenu by remember { mutableStateOf(false) }
+
+
     LaunchedEffect(targetCreatorId, targetRequestId) {
         if (!targetCreatorId.isNullOrBlank()) {
             tab = "Messages"
@@ -655,54 +686,67 @@ fun NativeInboxScreen(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf")) },
-                    enabled = !vm.sending && !mediaLoading) { Text("＋") }
-                NativeInboxVoiceMessageButton(
-                    enabled = !vm.sending && !mediaLoading && pendingVoiceBytes == null,
-                    onRecorded = { name, bytes, mime ->
-                        pendingVoiceName = name
-                        pendingVoiceBytes = bytes
-                        pendingVoiceMime = mime
+                Box {
+                    IconButton(onClick = { showAttachmentMenu = true },
+                        enabled = !vm.sending && !mediaLoading) { Text("＋") }
+                    DropdownMenu(expanded = showAttachmentMenu, onDismissRequest = { showAttachmentMenu = false }) {
+                        DropdownMenuItem(text = { Text("Gallery · Photo / Video") }, onClick = {
+                            showAttachmentMenu = false
+                            picker.launch(arrayOf("image/*", "video/*", "audio/*", "application/pdf"))
+                        })
+                        DropdownMenuItem(text = { Text("Camera · Take photo") }, onClick = {
+                            showAttachmentMenu = false
+                            cameraPhoto.launch(null)
+                        })
+                        DropdownMenuItem(text = { Text("Camera · Record video") }, onClick = {
+                            showAttachmentMenu = false
+                            cameraVideo.launch(android.content.Intent(android.provider.MediaStore.ACTION_VIDEO_CAPTURE))
+                        })
                     }
-                )
+                }
                 OutlinedTextField(
                     value = draft, onValueChange = { draft = it.take(2000) },
-                    modifier = Modifier.weight(1f), placeholder = { Text("Message…") },
-                    maxLines = 4, enabled = !vm.sending,
-                
-    colors = newStarTextFieldColors(),)
-                IconButton(onClick = {
-                    val voiceBytes = pendingVoiceBytes
-                    if (voiceBytes != null) {
-                        vm.sendAttachment(
-                            pendingVoiceName ?: "voice-message.m4a",
-                            voiceBytes,
-                            pendingVoiceMime ?: "audio/mp4"
-                        )
-                        pendingVoiceName = null
-                        pendingVoiceBytes = null
-                        pendingVoiceMime = null
-                    } else {
-                        val text = draft
-                        if (text.isNotBlank()) {
-                            vm.sendText(text)
-                            draft = ""
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Message…") },
+                    maxLines = 4,
+                    enabled = !vm.sending && pendingVoiceBytes == null,
+                    trailingIcon = {
+                        if (draft.isBlank() && pendingVoiceBytes == null) {
+                            NativeInboxVoiceMessageButton(
+                                enabled = !vm.sending && !mediaLoading,
+                                onRecorded = { name, bytes, mime ->
+                                    pendingVoiceName = name
+                                    pendingVoiceBytes = bytes
+                                    pendingVoiceMime = mime
+                                }
+                            )
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    val voiceBytes = pendingVoiceBytes
+                                    if (voiceBytes != null) {
+                                        vm.sendAttachment(
+                                            pendingVoiceName ?: "voice-message.m4a",
+                                            voiceBytes,
+                                            pendingVoiceMime ?: "audio/mp4"
+                                        )
+                                        pendingVoiceName = null
+                                        pendingVoiceBytes = null
+                                        pendingVoiceMime = null
+                                    } else {
+                                        val text = draft
+                                        if (text.isNotBlank()) {
+                                            vm.sendText(text)
+                                            draft = ""
+                                        }
+                                    }
+                                },
+                                enabled = !vm.sending && !mediaLoading
+                            ) { Text("➤") }
                         }
-                    }
-                }, enabled = (draft.isNotBlank() || pendingVoiceBytes != null) && !vm.sending) { Text("➤") }
-            }
-            if (pendingVoiceBytes != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("● Voice ready · Send arrow दबाएँ",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        pendingVoiceName = null
-                        pendingVoiceBytes = null
-                        pendingVoiceMime = null
-                    }, enabled = !vm.sending) { Text("Remove") }
-                }
+                    },
+                    colors = newStarTextFieldColors()
+                )
             }
             if (mediaLoading || vm.sending) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
