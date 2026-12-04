@@ -58,9 +58,9 @@ object NativeGoogleOAuth {
             .addCredentialOption(googleButtonOption)
             .build()
 
-        // Clear stale provider-side sign-in state left by older app builds before retrying.
-        // This does not remove the Google account from the device; it resets Credential Manager state.
-        clearCredentialState(activity)
+        // Do not clear Credential Manager state before sign-in. Clearing is a sign-out
+        // operation and can force an unnecessary account reauthentication on this flow.
+        // The state is cleared by clearCredentialState() when the creator signs out.
 
         val credentialManager = CredentialManager.create(activity)
         val response = try {
