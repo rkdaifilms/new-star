@@ -691,32 +691,26 @@ fun NativeInboxScreen(
                                             mediaName.endsWith(".pdf") -> "application/pdf"
                                             else -> "*/*"
                                         }
-                                        if (isImage) {
-                                            AsyncImage(
-                                                model = signed,
-                                                contentDescription = "Shared photo",
-                                                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
-                                                    .clip(RoundedCornerShape(10.dp)).clickable {
-                                                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(Uri.parse(signed), mediaMime)) }
-                                                    }
-                                            )
-                                        }
-                                        if (mediaMime == "audio/*") {
-                                            InboxAudioPlayer(signedUrl = signed)
-                                        } else {
-                                            TextButton(onClick = {
+                                        when {
+                                            isImage -> {
+                                                AsyncImage(
+                                                    model = signed,
+                                                    contentDescription = "Shared photo",
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                                                        .clip(RoundedCornerShape(10.dp)).clickable {
+                                                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(Uri.parse(signed), mediaMime)) }
+                                                        }
+                                                )
+                                            }
+                                            mediaMime == "audio/*" -> InboxAudioPlayer(signedUrl = signed)
+                                            mediaMime == "video/*" -> InboxVideoPlayer(signedUrl = signed)
+                                            else -> TextButton(onClick = {
                                                 try {
                                                     context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
                                                         .setDataAndType(Uri.parse(signed), mediaMime)
                                                         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
                                                 } catch (_: Exception) { }
-                                            }) {
-                                                Text(when {
-                                                    mediaMime == "video/*" -> "▶ Play video"
-                                                    isImage -> "Open photo"
-                                                    else -> "Open attachment"
-                                                })
-                                            }
+                                            }) { Text("Open attachment") }
                                         }
                                     } else Text("Secure attachment", style = MaterialTheme.typography.labelSmall)
                                 }
