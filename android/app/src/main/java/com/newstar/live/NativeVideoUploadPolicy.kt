@@ -66,6 +66,34 @@ object NativeVideoUploadPolicy {
         return if (durationSeconds <= SHORTS_MAX_DURATION_SECONDS) "short" else "long"
     }
 
+    /**
+     * Short videos must be portrait and no longer than 60 seconds.
+     * Landscape/square videos are Long by default; creators may also force
+     * a portrait source into the Long 16:9 feed format.
+     */
+    fun videoTypeForMetadata(
+        durationSeconds: Double,
+        width: Int,
+        height: Int,
+        aspectRatioSetting: String = "auto"
+    ): String {
+        require(durationSeconds.isFinite() && durationSeconds > 0.0) {
+            "Video duration must be greater than zero."
+        }
+        require(durationSeconds <= MAX_VIDEO_DURATION_SECONDS) {
+            "Video duration cannot exceed 10 minutes."
+        }
+        require(width > 0 && height > 0) { "Video dimensions must be greater than zero." }
+        require(aspectRatioSetting == "auto" || aspectRatioSetting == "long") {
+            "Video format setting is invalid."
+        }
+        return if (
+            durationSeconds > SHORTS_MAX_DURATION_SECONDS ||
+            aspectRatioSetting == "long" ||
+            width >= height
+        ) "long" else "short"
+    }
+
     fun uniqueWorkName(userId: String): String {
         val normalized = userId.trim()
         require(normalized.isNotEmpty()) { "A user ID is required for a unique upload." }
