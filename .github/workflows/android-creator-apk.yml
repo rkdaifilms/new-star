@@ -8,7 +8,7 @@ on:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
   push:
-    branches: [main]
+    branches: [main, 'fix/newstar-home-navigation-current-main']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
