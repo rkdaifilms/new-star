@@ -424,6 +424,26 @@ fun NativeAuthScreen(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) { Text("Forgot Password?", color = gold) }
+                        TextButton(
+                            enabled = !busy && email.contains("@"),
+                            onClick = {
+                                busy = true
+                                message = ""
+                                scope.launch {
+                                    try {
+                                        NativeSupabase.sendEmailLoginOtp(email.trim())
+                                        step = "email_login_otp"
+                                        otp = ""
+                                        message = "6 अंकों का Login OTP आपके Email पर भेजा गया है। Inbox और Spam जाँचें।"
+                                    } catch (e: Exception) {
+                                        message = e.message ?: "Email Login OTP नहीं भेजा जा सका।"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text("Email OTP से Login करें", color = gold) }
                     }
 
                     Spacer(Modifier.height(12.dp))
@@ -514,7 +534,11 @@ fun NativeAuthScreen(
                     }
                 } else {
                     Text(
-                        if (step == "signup_otp") "Email OTP सत्यापित करें" else "Password Reset OTP",
+                        when (step) {
+                            "signup_otp" -> "Email OTP सत्यापित करें"
+                            "email_login_otp" -> "Email से Login"
+                            else -> "Password Reset OTP"
+                        },
                         color = ink,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
@@ -546,19 +570,28 @@ fun NativeAuthScreen(
                             message = ""
                             scope.launch {
                                 try {
-                                    if (step == "signup_otp") {
-                                        NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
-                                        password = ""
-                                        confirmPassword = ""
-                                        signup = false
-                                        step = "form"
-                                        otp = ""
-                                        message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
-                                    } else {
-                                        recoverySession = NativeSupabase.verifyEmailOtp(
-                                            context, email, otp, "recovery", persistSession = true
-                                        )
-                                        step = "recovery_password"
+                                    when (step) {
+                                        "signup_otp" -> {
+                                            NativeSupabase.verifyEmailOtp(context, email, otp, "signup")
+                                            password = ""
+                                            confirmPassword = ""
+                                            signup = false
+                                            step = "form"
+                                            otp = ""
+                                            message = "Email सत्यापित हो गया। अब अपना Password डालकर Login करें।"
+                                        }
+                                        "email_login_otp" -> {
+                                            val signedIn = NativeSupabase.verifyEmailOtp(
+                                                context, email, otp, "email", persistSession = true
+                                            )
+                                            onSignedIn(signedIn)
+                                        }
+                                        else -> {
+                                            recoverySession = NativeSupabase.verifyEmailOtp(
+                                                context, email, otp, "recovery", persistSession = true
+                                            )
+                                            step = "recovery_password"
+                                        }
                                     }
                                 } catch (e: Exception) {
                                     message = e.message ?: "OTP सत्यापित नहीं हुआ। नया कोड मँगाकर फिर कोशिश करें।"
@@ -575,8 +608,11 @@ fun NativeAuthScreen(
                             message = ""
                             scope.launch {
                                 try {
-                                    if (step == "signup_otp") NativeSupabase.sendSignupOtp(email)
-                                    else NativeSupabase.sendPasswordRecovery(email)
+                                    when (step) {
+                                        "signup_otp" -> NativeSupabase.sendSignupOtp(email)
+                                        "email_login_otp" -> NativeSupabase.sendEmailLoginOtp(email)
+                                        else -> NativeSupabase.sendPasswordRecovery(email)
+                                    }
                                     message = "नया OTP भेज दिया गया है। Inbox और Spam folder जाँचें।"
                                 } catch (e: Exception) {
                                     message = e.message ?: "अभी OTP दोबारा नहीं भेजा जा सका।"
