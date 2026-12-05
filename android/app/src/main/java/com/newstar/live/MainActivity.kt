@@ -920,7 +920,6 @@ private fun NativeApp(
         }
     }
         }
-        }
         if (session != null && page !in setOf("Offline Playback", "Shared Video")) {
             NewStarBottomNavigation(
                 page = page,
