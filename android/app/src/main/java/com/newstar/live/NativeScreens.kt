@@ -136,6 +136,37 @@ fun NativeAuthScreen(
     var tiltY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
+    val entranceScale = remember { androidx.compose.animation.core.Animatable(0.88f) }
+    val entranceAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                entranceScale.animateTo(
+                    1f,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = 0.72f,
+                        stiffness = 260f
+                    )
+                )
+            }
+            launch {
+                entranceAlpha.animateTo(
+                    1f,
+                    androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                )
+            }
+        }
+    }
+    val backdropMotion = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-backdrop")
+    val orbDrift = backdropMotion.animateFloat(
+        initialValue = -22f,
+        targetValue = 22f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(5200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "new-star-login-orb-drift"
+    ).value
     // Keep the original dimensional New Star mark on the login screen.
     val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-logo")
         .animateFloat(
@@ -166,33 +197,109 @@ fun NativeAuthScreen(
         }
 
     Box(
-        Modifier.fillMaxSize().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(
-                    androidx.compose.ui.graphics.Color(0xFF050505),
-                    androidx.compose.ui.graphics.Color(0xFF211606),
-                    androidx.compose.ui.graphics.Color(0xFF6F4A0D).copy(alpha = 0.48f),
-                    androidx.compose.ui.graphics.Color(0xFF090806)
+        Modifier.fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to androidx.compose.ui.graphics.Color(0xFF030611),
+                        0.34f to androidx.compose.ui.graphics.Color(0xFF10172B),
+                        0.68f to androidx.compose.ui.graphics.Color(0xFF24152D),
+                        1.0f to androidx.compose.ui.graphics.Color(0xFF05070F)
+                    ),
+                    start = androidx.compose.ui.geometry.Offset.Zero,
+                    end = androidx.compose.ui.geometry.Offset(900f, 1700f)
                 )
             )
-        ).navigationBarsPadding().imePadding()
+            .navigationBarsPadding().imePadding()
     ) {
+        // Layered 3D light fields create depth without relying on network images.
+        Box(
+            Modifier.align(Alignment.TopStart)
+                .offset(x = (-92).dp + (orbDrift * 0.35f).dp, y = 34.dp)
+                .size(280.dp)
+                .graphicsLayer {
+                    rotationX = 34f
+                    rotationY = -24f
+                    cameraDistance = 18f * density
+                    shadowElevation = 42.dp.toPx()
+                    alpha = 0.82f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF3F8CFF).copy(alpha = 0.58f),
+                            androidx.compose.ui.graphics.Color(0xFF345BBA).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd)
+                .offset(x = 100.dp - (orbDrift * 0.45f).dp, y = 52.dp)
+                .size(330.dp)
+                .graphicsLayer {
+                    rotationX = -28f
+                    rotationY = 32f
+                    cameraDistance = 20f * density
+                    shadowElevation = 54.dp.toPx()
+                    alpha = 0.78f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFB547).copy(alpha = 0.48f),
+                            androidx.compose.ui.graphics.Color(0xFFB94E92).copy(alpha = 0.16f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier.align(Alignment.Center)
+                .size(240.dp)
+                .graphicsLayer {
+                    rotationZ = 24f
+                    rotationX = 48f
+                    rotationY = -36f
+                    cameraDistance = 16f * density
+                    alpha = 0.28f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF8CCBFF).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color(0xFFFFD58A).copy(alpha = 0.08f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    RoundedCornerShape(56.dp)
+                )
+        )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .graphicsLayer {
+                    scaleX = entranceScale.value
+                    scaleY = entranceScale.value
+                    alpha = entranceAlpha.value
+                    cameraDistance = 28f * density
+                }
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
             Spacer(Modifier.height(4.dp))
             Box(
-                Modifier.size(72.dp).graphicsLayer {
+                Modifier.size(104.dp).graphicsLayer {
                     rotationY = tiltY * -0.7f
                     rotationX = tiltY * 0.25f
                     scaleX = iconScale
                     scaleY = iconScale
                     cameraDistance = 20f * density
                     shadowElevation = 28.dp.toPx()
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(28.dp)
                 }.background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
@@ -205,7 +312,7 @@ fun NativeAuthScreen(
                     RoundedCornerShape(22.dp)
                 ).padding(2.dp).background(
                     androidx.compose.ui.graphics.Color(0xFF090704),
-                    RoundedCornerShape(20.dp)
+                    RoundedCornerShape(26.dp)
                 ).padding(3.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -219,37 +326,37 @@ fun NativeAuthScreen(
                             contentDescription = "New Star original 3D app logo"
                         }
                     },
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 "NEW STAR",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                 color = colors.onBackground
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(18.dp))
 
             ElevatedCard(
                 modifier = cardModifier,
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.elevatedCardColors(containerColor = colors.surface.copy(alpha = 0.98f)),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 14.dp)
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF111827).copy(alpha = 0.94f)),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 28.dp)
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         if (signup) "Create your account" else "Welcome back",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        color = colors.onSurface
+                        color = androidx.compose.ui.graphics.Color(0xFFF8FAFF)
                     )
                     Text(
                         if (signup) "Join the New Star creator community." else "Sign in to continue to New Star.",
-                        color = colors.onSurfaceVariant
+                        color = androidx.compose.ui.graphics.Color(0xFFB8C4D8)
                     )
                     if (!referrerId.isNullOrBlank()) {
                         Text("आपको New Star invite link से आमंत्रित किया गया है।", color = colors.primary)
@@ -261,7 +368,16 @@ fun NativeAuthScreen(
                         label = { Text("Email address") },
                         singleLine = true,
                         enabled = !busy,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = androidx.compose.ui.graphics.Color.White,
+                            unfocusedTextColor = androidx.compose.ui.graphics.Color.White,
+                            focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF72B7FF),
+                            unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF52617A),
+                            focusedLabelColor = androidx.compose.ui.graphics.Color(0xFF9CCFFF),
+                            unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB8C4D8),
+                            cursorColor = androidx.compose.ui.graphics.Color(0xFF9CCFFF)
+                        )
                     )
                     OutlinedTextField(
                         value = password,
@@ -282,8 +398,8 @@ fun NativeAuthScreen(
                     )
                     Button(
                         enabled = !busy && email.contains("@") && password.length >= 6,
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
                         onClick = {
                             busy = true
                             message = ""
@@ -347,8 +463,8 @@ fun NativeAuthScreen(
                             }
                         },
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                        shape = RoundedCornerShape(16.dp)
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         Text("G   Continue with Google")
                     }
