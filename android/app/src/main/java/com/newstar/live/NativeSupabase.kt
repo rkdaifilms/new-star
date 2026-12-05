@@ -194,13 +194,30 @@ object NativeSupabase {
         val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         connection.disconnect()
         if (code !in 200..299) {
-            val message = try { JSONObject(response).optString("message").ifBlank {
-                JSONObject(response).optString("error_description").ifBlank { JSONObject(response).optString("error") }
-            } } catch (_: Exception) { response }
-            throw NativeSupabaseHttpException(
-                code,
-                message.ifBlank { "Supabase request failed ($code)" }
-            )
+            val message = try {
+                val error = JSONObject(response)
+                val primary = sequenceOf(
+                    error.optString("message"),
+                    error.optString("msg"),
+                    error.optString("error_description"),
+                    error.optString("error")
+                ).firstOrNull { it.isNotBlank() }.orEmpty()
+                val errorCode = sequenceOf(
+                    error.optString("error_code"),
+                    error.optString("code")
+                ).firstOrNull { it.isNotBlank() }.orEmpty()
+                val details = error.optString("details").takeIf { it.isNotBlank() }
+                val hint = error.optString("hint").takeIf { it.isNotBlank() }
+                buildList {
+                    add(primary.ifBlank { "Supabase request failed ($code)" })
+                    if (errorCode.isNotBlank()) add("Code: $errorCode")
+                    if (details != null) add(details)
+                    if (hint != null) add("Hint: $hint")
+                }.joinToString(" • ")
+            } catch (_: Exception) {
+                response.take(500).ifBlank { "Supabase request failed ($code)" }
+            }
+            throw NativeSupabaseHttpException(code, message)
         }
         return response
     }
@@ -365,6 +382,21 @@ object NativeSupabase {
         )
     }
 
+    /**
+     * Sends a one-time email sign-in code without silently creating a new account.
+     * This gives Android users a password-free native login path.
+     */
+    suspend fun sendEmailLoginOtp(email: String) = withContext(Dispatchers.IO) {
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "सही Email address डालें।"
+        }
+        request(
+            "POST",
+            "/auth/v1/otp",
+            JSONObject().put("email", email.trim()).put("create_user", false)
+        )
+    }
+
     suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
         // Recovery OTP is sent only for an existing account; no user is created here.
         request(
@@ -386,7 +418,7 @@ object NativeSupabase {
         type: String,
         persistSession: Boolean = false
     ): NativeSession = withContext(Dispatchers.IO) {
-        require(type == "signup" || type == "recovery") { "OTP का प्रकार अमान्य है।" }
+        require(type == "signup" || type == "recovery" || type == "email") { "OTP का प्रकार अमान्य है।" }
         require(token.matches(Regex("[0-9]{6}"))) { "6 अंकों का सही OTP डालें।" }
         val result = JSONObject(request(
             "POST",
@@ -409,7 +441,7 @@ object NativeSupabase {
         withContext(Dispatchers.IO) {
             val result = JSONObject(request(
                 "POST", "/auth/v1/token?grant_type=password",
-                JSONObject().put("email", email).put("password", password)
+                JSONObject().put("email", email.trim()).put("password", password)
             ))
             val user = result.getJSONObject("user")
             val session = NativeSession(
@@ -634,12 +666,14 @@ object NativeSupabase {
     suspend fun deleteSession(context: Context, session: NativeSession) = withContext(Dispatchers.IO) {
         try { request("POST", "/auth/v1/logout", token = session.accessToken) } finally {
             NativeSessionStore.clear(context)
+            NativeGoogleOAuth.clearCredentialState(context)
         }
     }
 
     suspend fun deleteAllSessions(context: Context, session: NativeSession) = withContext(Dispatchers.IO) {
         try { request("POST", "/auth/v1/logout?scope=global", token = session.accessToken) } finally {
             NativeSessionStore.clear(context)
+            NativeGoogleOAuth.clearCredentialState(context)
         }
     }
 }

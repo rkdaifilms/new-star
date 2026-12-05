@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 45
     env:
       GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      HAS_ANDROID_TEST_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -38,6 +39,36 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Require the registered stable Android OAuth signing key
+        if: ${{ env.HAS_ANDROID_TEST_KEYSTORE != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::Stable Android test keystore is missing. Refusing to publish an APK signed with a temporary key."
+          echo "Configure ANDROID_TEST_KEYSTORE_BASE64, ANDROID_TEST_KEYSTORE_PASSWORD, ANDROID_TEST_KEY_ALIAS, and ANDROID_TEST_KEY_PASSWORD in repository Actions secrets."
+          exit 1
+      # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
+      - name: Configure stable Android test signing key
+        if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
+        shell: bash
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_TEST_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_TEST_KEY_ALIAS"
+          test -n "$ANDROID_TEST_KEY_PASSWORD"
+          KEYSTORE="$RUNNER_TEMP/newstar-test-signing.jks"
+          printf '%s' "$ANDROID_TEST_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          {
+            echo "ANDROID_TEST_KEYSTORE_FILE=$KEYSTORE"
+            echo "ANDROID_TEST_KEYSTORE_PASSWORD=$ANDROID_TEST_KEYSTORE_PASSWORD"
+            echo "ANDROID_TEST_KEY_ALIAS=$ANDROID_TEST_KEY_ALIAS"
+            echo "ANDROID_TEST_KEY_PASSWORD=$ANDROID_TEST_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
@@ -54,6 +85,19 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK" | tee new-star-android-signing-certificate.txt
+          if [ -n "${ANDROID_TEST_KEYSTORE_FILE:-}" ]; then
+            ACTUAL_SHA1="$(sed -n 's/.* certificate SHA-1 digest: //p' new-star-android-signing-certificate.txt | head -n 1 | tr '[:lower:]' '[:upper:]')"
+            EXPECTED_SHA1="97:BE:28:54:6F:E5:9C:FA:71:59:70:47:E1:55:2A:D5:70:F4:EA:85"
+            if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+              echo "Configured test keystore SHA-1 does not match the Google Cloud Android OAuth fingerprint."
+              echo "Expected: $EXPECTED_SHA1"
+              echo "Actual:   $ACTUAL_SHA1"
+              exit 1
+            fi
+            echo "Stable test signing certificate matches the registered Android OAuth SHA-1."
+          else
+            echo "No stable test keystore secret configured; using temporary CI debug signing. Google OAuth SHA-1 match is not guaranteed."
+          fi
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Upload installable APK immediately after build
         if: success()
