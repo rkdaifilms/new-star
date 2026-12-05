@@ -19,11 +19,15 @@ import java.util.UUID
  * no browser, WebView, Supabase OAuth redirect, or deployed website is opened.
  */
 object NativeGoogleOAuth {
-    private fun credentialFailure(error: GetCredentialException): IllegalStateException {
+    private fun isAccountReauthFailure(error: GetCredentialException): Boolean {
         val detail = error.message.orEmpty()
-        val reauthFailed = detail.contains("reauth", ignoreCase = true) ||
+        return detail.contains("reauth", ignoreCase = true) ||
             detail.contains("account reauth failed", ignoreCase = true) ||
             detail.contains("[16]")
+    }
+
+    private fun credentialFailure(error: GetCredentialException): IllegalStateException {
+        val reauthFailed = isAccountReauthFailure(error)
         val message = when {
             reauthFailed ->
                 "Google account की दोबारा पुष्टि पूरी नहीं हुई ([16] Account reauth failed)। फोन की Settings में Google account खोलकर verification पूरी करें, फिर New Star में Continue with Google दोबारा दबाएँ।"
@@ -71,6 +75,19 @@ object NativeGoogleOAuth {
             serverClientId = webClientId
         ).setNonce(hashedNonce).build()
         val credentialManager = CredentialManager.create(activity)
+        suspend fun showAccountChooser() = credentialManager.getCredential(
+            context = activity,
+            request = GetCredentialRequest.Builder()
+                .addCredentialOption(
+                    GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(webClientId)
+                        .setNonce(hashedNonce)
+                        .build()
+                )
+                .build()
+        )
+
         val response = try {
             credentialManager.getCredential(
                 context = activity,
@@ -78,31 +95,25 @@ object NativeGoogleOAuth {
                     .addCredentialOption(googleButtonOption)
                     .build()
             )
-        } catch (error: GetCredentialCancellationException) {
-            throw credentialFailure(error)
         } catch (_: NoCredentialException) {
-            // Native account chooser fallback for devices without a ready button credential.
-            val accountOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(webClientId)
-                .setNonce(hashedNonce)
-                .build()
+            // No ready button credential: let the user explicitly choose a Google account.
             try {
-                credentialManager.getCredential(
-                    context = activity,
-                    request = GetCredentialRequest.Builder()
-                        .addCredentialOption(accountOption)
-                        .build()
-                )
-            } catch (error: GetCredentialCancellationException) {
-                throw credentialFailure(error)
+                showAccountChooser()
             } catch (error: GetCredentialException) {
                 throw credentialFailure(error)
             }
         } catch (error: GetCredentialCancellationException) {
+            // A user cancellation is final; do not unexpectedly reopen the account picker.
             throw credentialFailure(error)
         } catch (error: GetCredentialException) {
-            throw credentialFailure(error)
+            // Some providers fail the one-tap re-auth handshake ([16]). Retry once through
+            // the explicit native account chooser, which can re-select/re-authorize the account.
+            if (!isAccountReauthFailure(error)) throw credentialFailure(error)
+            try {
+                showAccountChooser()
+            } catch (fallbackError: GetCredentialException) {
+                throw credentialFailure(fallbackError)
+            }
         }
 
         val credential = response.credential
