@@ -100,10 +100,16 @@ object NativeGoogleOAuth {
             // No ready button credential: let the user explicitly choose a Google account.
             showAccountChooser()
         } catch (error: GetCredentialCancellationException) {
-            // Google's guidance treats cancellation as a completed authorization result.
-            // Preserve the provider's [16] detail for diagnosis; do not launch a second
-            // credential UI automatically after a cancellation.
-            throw credentialFailure(error)
+            // A provider-side [16] Account reauth failed is not an ordinary user
+            // cancellation. Reset the stale Credential Manager selection state once,
+            // then offer the standard account chooser (all accounts, not only authorized).
+            // Ordinary cancellations must never trigger a second sign-in UI.
+            if (isAccountReauthFailure(error)) {
+                clearCredentialState(activity)
+                showAccountChooser()
+            } else {
+                throw credentialFailure(error)
+            }
         } catch (error: GetCredentialException) {
             throw credentialFailure(error)
         }
