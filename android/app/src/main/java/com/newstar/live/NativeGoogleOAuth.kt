@@ -7,7 +7,9 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
 import java.util.UUID
@@ -46,10 +48,25 @@ object NativeGoogleOAuth {
                 .addCredentialOption(option)
                 .build()
 
+            val credentialManager = CredentialManager.create(activity)
             stage = "Google account picker"
             Log.i("NewStarGoogleAuth", "Opening native Google credential picker")
-            val response = CredentialManager.create(activity)
-                .getCredential(context = activity, request = request)
+            val response = try {
+                credentialManager.getCredential(context = activity, request = request)
+            } catch (noCredential: NoCredentialException) {
+                // Some devices return NoCredentialException even when a Google
+                // account exists. The explicit button flow can offer account
+                // selection / device account re-authentication as a fallback.
+                Log.w("NewStarGoogleAuth", "Credential bottom sheet had no available credential; opening explicit Google sign-in flow")
+                stage = "Google account selection fallback"
+                val signInOption = GetSignInWithGoogleOption.Builder(webClientId)
+                    .setNonce(hashedNonce)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(signInOption)
+                    .build()
+                credentialManager.getCredential(context = activity, request = fallbackRequest)
+            }
 
             stage = "Google ID token parsing"
             Log.i("NewStarGoogleAuth", "Google credential returned")
