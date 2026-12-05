@@ -5,8 +5,7 @@ val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSW
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull.orEmpty().trim()
-val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull?.trim()?.takeIf { it.isNotEmpty() }
-    ?: "547321351758-ul4eo5ft3ul9t31qf3b6bht92at99l78.apps.googleusercontent.com"
+val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull?.trim().orEmpty()
 
 android {
     namespace = "com.newstar.live"
