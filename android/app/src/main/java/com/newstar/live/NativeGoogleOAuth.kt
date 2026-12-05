@@ -1,40 +1,66 @@
 package com.newstar.live
 
 import android.app.Activity
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.UUID
 
+/** Native Android Google sign-in; no browser, WebView, or deployed website is opened. */
 object NativeGoogleOAuth {
-    private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
+    suspend fun clearCredentialState(context: Context) {
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: Exception) {
+            // Supabase sign-out must still complete if Google Play Services is unavailable.
+        }
+    }
 
-    fun launch(activity: Activity) {
-        val random = SecureRandom()
-        val verifierBytes = ByteArray(32).also(random::nextBytes)
-        val verifier = Base64.encodeToString(
-            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val state = UUID.randomUUID().toString()
-        NativeSessionStore.savePendingOAuth(activity, state, verifier)
+    suspend fun signIn(activity: Activity): NativeSession {
+        val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+        require(Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)) {
+            "Google Web Client ID सेट नहीं है या गलत है। GitHub Actions में GOOGLE_WEB_CLIENT_ID secret जाँचें।"
+        }
 
-        val redirect = Uri.parse(REDIRECT_URI).buildUpon()
-            .appendQueryParameter("state", state)
+        val rawNonce = UUID.randomUUID().toString()
+        val hashedNonce = MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+
+        val option = GetSignInWithGoogleOption.Builder(serverClientId = webClientId)
+            .setNonce(hashedNonce)
             .build()
-        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", redirect.toString())
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("prompt", "select_account")
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(option)
             .build()
-        CustomTabsIntent.Builder().build().launchUrl(activity, authorize)
+
+        val response = try {
+            CredentialManager.create(activity).getCredential(context = activity, request = request)
+        } catch (error: GetCredentialException) {
+            throw IllegalStateException(
+                "Google sign-in: \${error::class.java.simpleName}: " +
+                    (error.message?.takeIf { it.isNotBlank() }
+                        ?: "Google Play Services, डिवाइस का Google account और इंटरनेट जाँचें।"),
+                error
+            )
+        }
+
+        val credential = response.credential
+        require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            "Google ने मान्य ID Token नहीं लौटाया।"
+        }
+        val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+        require(googleCredential.idToken.isNotBlank()) { "Google ID Token खाली मिला।" }
+
+        return NativeSupabase.signInWithGoogleIdToken(
+            context = activity,
+            idToken = googleCredential.idToken,
+            nonce = rawNonce
+        )
     }
 }
