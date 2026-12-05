@@ -163,7 +163,10 @@ object NativeSessionStore {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ENTRY).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(ENTRY)
+            .remove("pending_oauth")
+            .apply()
     }
 }
 
