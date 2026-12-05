@@ -175,30 +175,24 @@ fun NativeAuthScreen(
                     androidx.compose.ui.graphics.Color(0xFF090806)
                 )
             )
-        ).imePadding()
+        ).navigationBarsPadding().imePadding()
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 26.dp),
+                .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
-            Text(
-                "Welcome to New Star",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                color = androidx.compose.ui.graphics.Color(0xFFFFD56A)
-            )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(4.dp))
             Box(
-                Modifier.size(116.dp).graphicsLayer {
+                Modifier.size(72.dp).graphicsLayer {
                     rotationY = tiltY * -0.7f
                     rotationX = tiltY * 0.25f
                     scaleX = iconScale
                     scaleY = iconScale
                     cameraDistance = 20f * density
                     shadowElevation = 28.dp.toPx()
-                    shape = RoundedCornerShape(34.dp)
+                    shape = RoundedCornerShape(22.dp)
                 }.background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
@@ -208,10 +202,10 @@ fun NativeAuthScreen(
                             androidx.compose.ui.graphics.Color(0xFFFFE69A)
                         )
                     ),
-                    RoundedCornerShape(34.dp)
-                ).padding(3.dp).background(
+                    RoundedCornerShape(22.dp)
+                ).padding(2.dp).background(
                     androidx.compose.ui.graphics.Color(0xFF090704),
-                    RoundedCornerShape(31.dp)
+                    RoundedCornerShape(20.dp)
                 ).padding(3.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -225,18 +219,17 @@ fun NativeAuthScreen(
                             contentDescription = "New Star original 3D app logo"
                         }
                     },
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(27.dp))
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
                 )
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "NEW STAR",
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                 color = colors.onBackground
             )
-            Text("Create • Share • Shine", color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(8.dp))
 
             ElevatedCard(
                 modifier = cardModifier,
@@ -245,12 +238,12 @@ fun NativeAuthScreen(
                 elevation = CardDefaults.elevatedCardElevation(defaultElevation = 14.dp)
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         if (signup) "Create your account" else "Welcome back",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         color = colors.onSurface
                     )
@@ -289,7 +282,7 @@ fun NativeAuthScreen(
                     )
                     Button(
                         enabled = !busy && email.contains("@") && password.length >= 6,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = RoundedCornerShape(16.dp),
                         onClick = {
                             busy = true
@@ -327,33 +320,12 @@ fun NativeAuthScreen(
                     ) {
                         Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create account" else "Login")
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    TextButton(
+                        onClick = { signup = !signup; message = "" },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (signup) {
-                            OutlinedButton(
-                                onClick = { signup = false; message = "" },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Login") }
-                            Button(
-                                onClick = { message = "" },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Sign Up") }
-                        } else {
-                            Button(
-                                onClick = { message = "" },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Login") }
-                            OutlinedButton(
-                                onClick = { signup = true; message = "" },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Sign Up") }
-                        }
+                        Text(if (signup) "Already have an account? Login" else "New to New Star? Sign Up")
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
@@ -375,7 +347,7 @@ fun NativeAuthScreen(
                             }
                         },
                         enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("G   Continue with Google")
@@ -400,8 +372,6 @@ fun NativeAuthScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Text("Secure native sign-in · New Star", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
