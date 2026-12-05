@@ -137,7 +137,6 @@ fun NativeAuthScreen(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     // Keep the original dimensional New Star mark on the login screen.
-    val launcherIcon = painterResource(id = R.mipmap.ic_launcher)
     val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-logo")
         .animateFloat(
             initialValue = 1f,
@@ -216,11 +215,17 @@ fun NativeAuthScreen(
                 ).padding(3.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = launcherIcon,
-                    contentDescription = "New Star original 3D app logo",
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(27.dp)),
-                    contentScale = ContentScale.Fit
+                // Adaptive launcher icons must be loaded by Android's ImageView.
+                // Compose painterResource() does not support AdaptiveIconDrawable and caused startup crashes.
+                AndroidView(
+                    factory = { imageContext ->
+                        android.widget.ImageView(imageContext).apply {
+                            setImageResource(R.mipmap.ic_launcher)
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            contentDescription = "New Star original 3D app logo"
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(27.dp))
                 )
             }
             Spacer(Modifier.height(18.dp))
