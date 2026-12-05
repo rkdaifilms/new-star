@@ -2300,23 +2300,33 @@ private fun NewStarBottomNavigation(
             onClick = { createMenuExpanded = true },
             icon = {
                 Box {
-                    Text("+", fontSize = 25.sp)
+                    Surface(
+                        modifier = Modifier.size(42.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shadowElevation = 5.dp
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("+", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     DropdownMenu(
                         expanded = createMenuExpanded,
                         onDismissRequest = { createMenuExpanded = false }
                     ) {
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                            DropdownMenuItem(
-                                text = { Text("New Star Live") },
-                                leadingIcon = { Text("●") },
-                                onClick = { createMenuExpanded = false; onNavigate("Live") }
-                            )
-                        }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
                             DropdownMenuItem(
                                 text = { Text("Video Upload") },
                                 leadingIcon = { Text("▶") },
                                 onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                            )
+                        }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                            DropdownMenuItem(
+                                text = { Text("New Star Live") },
+                                leadingIcon = { Text("●") },
+                                onClick = { createMenuExpanded = false; onNavigate("Live") }
                             )
                         }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
