@@ -2,6 +2,7 @@ package com.newstar.live
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -22,6 +23,8 @@ object NativeGoogleOAuth {
     }
 
     suspend fun signIn(activity: Activity): NativeSession {
+        var stage = "configuration"
+        Log.i("NewStarGoogleAuth", "Google sign-in started")
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         require(Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)) {
             "Google Web Client ID सेट नहीं है या गलत है। GitHub Actions में GOOGLE_WEB_CLIENT_ID secret जाँचें।"
@@ -41,6 +44,8 @@ object NativeGoogleOAuth {
             .addCredentialOption(option)
             .build()
 
+        stage = "Google account picker"
+        Log.i("NewStarGoogleAuth", "Opening native Google credential picker")
         val response = try {
             CredentialManager.create(activity).getCredential(context = activity, request = request)
         } catch (error: GetCredentialException) {
@@ -52,6 +57,8 @@ object NativeGoogleOAuth {
             )
         }
 
+        Log.i("NewStarGoogleAuth", "Google credential returned")
+        stage = "Google ID token parsing"
         val credential = response.credential
         require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             "Google ने मान्य ID Token नहीं लौटाया।"
@@ -59,10 +66,23 @@ object NativeGoogleOAuth {
         val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
         require(googleCredential.idToken.isNotBlank()) { "Google ID Token खाली मिला।" }
 
-        return NativeSupabase.signInWithGoogleIdToken(
-            context = activity,
-            idToken = googleCredential.idToken,
-            nonce = hashedNonce
-        )
+        stage = "Supabase token verification"
+        Log.i("NewStarGoogleAuth", "Google ID token received; sending token to Supabase (token omitted)")
+        return try {
+            NativeSupabase.signInWithGoogleIdToken(
+                context = activity,
+                idToken = googleCredential.idToken,
+                nonce = rawNonce
+            ).also {
+                Log.i("NewStarGoogleAuth", "Supabase authentication succeeded")
+            }
+        } catch (error: Exception) {
+            Log.e("NewStarGoogleAuth", "Google sign-in failed during $stage", error)
+            throw IllegalStateException(
+                "Google Login: Supabase verification failed (${error.javaClass.simpleName}): " +
+                    (error.message?.takeIf { it.isNotBlank() } ?: "Supabase ने Google Token स्वीकार नहीं किया।"),
+                error
+            )
+        }
     }
 }
