@@ -123,7 +123,7 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
@@ -495,22 +495,26 @@ fun NativeAuthScreen(
                         onClick = {
                             busy = true
                             message = ""
-                            try {
-                                // OAuth completes asynchronously through MainActivity's deep-link callback.
-                                onGoogleSignIn()
-                                message = "Google sign-in खुल गया है। पूरा होने पर New Star में वापस आएँ।"
-                            } catch (e: Exception) {
-                                android.util.Log.e("NewStarAuth", "Google sign-in launch failed", e)
-                                message = e.message ?: "Google Login नहीं खुल सका।"
-                            } finally {
-                                busy = false
+                            scope.launch {
+                                try {
+                                    val signedIn = onGoogleSignIn()
+                                    NativeSessionStore.save(context, signedIn)
+                                    onSignedIn(signedIn)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    android.util.Log.e("NewStarAuth", "Native Google sign-in failed", error)
+                                    message = error.message ?: "Google Login नहीं हो सका।"
+                                } finally {
+                                    busy = false
+                                }
                             }
                         },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(18.dp)
                     ) {
-                        Text("G   Continue with Google")
+                        Text(if (busy) "Connecting to Google…" else "G   Continue with Google")
                     }
                     if (busy) {
                         Row(
