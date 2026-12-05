@@ -62,7 +62,7 @@ object NativeGoogleOAuth {
         return NativeSupabase.signInWithGoogleIdToken(
             context = activity,
             idToken = googleCredential.idToken,
-            nonce = rawNonce
+            nonce = hashedNonce
         )
     }
 }
