@@ -426,7 +426,10 @@ fun NativeAuthScreen(
                                     } else {
                                         onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
                                     }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
                                 } catch (e: Exception) {
+                                    android.util.Log.e("NewStarAuth", "Email/password authentication failed", e)
                                     message = e.message ?: "Login नहीं हो सका।"
                                 } finally {
                                     busy = false
@@ -455,7 +458,10 @@ fun NativeAuthScreen(
                             scope.launch {
                                 try {
                                     onSignedIn(onGoogleSignIn())
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
                                 } catch (e: Exception) {
+                                    android.util.Log.e("NewStarAuth", "Google sign-in UI flow failed", e)
                                     message = e.message ?: "Google Login नहीं हो सका।"
                                 } finally {
                                     busy = false
