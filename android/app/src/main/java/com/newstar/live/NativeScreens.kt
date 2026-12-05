@@ -123,7 +123,7 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: suspend () -> NativeSession,
+    onGoogleSignIn: () -> Unit,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
@@ -495,17 +495,15 @@ fun NativeAuthScreen(
                         onClick = {
                             busy = true
                             message = ""
-                            scope.launch {
-                                try {
-                                    onSignedIn(onGoogleSignIn())
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                    throw cancelled
-                                } catch (e: Exception) {
-                                    android.util.Log.e("NewStarAuth", "Google sign-in UI flow failed", e)
-                                    message = e.message ?: "Google Login नहीं हो सका।"
-                                } finally {
-                                    busy = false
-                                }
+                            try {
+                                // OAuth completes asynchronously through MainActivity's deep-link callback.
+                                onGoogleSignIn()
+                                message = "Google sign-in खुल गया है। पूरा होने पर New Star में वापस आएँ।"
+                            } catch (e: Exception) {
+                                android.util.Log.e("NewStarAuth", "Google sign-in launch failed", e)
+                                message = e.message ?: "Google Login नहीं खुल सका।"
+                            } finally {
+                                busy = false
                             }
                         },
                         enabled = !busy,
