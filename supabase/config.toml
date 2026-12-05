@@ -2,8 +2,8 @@ project_id = "uzsusgoetrkujmofxcmb"
 
 [auth.external.google]
 enabled = true
-# Keep the Web OAuth client first. Android Credential Manager also requests
-# its ID token with this Web client ID as serverClientId.
-client_id = "547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com,547321351758-ul4eo5ft3ul9t31qqf3b6bht92at99l78.apps.googleusercontent.com"
+# Native Android Credential Manager requests its ID token for this Web OAuth client.
+# Add the current Android OAuth client ID after it is recreated; never keep a deleted client ID here.
+client_id = "547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com"
 secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET)"
 skip_nonce_check = false
