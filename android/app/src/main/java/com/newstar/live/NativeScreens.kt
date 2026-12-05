@@ -128,69 +128,225 @@ fun NativeAuthScreen(
     var signup by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
-        if (!referrerId.isNullOrBlank()) {
-            Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
+    val colors = MaterialTheme.colorScheme
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+            rotationY = tiltY
+            rotationX = -tiltY * 0.22f
+            cameraDistance = 28f * density
+            shadowElevation = 22.dp.toPx()
         }
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
-        Spacer(Modifier.height(12.dp))
-        Button(
-            enabled = !busy && email.contains("@") && password.length >= 6,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                busy = true
-                message = ""
-                scope.launch {
-                    try {
-                        if (signup) {
-                            val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                            if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
-                            val access = result.optString("access_token")
-                            if (access.isBlank()) message = "Account बन गया। Email confirmation के बाद Login करें।"
-                            else {
-                                val user = result.optJSONObject("user") ?: JSONObject()
-                                val session = NativeSession(access, result.optString("refresh_token"),
-                                    System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
-                                    user.optString("id"), user.optString("email", email.trim()))
-                                NativeSessionStore.save(context, session)
-                                onSignedIn(session)
-                            }
-                        } else onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                    } catch (e: Exception) { message = e.message ?: "Login नहीं हो सका।" }
-                    finally { busy = false }
-                }
+        .pointerInput(Unit) {
+            detectDragGestures(
+                onDragEnd = { tiltY = 0f },
+                onDragCancel = { tiltY = 0f }
+            ) { change, drag ->
+                change.consume()
+                tiltY = (tiltY + drag.x * 0.12f).coerceIn(-10f, 10f)
             }
-        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login") }
-        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-            Text(if (signup) "पहले से अकाउंट है? Login" else "नया अकाउंट बनाएँ")
         }
-        OutlinedButton(
-            onClick = {
-                busy = true
-                message = ""
-                scope.launch {
-                    try {
-                        onSignedIn(onGoogleSignIn())
-                    } catch (e: Exception) {
-                        message = e.message ?: "Google Login नहीं हो सका।"
-                    } finally {
-                        busy = false
+
+    Box(
+        Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(
+                    colors.background,
+                    colors.primary.copy(alpha = 0.18f),
+                    colors.tertiary.copy(alpha = 0.12f),
+                    colors.background
+                )
+            )
+        ).imePadding()
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                Modifier.size(106.dp).graphicsLayer {
+                    rotationY = tiltY * -0.7f
+                    rotationX = tiltY * 0.25f
+                    cameraDistance = 20f * density
+                    shadowElevation = 24.dp.toPx()
+                }.clip(RoundedCornerShape(30.dp)).background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(colors.primary, colors.tertiary, colors.primary.copy(alpha = 0.78f))
+                    )
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✦", style = MaterialTheme.typography.displayLarge, color = colors.onPrimary)
+                Text(
+                    "NEW STAR",
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    color = colors.onPrimary
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "NEW STAR",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                color = colors.onBackground
+            )
+            Text("Create • Share • Shine", color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+
+            ElevatedCard(
+                modifier = cardModifier,
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = colors.surface.copy(alpha = 0.98f)),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 14.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Text(
+                        if (signup) "Create your account" else "Welcome back",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = colors.onSurface
+                    )
+                    Text(
+                        if (signup) "Join the New Star creator community." else "Sign in to continue to New Star.",
+                        color = colors.onSurfaceVariant
+                    )
+                    if (!referrerId.isNullOrBlank()) {
+                        Text("आपको New Star invite link से आमंत्रित किया गया है।", color = colors.primary)
+                    }
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.trimStart() },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Email address") },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Password") },
+                        singleLine = true,
+                        enabled = !busy,
+                        visualTransformation = if (passwordVisible)
+                            androidx.compose.ui.text.input.VisualTransformation.None
+                        else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { passwordVisible = !passwordVisible }, enabled = !busy) {
+                                Text(if (passwordVisible) "Hide" else "Show")
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    Button(
+                        enabled = !busy && email.contains("@") && password.length >= 6,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    if (signup) {
+                                        val result = NativeSupabase.signUp(email.trim(), password, referrerId)
+                                        if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
+                                        val access = result.optString("access_token")
+                                        if (access.isBlank()) {
+                                            message = "Account बन गया। Email confirmation के बाद Login करें।"
+                                        } else {
+                                            val user = result.optJSONObject("user") ?: JSONObject()
+                                            val session = NativeSession(
+                                                access,
+                                                result.optString("refresh_token"),
+                                                System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+                                                user.optString("id"),
+                                                user.optString("email", email.trim())
+                                            )
+                                            NativeSessionStore.save(context, session)
+                                            onSignedIn(session)
+                                        }
+                                    } else {
+                                        onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
+                                    }
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Login नहीं हो सका।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create account" else "Login")
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (signup) "पहले से अकाउंट है?" else "नया अकाउंट चाहिए?", color = colors.onSurfaceVariant)
+                        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
+                            Text(if (signup) "Login" else "Sign up")
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                        Text("  OR  ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    onSignedIn(onGoogleSignIn())
+                                } catch (e: Exception) {
+                                    message = e.message ?: "Google Login नहीं हो सका।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("G   Continue with Google")
+                    }
+                    if (busy) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Connecting securely…", color = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (message.isNotBlank()) {
+                        Text(
+                            message,
+                            color = if (message.startsWith("Account बन गया")) colors.primary else colors.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
-            },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "कृपया प्रतीक्षा करें…" else "Continue with Google")
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("Secure native sign-in · New Star", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
 }
 
