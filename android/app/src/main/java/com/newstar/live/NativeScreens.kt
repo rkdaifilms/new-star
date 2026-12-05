@@ -446,12 +446,45 @@ fun NativeAuthScreen(
                     ) {
                         Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create account" else "Login")
                     }
-                    TextButton(
-                        onClick = { signup = !signup; message = "" },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (signup) "Already have an account? Login" else "New to New Star? Sign Up")
+                        if (signup) {
+                            OutlinedButton(
+                                onClick = { signup = false; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Login")
+                            }
+                            Button(
+                                onClick = { signup = true; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Sign Up")
+                            }
+                        } else {
+                            Button(
+                                onClick = { signup = false; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Login")
+                            }
+                            OutlinedButton(
+                                onClick = { signup = true; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Sign Up")
+                            }
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
