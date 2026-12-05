@@ -451,7 +451,7 @@ private fun NativeApp(
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
     referralId: String?,
-    onGoogleSignIn: suspend () -> NativeSession,
+    onGoogleSignIn: () -> Unit,
     gamingRoomId: String?,
     onStartGaming: (NativeSession, String) -> Unit,
     onStopGaming: (NativeSession) -> Unit
@@ -827,7 +827,7 @@ private fun NativeApp(
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
                             finally {
-                                NativeGoogleOAuth.clearCredentialState(context)
+                                NativeSessionStore.clearPendingOAuth(context)
                                 session = null
                                 page = "Home"
                             }
@@ -838,7 +838,7 @@ private fun NativeApp(
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteAllSessions(context, current) }
                             finally {
-                                NativeGoogleOAuth.clearCredentialState(context)
+                                NativeSessionStore.clearPendingOAuth(context)
                                 session = null
                                 page = "Home"
                             }
