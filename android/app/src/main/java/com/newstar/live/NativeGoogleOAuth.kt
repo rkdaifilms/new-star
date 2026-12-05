@@ -1,45 +1,111 @@
 package com.newstar.live
 
 import android.app.Activity
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
+import android.content.Context
+import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.UUID
 
 /**
- * Native app OAuth handoff through an Android Custom Tab.
- * Supabase handles Google OAuth and returns to the app's deep link.
- * No WebView or deployed New Star website is used.
+ * Native Android Google sign-in.
+ * Google returns an ID token through Credential Manager; Supabase validates it
+ * and issues the app session. No browser, WebView, or deployed website is opened.
  */
 object NativeGoogleOAuth {
-    private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
+    suspend fun clearCredentialState(context: Context) {
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (error: Exception) {
+            // Sign-out must still complete when Play Services cannot clear provider state.
+            Log.w("NewStarGoogleAuth", "Credential state cleanup was skipped", error)
+        }
+    }
 
-    fun launch(activity: Activity) {
-        val random = SecureRandom()
-        val verifierBytes = ByteArray(32).also(random::nextBytes)
-        val verifier = Base64.encodeToString(
-            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val state = UUID.randomUUID().toString()
-        NativeSessionStore.savePendingOAuth(activity, state, verifier)
+    suspend fun signIn(activity: Activity): NativeSession {
+        var stage = "configuration"
+        Log.i("NewStarGoogleAuth", "Native Google sign-in started")
+        try {
+            val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
+            require(Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)) {
+                "Google Web Client ID सेट नहीं है या गलत है। App signing और Google OAuth configuration जाँचें।"
+            }
 
-        val redirect = Uri.parse(REDIRECT_URI).buildUpon()
-            .appendQueryParameter("state", state)
-            .build()
-        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", redirect.toString())
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("prompt", "select_account")
-            .build()
-        CustomTabsIntent.Builder().build().launchUrl(activity, authorize)
+            val rawNonce = UUID.randomUUID().toString()
+            val hashedNonce = MessageDigest.getInstance("SHA-256")
+                .digest(rawNonce.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+
+            val manager = CredentialManager.create(activity)
+            val standardOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            val standardRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(standardOption)
+                .build()
+
+            stage = "Google account picker"
+            val credential = try {
+                Log.i("NewStarGoogleAuth", "Opening native Google account picker")
+                manager.getCredential(context = activity, request = standardRequest).credential
+            } catch (firstError: GetCredentialException) {
+                // Some Play Services builds report account re-authentication failures
+                // as GetCredentialCancellationException rather than NoCredentialException.
+                // Offer the explicit Sign in with Google option for those provider failures.
+                Log.w(
+                    "NewStarGoogleAuth",
+                    "Standard credential picker did not return a credential; trying explicit Google sign-in",
+                    firstError
+                )
+                stage = "Google account selection fallback"
+                val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
+                    .setNonce(hashedNonce)
+                    .build()
+                val explicitRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(explicitOption)
+                    .build()
+                manager.getCredential(context = activity, request = explicitRequest).credential
+            }
+
+            stage = "Google ID token parsing"
+            require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                "Google ने मान्य ID Token नहीं लौटाया।"
+            }
+            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            require(googleCredential.idToken.isNotBlank()) { "Google ID Token खाली मिला।" }
+
+            stage = "Supabase token verification"
+            Log.i("NewStarGoogleAuth", "Google ID token received; token and nonce are never logged")
+            val session = NativeSupabase.signInWithGoogleIdToken(
+                context = activity,
+                idToken = googleCredential.idToken,
+                nonce = rawNonce
+            )
+            Log.i("NewStarGoogleAuth", "Supabase Google authentication succeeded")
+            session
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            Log.i("NewStarGoogleAuth", "Google sign-in coroutine cancelled during $stage")
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(
+                "NewStarGoogleAuth",
+                "Google sign-in failed during $stage (${error.javaClass.simpleName})",
+                error
+            )
+            val detail = error.message?.takeIf { it.isNotBlank() }
+                ?: "कोई अतिरिक्त error message उपलब्ध नहीं है।"
+            throw IllegalStateException(
+                "Google Login $stage पर रुक गया (${error.javaClass.simpleName}): $detail",
+                error
+            )
+        }
     }
 }
