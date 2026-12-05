@@ -418,7 +418,7 @@ object NativeSupabase {
         type: String,
         persistSession: Boolean = false
     ): NativeSession = withContext(Dispatchers.IO) {
-        require(type == "signup" || type == "recovery") { "OTP का प्रकार अमान्य है।" }
+        require(type == "signup" || type == "recovery" || type == "email") { "OTP का प्रकार अमान्य है।" }
         require(token.matches(Regex("[0-9]{6}"))) { "6 अंकों का सही OTP डालें।" }
         val result = JSONObject(request(
             "POST",
