@@ -57,7 +57,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.android/debug.keystore
-          key: new-star-android-debug-keystore-v1
+          key: new-star-android-debug-keystore-v2
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
