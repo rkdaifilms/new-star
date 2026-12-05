@@ -3,7 +3,7 @@ name: New Star Creator Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02']
+    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02', 'fix/google-credential-reauth-auth-only-2026-12-05']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
@@ -39,6 +39,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Check configured Google Web OAuth client
+        shell: bash
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          EXPECTED_WEB_CLIENT_ID="547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com"
+          if [ "$GOOGLE_WEB_CLIENT_ID" = "$EXPECTED_WEB_CLIENT_ID" ]; then
+            echo "Google Web OAuth client ID matches the inspected New Star project."
+          else
+            echo "::warning::GOOGLE_WEB_CLIENT_ID is empty or does not match the Web OAuth client in the inspected Google Cloud project. Google Sign-In will not be validated by this build."
+          fi
       # Build and publish a UI-test APK even when the stable OAuth signing key
       # is not configured. The verification step below clearly marks that APK
       # as not Google-Login-ready; never treat a runner debug key as OAuth-valid.
