@@ -6,6 +6,8 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
@@ -46,28 +48,41 @@ object NativeGoogleOAuth {
             .digest(rawNonce.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
 
-        // This screen exposes a dedicated "Continue with Google" button.
-        // Google recommends GetSignInWithGoogleOption for this button flow,
-        // especially when the device account requires reauthentication.
+        // Use the dedicated Google button flow first. Do not clear Credential Manager
+        // state here: clearing is a sign-out operation and can discard usable account state.
         val googleButtonOption = GetSignInWithGoogleOption.Builder(
             serverClientId = webClientId
-        )
-            .setNonce(hashedNonce)
-            .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleButtonOption)
-            .build()
-
-        // Clear stale provider-side sign-in state left by older app builds before retrying.
-        // This does not remove the Google account from the device; it resets Credential Manager state.
-        clearCredentialState(activity)
-
+        ).setNonce(hashedNonce).build()
         val credentialManager = CredentialManager.create(activity)
         val response = try {
             credentialManager.getCredential(
                 context = activity,
-                request = request
+                request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleButtonOption)
+                    .build()
             )
+        } catch (_: NoCredentialException) {
+            // Native account chooser fallback for devices without a ready button credential.
+            val accountOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            try {
+                credentialManager.getCredential(
+                    context = activity,
+                    request = GetCredentialRequest.Builder()
+                        .addCredentialOption(accountOption)
+                        .build()
+                )
+            } catch (error: GetCredentialException) {
+                throw IllegalStateException(
+                    "Google Credential Manager: ${error::class.java.simpleName}: " +
+                        (error.message?.takeIf { it.isNotBlank() }
+                            ?: "Google account नहीं चुना जा सका। Google Play Services और इंटरनेट जाँचें।"),
+                    error
+                )
+            }
         } catch (error: GetCredentialException) {
             throw IllegalStateException(
                 "Google Credential Manager: ${error::class.java.simpleName}: " +

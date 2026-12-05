@@ -382,6 +382,21 @@ object NativeSupabase {
         )
     }
 
+    /**
+     * Native password-free sign-in for an existing account.
+     * create_user=false prevents this login action from silently creating accounts.
+     */
+    suspend fun sendEmailLoginOtp(email: String) = withContext(Dispatchers.IO) {
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "सही Email address डालें।"
+        }
+        request(
+            "POST",
+            "/auth/v1/otp",
+            JSONObject().put("email", email.trim()).put("create_user", false)
+        )
+    }
+
     suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
         // Recovery OTP is sent only for an existing account; no user is created here.
         request(
@@ -403,7 +418,7 @@ object NativeSupabase {
         type: String,
         persistSession: Boolean = false
     ): NativeSession = withContext(Dispatchers.IO) {
-        require(type == "signup" || type == "recovery") { "OTP का प्रकार अमान्य है।" }
+        require(type == "signup" || type == "recovery" || type == "email") { "OTP का प्रकार अमान्य है।"}
         require(token.matches(Regex("[0-9]{6}"))) { "6 अंकों का सही OTP डालें।" }
         val result = JSONObject(request(
             "POST",
