@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
                         sharedVideoId = sharedVideoId.value,
                         onSharedVideoIntentHandled = { sharedVideoId.value = null },
                         referralId = referralId.value,
-                        onGoogleSignIn = { NativeGoogleOAuth.signIn(this) },
+                        onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
                         gamingRoomId = activeGamingRoomState.value,
                         onStartGaming = ::prepareGaming,
                         onStopGaming = ::stopGaming
@@ -317,26 +317,64 @@ class MainActivity : ComponentActivity() {
     private fun handleOAuthCallback(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "com.newstar.live" || uri.host != "auth" || uri.path != "/callback") return
-        val code = uri.getQueryParameter("code") ?: return
+
+        // Supabase may return OAuth errors in the query or URL fragment. Previously these
+        // callbacks were silently ignored because the handler required a "code" parameter.
+        val fragmentParams = uri.fragment?.let { Uri.parse("https://callback.invalid/?$it") }
+        val oauthError = uri.getQueryParameter("error")
+            ?: fragmentParams?.getQueryParameter("error")
+        val oauthErrorDescription = uri.getQueryParameter("error_description")
+            ?: fragmentParams?.getQueryParameter("error_description")
+        if (!oauthError.isNullOrBlank()) {
+            NativeSessionStore.clearPendingOAuth(this)
+            val detail = oauthErrorDescription?.replace('+', ' ')?.take(240)
+                ?: oauthError.take(120)
+            android.util.Log.w("NewStarAuth", "Google OAuth provider returned an error: $oauthError")
+            android.widget.Toast.makeText(
+                this,
+                "Google Login असफल: $detail",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val code = uri.getQueryParameter("code")
+        val state = uri.getQueryParameter("state")
+        if (code.isNullOrBlank() || state.isNullOrBlank()) {
+            NativeSessionStore.clearPendingOAuth(this)
+            android.util.Log.w("NewStarAuth", "OAuth callback arrived without code/state")
+            android.widget.Toast.makeText(
+                this,
+                "Google Login पूरा नहीं हुआ। Callback में authorization code नहीं मिला।",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
         lifecycleScope.launch {
             val pending = NativeSessionStore.consumePendingOAuth(this@MainActivity)
-            if (pending == null || pending.second.isBlank()) {
-                android.widget.Toast.makeText(this@MainActivity, "Google Login session verifier नहीं मिला। दोबारा Login करें।", android.widget.Toast.LENGTH_LONG).show()
+            if (pending == null || pending.first != state) {
+                NativeSessionStore.clearPendingOAuth(this@MainActivity)
+                android.util.Log.w("NewStarAuth", "OAuth callback state validation failed")
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    "Google Login verification असफल हुई। दोबारा कोशिश करें।",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
                 return@launch
             }
-            // Supabase owns and validates OAuth state during its provider callback.
-            // The app's independent UUID is not the provider state; PKCE verifier
-            // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
-                if (pending.first == "password_recovery") {
-                    passwordRecoverySession.value = signedIn
-                } else {
-                    syncPendingReferral(signedIn)
-                    oauthSession.value = signedIn
-                }
+                syncPendingReferral(signedIn)
+                oauthSession.value = signedIn
+                android.util.Log.i("NewStarAuth", "Google OAuth code exchange succeeded")
             } catch (e: Exception) {
-                android.widget.Toast.makeText(this@MainActivity, e.message ?: "Google Login failed.", android.widget.Toast.LENGTH_LONG).show()
+                android.util.Log.e("NewStarAuth", "Google OAuth code exchange failed", e)
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    e.message ?: "Google Login failed.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -2591,6 +2629,9 @@ private fun NativeHome(
                 NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+
+                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (
                     NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload") ||
                     NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming") ||
@@ -2640,8 +2681,6 @@ private fun NativeHome(
                         }
                     )
                 }
-                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
