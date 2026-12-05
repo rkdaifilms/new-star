@@ -382,6 +382,21 @@ object NativeSupabase {
         )
     }
 
+    /**
+     * Sends a one-time email sign-in code without silently creating a new account.
+     * This gives Android users a password-free native login path.
+     */
+    suspend fun sendEmailLoginOtp(email: String) = withContext(Dispatchers.IO) {
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) {
+            "सही Email address डालें।"
+        }
+        request(
+            "POST",
+            "/auth/v1/otp",
+            JSONObject().put("email", email.trim()).put("create_user", false)
+        )
+    }
+
     suspend fun sendPasswordRecovery(email: String) = withContext(Dispatchers.IO) {
         // Recovery OTP is sent only for an existing account; no user is created here.
         request(
