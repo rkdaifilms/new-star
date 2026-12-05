@@ -43,7 +43,7 @@ object NativeGoogleOAuth {
             CredentialManager.create(activity).getCredential(context = activity, request = request)
         } catch (error: GetCredentialException) {
             throw IllegalStateException(
-                "Google sign-in: \${error::class.java.simpleName}: " +
+                "Google sign-in: " + error::class.java.simpleName + ": " +
                     (error.message?.takeIf { it.isNotBlank() }
                         ?: "Google Play Services, डिवाइस का Google account और इंटरनेट जाँचें।"),
                 error
