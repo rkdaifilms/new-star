@@ -726,6 +726,8 @@ private fun NativeApp(
         return
     }
 
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
     if (page == "Offline Playback" && selectedOfflineVideo != null) {
         Column(Modifier.fillMaxSize()) {
             TextButton(onClick = { selectedOfflineVideo = null; page = "Offline Library" }) {
@@ -751,7 +753,9 @@ private fun NativeApp(
             onOpenCreator = { selectedCreatorId = it; page = "Creator" },
             onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
             onNavigate = { page = it },
-            runtimeConfig = runtimeConfig
+            runtimeConfig = runtimeConfig,
+
+            showBottomBar = false
         )
     } else if (session == null) {
         NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
@@ -911,13 +915,97 @@ private fun NativeApp(
                     onOpenCreator = { selectedCreatorId = it; page = "Creator" },
                     onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
                     onNavigate = { page = it },
-                    runtimeConfig = runtimeConfig
+                    runtimeConfig = runtimeConfig,
+
+                    showBottomBar = false
                 )
                 }
             }
         }
     }
+        }
+        if (session != null && page !in setOf("Offline Playback", "Shared Video")) {
+            NewStarBottomNavigation(
+                page = page,
+                onNavigate = { destination -> page = destination },
+                runtimeConfig = runtimeConfig
+            )
+        }
+    }
     NativeRuntimeConfigBanner(runtimeConfig)
+}
+
+@Composable
+private fun NewStarBottomNavigation(
+    page: String,
+    onNavigate: (String) -> Unit,
+    runtimeConfig: JSONObject
+) {
+    var createMenuExpanded by remember { mutableStateOf(false) }
+    NavigationBar {
+        NavigationBarItem(
+            selected = page == "Home",
+            onClick = { onNavigate("Home") },
+            icon = { Text("⌂") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = page == "Inbox",
+            onClick = { onNavigate("Inbox") },
+            icon = { Text("✉") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = false,
+            onClick = { createMenuExpanded = true },
+            icon = {
+                Box {
+                    Text("+", fontSize = 25.sp)
+                    DropdownMenu(
+                        expanded = createMenuExpanded,
+                        onDismissRequest = { createMenuExpanded = false }
+                    ) {
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                            DropdownMenuItem(
+                                text = { Text("New Star Live") },
+                                leadingIcon = { Text("●") },
+                                onClick = { createMenuExpanded = false; onNavigate("Live") }
+                            )
+                        }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
+                            DropdownMenuItem(
+                                text = { Text("Video Upload") },
+                                leadingIcon = { Text("▶") },
+                                onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                            )
+                        }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                            DropdownMenuItem(
+                                text = { Text("New Star Live Gaming Stream") },
+                                leadingIcon = { Text("🎮") },
+                                onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                            )
+                        }
+                    }
+                }
+            },
+            label = { Text("Plus", maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = page == "Wallet",
+            onClick = { onNavigate("Wallet") },
+            icon = { Text("₹") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false) }
+        )
+        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
+            NavigationBarItem(
+                selected = page == "Profile",
+                onClick = { onNavigate("Profile") },
+                icon = { Text("●") },
+                label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Profile"), maxLines = 1, softWrap = false) }
+            )
+        }
+    }
 }
 
 @Composable
@@ -2408,7 +2496,8 @@ private fun NativeHome(
     onOpenCreator: (String) -> Unit,
     onAskAi: (String) -> Unit,
     onNavigate: (String) -> Unit,
-    runtimeConfig: JSONObject = JSONObject()
+    runtimeConfig: JSONObject = JSONObject(),
+    showBottomBar: Boolean = true
 ) {
     val feedContext = LocalContext.current.applicationContext
     val activityContext = LocalContext.current as? Activity
@@ -2587,7 +2676,7 @@ private fun NativeHome(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
         bottomBar = {
-            if (!autoLandscapeLong) {
+            if (showBottomBar && !autoLandscapeLong) {
                 NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
