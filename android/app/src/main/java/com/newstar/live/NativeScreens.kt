@@ -172,10 +172,10 @@ fun NativeAuthScreen(
         Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
                 listOf(
-                    colors.background,
-                    colors.primary.copy(alpha = 0.18f),
-                    colors.tertiary.copy(alpha = 0.12f),
-                    colors.background
+                    androidx.compose.ui.graphics.Color(0xFF050505),
+                    androidx.compose.ui.graphics.Color(0xFF211606),
+                    androidx.compose.ui.graphics.Color(0xFF6F4A0D).copy(alpha = 0.48f),
+                    androidx.compose.ui.graphics.Color(0xFF090806)
                 )
             )
         ).imePadding()
@@ -326,12 +326,30 @@ fun NativeAuthScreen(
                     }
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (signup) "पहले से अकाउंट है?" else "नया अकाउंट चाहिए?", color = colors.onSurfaceVariant)
-                        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-                            Text(if (signup) "Login" else "Sign up")
+                        if (signup) {
+                            OutlinedButton(
+                                onClick = { signup = false; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Login") }
+                            Button(
+                                onClick = { message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Sign Up") }
+                        } else {
+                            Button(
+                                onClick = { message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Login") }
+                            OutlinedButton(
+                                onClick = { signup = true; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Sign Up") }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
