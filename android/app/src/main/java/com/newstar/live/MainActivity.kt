@@ -915,8 +915,14 @@ private fun NativeApp(
                 "Profile" -> NativeProfileScreen(session!!) {
                     val current = session
                     if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
+                        try {
+                            NativeSupabase.deleteSession(context, current)
+                        } finally {
+                            NativeSessionStore.clearPendingOAuth(context)
+                            NativeGoogleOAuth.clearCredentialState(context)
+                            session = null
+                            page = "Home"
+                        }
                     }
                 }
                 else -> NativeHome(
