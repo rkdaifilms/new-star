@@ -2317,7 +2317,7 @@ private fun NewStarBottomNavigation(
                     ) {
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
                             DropdownMenuItem(
-                                text = { Text("Video Upload") },
+                                text = { Text("New Star Video") },
                                 leadingIcon = { Text("▶") },
                                 onClick = { createMenuExpanded = false; onNavigate("Upload") }
                             )
@@ -2331,7 +2331,7 @@ private fun NewStarBottomNavigation(
                         }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
                             DropdownMenuItem(
-                                text = { Text("New Star Live Gaming Stream") },
+                                text = { Text("New Star Game Stream") },
                                 leadingIcon = { Text("🎮") },
                                 onClick = { createMenuExpanded = false; onNavigate("Gaming") }
                             )
