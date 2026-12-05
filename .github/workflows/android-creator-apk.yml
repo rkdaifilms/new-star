@@ -39,7 +39,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
+      # Android OAuth is certificate-bound. Never publish a CI APK signed by a
+      # one-off runner debug key, because its SHA fingerprints change each run.
+      - name: Require stable Android test signing key for Google Login
+        shell: bash
+        env:
+          HAS_ANDROID_TEST_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_ANDROID_TEST_KEYSTORE" != "true" ]; then
+            echo "::error::Stable Android test signing key is missing. Configure ANDROID_TEST_KEYSTORE_BASE64, ANDROID_TEST_KEYSTORE_PASSWORD, ANDROID_TEST_KEY_ALIAS, and ANDROID_TEST_KEY_PASSWORD in GitHub Actions Secrets. The registered Android OAuth SHA-1 is 97:BE:28:54:6F:E5:9C:FA:71:59:70:47:E1:55:2A:D5:70:F4:EA:85."
+            exit 1
+          fi
+      # Stable test signing key. The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
         if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
         shell: bash
