@@ -3,7 +3,7 @@
 ## Android OAuth client
 
 - Android application ID / package: `com.newstar.live`
-- Debug APK SHA-1 verified from the latest stable-key APK: `0C:C7:02:32:49:21:7C:BB:23:31:0B:9F:C7:AE:8E:53:B9:0E:A7:5E`
+- Debug APK SHA-1 verified from the latest stable-key APK: `F6:DD:78:9F:76:BE:D9:C4:91:54:F4:99:70:CB:23:CE:38:8E:FB:E7`
 
 Register this package and fingerprint in the Google Auth Platform as an Android OAuth client. The Android client ID itself is intentionally not hard-coded here; use the current Android OAuth client ID from the project's protected `GOOGLE_ANDROID_CLIENT_ID` GitHub Actions secret. Do not reuse the previously deleted Android client ID. A release APK signed with a separate upload/release key will have a different SHA-1 and must be registered separately.
 
