@@ -2305,6 +2305,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var createMenuExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2414,7 +2415,78 @@ private fun NativeHome(
         containerColor = androidx.compose.ui.graphics.Color.Black,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
-        bottomBar = {}
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = true,
+                    onClick = { category = "All"; feedMode = "For You"; search = "" },
+                    icon = { Text("⌂", fontSize = 20.sp) },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                )
+                if (
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload") ||
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming") ||
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")
+                ) {
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { createMenuExpanded = true },
+                        icon = {
+                            Box {
+                                Text("+", fontSize = 25.sp)
+                                DropdownMenu(
+                                    expanded = createMenuExpanded,
+                                    onDismissRequest = { createMenuExpanded = false }
+                                ) {
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                                        DropdownMenuItem(
+                                            text = { Text("New Star Live") },
+                                            leadingIcon = { Text("●") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Live") }
+                                        )
+                                    }
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
+                                        DropdownMenuItem(
+                                            text = { Text("Video") },
+                                            leadingIcon = { Text("▶") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                                        )
+                                    }
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                                        DropdownMenuItem(
+                                            text = { Text("New Star Live Gaming Stream") },
+                                            leadingIcon = { Text("🎮") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        label = { Text("Create", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                    )
+                }
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate("Inbox") },
+                    icon = { Text("✉", fontSize = 18.sp) },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate("Wallet") },
+                    icon = { Text("₹", fontSize = 18.sp) },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                )
+                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { onNavigate("Profile") },
+                        icon = { Text("●", fontSize = 18.sp) },
+                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Me"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) }
+                    )
+                }
+            }
+        }
     ) { _ ->
         Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && search.trim().length >= 2) {
