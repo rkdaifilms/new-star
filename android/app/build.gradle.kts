@@ -4,6 +4,7 @@ val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val stableDebugStoreFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
 val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull.orEmpty().trim()
 val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull?.trim().orEmpty()
 
@@ -24,6 +25,14 @@ android {
     }
 
     signingConfigs {
+        if (stableDebugStoreFile.isFile) {
+            create("stableDebug") {
+                storeFile = stableDebugStoreFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
             create("release") {
                 storeFile = file(releaseStoreFile)
@@ -35,6 +44,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (stableDebugStoreFile.isFile) {
+                signingConfig = signingConfigs.getByName("stableDebug")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
