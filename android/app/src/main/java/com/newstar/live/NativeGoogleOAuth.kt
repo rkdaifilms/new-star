@@ -6,6 +6,8 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
@@ -46,33 +48,43 @@ object NativeGoogleOAuth {
             .digest(rawNonce.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte) }
 
-        // This screen exposes a dedicated "Continue with Google" button.
-        // Google recommends GetSignInWithGoogleOption for this button flow,
-        // especially when the device account requires reauthentication.
-        val googleButtonOption = GetSignInWithGoogleOption.Builder(
-            serverClientId = webClientId
-        )
+        val credentialManager = CredentialManager.create(activity)
+        // First offer the account chooser, including accounts not previously authorized
+        // for this app. Some devices have no eligible saved credential, so retain the
+        // explicit Google button flow as a native fallback.
+        val accountOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
             .setNonce(hashedNonce)
             .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleButtonOption)
+        val accountRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(accountOption)
             .build()
 
-        // Do not clear Credential Manager state before sign-in. Clearing is a sign-out
-        // operation and can force an unnecessary account reauthentication on this flow.
-        // The state is cleared by clearCredentialState() when the creator signs out.
-
-        val credentialManager = CredentialManager.create(activity)
         val response = try {
-            credentialManager.getCredential(
-                context = activity,
-                request = request
-            )
+            credentialManager.getCredential(activity, accountRequest)
+        } catch (_: NoCredentialException) {
+            val explicitOption = GetSignInWithGoogleOption.Builder(
+                serverClientId = webClientId
+            ).setNonce(hashedNonce).build()
+            val explicitRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(explicitOption)
+                .build()
+            try {
+                credentialManager.getCredential(activity, explicitRequest)
+            } catch (error: GetCredentialException) {
+                throw IllegalStateException(
+                    "Google Credential Manager: ${error::class.java.simpleName}: " +
+                        (error.message?.takeIf { it.isNotBlank() }
+                            ?: "Google sign-in पूरा नहीं हुआ। Google Play Services, डिवाइस पर Google account और इंटरनेट जाँचें।"),
+                    error
+                )
+            }
         } catch (error: GetCredentialException) {
             throw IllegalStateException(
                 "Google Credential Manager: ${error::class.java.simpleName}: " +
                     (error.message?.takeIf { it.isNotBlank() }
-                        ?: "Google sign-in पूरा नहीं हुआ। Google Play Services, डिवाइस पर Google account और इंटरनेट जाँचें।"),
+                        ?: "Google account चुनना पूरा नहीं हुआ। Google Play Services और इंटरनेट जाँचें।"),
                 error
             )
         }
