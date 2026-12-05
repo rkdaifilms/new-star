@@ -68,6 +68,7 @@ object NativeGoogleOAuth {
 
         // Use the dedicated Google button flow first. Do not clear Credential Manager
         // state here: clearing is a sign-out operation and can discard usable account state.
+        // CI validates the selected test signing certificate against Google Cloud's SHA-1.
         val googleButtonOption = GetSignInWithGoogleOption.Builder(
             serverClientId = webClientId
         ).setNonce(hashedNonce).build()
