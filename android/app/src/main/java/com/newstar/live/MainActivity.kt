@@ -17,6 +17,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -755,7 +758,23 @@ private fun NativeApp(
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
+    key(page, session?.userId) {
+        var pageEntryTarget by remember(page, session?.userId) { mutableFloatStateOf(0.92f) }
+        LaunchedEffect(page, session?.userId) { pageEntryTarget = 1f }
+        val pageEntryScale by animateFloatAsState(
+            targetValue = pageEntryTarget,
+            animationSpec = tween(520, easing = FastOutSlowInEasing),
+            label = "new-star-page-zoom"
+        )
+        Column(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = pageEntryScale
+                scaleY = pageEntryScale
+                rotationY = (1f - pageEntryScale) * 10f
+                alpha = pageEntryScale
+                cameraDistance = 28f * density
+            }
+        ) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
     if (page == "Offline Playback" && selectedOfflineVideo != null) {
         Column(Modifier.fillMaxSize()) {
@@ -901,12 +920,14 @@ private fun NativeApp(
         }
     }
         }
+        }
         if (session != null && page !in setOf("Offline Playback", "Shared Video")) {
             NewStarBottomNavigation(
                 page = page,
                 onNavigate = { destination -> page = destination },
                 runtimeConfig = runtimeConfig
             )
+        }
         }
     }
     NativeRuntimeConfigBanner(runtimeConfig)
@@ -2317,23 +2338,23 @@ private fun NewStarBottomNavigation(
                     ) {
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
                             DropdownMenuItem(
-                                text = { Text("New Star Video") },
+                                text = { Text("Video") },
                                 leadingIcon = { Text("▶") },
                                 onClick = { createMenuExpanded = false; onNavigate("Upload") }
                             )
                         }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                            DropdownMenuItem(
-                                text = { Text("New Star Live") },
-                                leadingIcon = { Text("●") },
-                                onClick = { createMenuExpanded = false; onNavigate("Live") }
-                            )
-                        }
                         if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
                             DropdownMenuItem(
-                                text = { Text("New Star Game Stream") },
+                                text = { Text("Gaming") },
                                 leadingIcon = { Text("🎮") },
                                 onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                            )
+                        }
+                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                            DropdownMenuItem(
+                                text = { Text("Live") },
+                                leadingIcon = { Text("●") },
+                                onClick = { createMenuExpanded = false; onNavigate("Live") }
                             )
                         }
                     }
