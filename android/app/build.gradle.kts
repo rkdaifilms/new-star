@@ -15,14 +15,9 @@ fun buildConfigString(name: String): String {
         .trim()
         .replace("\r", "")
         .replace("\n", "")
-    // Some CI secret values were accidentally saved with one leading "H".
-    // Normalize only this exact malformed Web Client ID shape; never alter other values.
-    val normalized = if (
-        name == "GOOGLE_WEB_CLIENT_ID" &&
-        Regex("^H[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(raw)
-    ) raw.drop(1) else raw
-
-    return normalized
+    // Keep OAuth client IDs byte-for-byte after whitespace trimming.
+    // Never guess or silently rewrite an OAuth credential.
+    return raw
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 }

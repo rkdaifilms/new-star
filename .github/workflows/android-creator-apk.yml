@@ -3,7 +3,7 @@ name: New Star Creator Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02']
+    branches: [main, 'feat/newstar-selfhosted-live-sfu-2026-12-02', 'feat/native-creator-auth-2026-12-02', 'fix/google-credential-reauth-auth-only-2026-12-05']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+      GOOGLE_WEB_CLIENT_ID: 547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com
       HAS_ANDROID_TEST_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout source
@@ -39,7 +39,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
+      - name: Verify Google Web OAuth client configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_WEB_CLIENT_ID="547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com"
+          test "$GOOGLE_WEB_CLIENT_ID" = "$EXPECTED_WEB_CLIENT_ID"
+          echo "Google Web OAuth client ID matches the inspected New Star project."
+      # Build and publish a UI-test APK even when the stable OAuth signing key
+      # is not configured. The verification step below clearly marks that APK
+      # as not Google-Login-ready; never treat a runner debug key as OAuth-valid.
+      # Stable test signing key. The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
         if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
         shell: bash
