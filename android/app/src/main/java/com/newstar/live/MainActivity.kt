@@ -2597,47 +2597,13 @@ private fun NativeHome(
                         }
                     } else if (pageError != null && canLoadMore) {
                         Surface(
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 84.dp, start = 12.dp, end = 12.dp),
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(12.dp),
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Text(pageError.orEmpty(), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
                                 TextButton(onClick = { pageRetry++ }) { Text("फिर कोशिश करें") }
-                            }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .navigationBarsPadding(),
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.94f),
-                        tonalElevation = 8.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            listOf(
-                                Triple("⌂", "Home", "Home"),
-                                Triple("✉", "Inbox", "Inbox"),
-                                Triple("＋", "Upload", "Upload"),
-                                Triple("●", "Live", "Live"),
-                                Triple("◉", "Profile", "Profile")
-                            ).forEach { item ->
-                                Column(
-                                    modifier = Modifier.weight(1f).fillMaxHeight()
-                                        .clickable { onNavigate(item.third) }
-                                        .padding(vertical = 6.dp),
-                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(item.first, color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.titleMedium)
-                                    Text(item.second, color = androidx.compose.ui.graphics.Color.White,
-                                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                }
                             }
                         }
                     }
