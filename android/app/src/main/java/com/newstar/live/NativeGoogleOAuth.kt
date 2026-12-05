@@ -25,7 +25,7 @@ object NativeGoogleOAuth {
     suspend fun signIn(activity: Activity): NativeSession {
         var stage = "configuration"
         Log.i("NewStarGoogleAuth", "Google sign-in started")
-        try {
+        return try {
             val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
             require(Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)) {
                 "Google Web Client ID सेट नहीं है या गलत है। GitHub Actions में GOOGLE_WEB_CLIENT_ID secret जाँचें।"
