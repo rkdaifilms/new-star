@@ -63,6 +63,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -136,10 +137,7 @@ fun NativeAuthScreen(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     // Keep the original dimensional New Star mark on the login screen.
-    val launcherIcon = remember(context) {
-        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
-            .asImageBitmap()
-    }
+    val launcherIcon = painterResource(id = R.mipmap.ic_launcher)
     val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-logo")
         .animateFloat(
             initialValue = 1f,
@@ -219,7 +217,7 @@ fun NativeAuthScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    bitmap = launcherIcon,
+                    painter = launcherIcon,
                     contentDescription = "New Star original 3D app logo",
                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(27.dp)),
                     contentScale = ContentScale.Fit
