@@ -41,6 +41,7 @@ jobs:
       - name: Build installable APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_ANDROID_CLIENT_ID: 547321351758-ul4eo5ft3ul9t31qf3b6bht92at99l78.apps.googleusercontent.com
         run: gradle -p android :app:assembleDebug --no-daemon --build-cache --parallel
       - name: Verify APK
         shell: bash
