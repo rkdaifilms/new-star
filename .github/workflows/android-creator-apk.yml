@@ -2,8 +2,13 @@ name: New Star Creator Android APK
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
+  push:
+    branches: [main, 'fix/newstar-home-navigation-current-main']
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
