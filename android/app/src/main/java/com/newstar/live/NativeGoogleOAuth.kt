@@ -100,19 +100,12 @@ object NativeGoogleOAuth {
             // No ready button credential: let the user explicitly choose a Google account.
             showAccountChooser()
         } catch (error: GetCredentialCancellationException) {
-            // [16] is a provider re-authentication failure, not a user's cancel action.
-            // Retry once with the explicit native account chooser. Real user cancellation
-            // remains a normal cancellation and does not unexpectedly reopen the picker.
-            if (isAccountReauthFailure(error)) {
-                showAccountChooser()
-            } else {
-                throw credentialFailure(error)
-            }
+            // Google's guidance treats cancellation as a completed authorization result.
+            // Preserve the provider's [16] detail for diagnosis; do not launch a second
+            // credential UI automatically after a cancellation.
+            throw credentialFailure(error)
         } catch (error: GetCredentialException) {
-            // Some providers fail the one-tap re-auth handshake ([16]). Retry once through
-            // the explicit native account chooser, which can re-select/re-authorize the account.
-            if (!isAccountReauthFailure(error)) throw credentialFailure(error)
-            showAccountChooser()
+            throw credentialFailure(error)
         }
 
         val credential = response.credential
