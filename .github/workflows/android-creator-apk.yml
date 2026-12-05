@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: new-star-creator-android-v3-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-creator-apk:
