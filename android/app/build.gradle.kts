@@ -17,6 +17,7 @@ fun buildConfigString(name: String): String {
         .replace("\n", "")
     // Keep OAuth client IDs byte-for-byte after whitespace trimming.
     // Never guess or silently rewrite an OAuth credential.
+    return raw
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 }
