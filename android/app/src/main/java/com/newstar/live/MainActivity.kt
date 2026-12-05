@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
                     sharedVideoId = sharedVideoId.value,
                     onSharedVideoIntentHandled = { sharedVideoId.value = null },
                     referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.signIn(this) },
+                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
                     gamingRoomId = activeGamingRoomState.value,
                     onStartGaming = ::prepareGaming,
                     onStopGaming = ::stopGaming
