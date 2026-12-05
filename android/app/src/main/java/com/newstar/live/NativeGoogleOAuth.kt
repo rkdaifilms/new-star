@@ -20,7 +20,9 @@ import java.util.UUID
  */
 object NativeGoogleOAuth {
     private fun isAccountReauthFailure(error: GetCredentialException): Boolean {
-        val detail = error.message.orEmpty()
+        // Some Credential Manager providers expose the provider status only in
+        // toString(), while getMessage() may be empty or generic.
+        val detail = "${error.message.orEmpty()} ${error}"
         return detail.contains("reauth", ignoreCase = true) ||
             detail.contains("account reauth failed", ignoreCase = true) ||
             detail.contains("[16]")
@@ -70,18 +72,22 @@ object NativeGoogleOAuth {
             serverClientId = webClientId
         ).setNonce(hashedNonce).build()
         val credentialManager = CredentialManager.create(activity)
-        suspend fun showAccountChooser() = credentialManager.getCredential(
-            context = activity,
-            request = GetCredentialRequest.Builder()
-                .addCredentialOption(
-                    GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(webClientId)
-                        .setNonce(hashedNonce)
-                        .build()
-                )
-                .build()
-        )
+        suspend fun showAccountChooser() = try {
+            credentialManager.getCredential(
+                context = activity,
+                request = GetCredentialRequest.Builder()
+                    .addCredentialOption(
+                        GetGoogleIdOption.Builder()
+                            .setFilterByAuthorizedAccounts(false)
+                            .setServerClientId(webClientId)
+                            .setNonce(hashedNonce)
+                            .build()
+                    )
+                    .build()
+            )
+        } catch (error: GetCredentialException) {
+            throw credentialFailure(error)
+        }
 
         val response = try {
             credentialManager.getCredential(
@@ -92,23 +98,21 @@ object NativeGoogleOAuth {
             )
         } catch (_: NoCredentialException) {
             // No ready button credential: let the user explicitly choose a Google account.
-            try {
+            showAccountChooser()
+        } catch (error: GetCredentialCancellationException) {
+            // [16] is a provider re-authentication failure, not a user's cancel action.
+            // Retry once with the explicit native account chooser. Real user cancellation
+            // remains a normal cancellation and does not unexpectedly reopen the picker.
+            if (isAccountReauthFailure(error)) {
                 showAccountChooser()
-            } catch (error: GetCredentialException) {
+            } else {
                 throw credentialFailure(error)
             }
-        } catch (error: GetCredentialCancellationException) {
-            // A user cancellation is final; do not unexpectedly reopen the account picker.
-            throw credentialFailure(error)
         } catch (error: GetCredentialException) {
             // Some providers fail the one-tap re-auth handshake ([16]). Retry once through
             // the explicit native account chooser, which can re-select/re-authorize the account.
             if (!isAccountReauthFailure(error)) throw credentialFailure(error)
-            try {
-                showAccountChooser()
-            } catch (fallbackError: GetCredentialException) {
-                throw credentialFailure(fallbackError)
-            }
+            showAccountChooser()
         }
 
         val credential = response.credential
