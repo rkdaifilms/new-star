@@ -317,26 +317,64 @@ class MainActivity : ComponentActivity() {
     private fun handleOAuthCallback(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "com.newstar.live" || uri.host != "auth" || uri.path != "/callback") return
-        val code = uri.getQueryParameter("code") ?: return
+
+        // Supabase may return OAuth errors in the query or URL fragment. Previously these
+        // callbacks were silently ignored because the handler required a "code" parameter.
+        val fragmentParams = uri.fragment?.let { Uri.parse("https://callback.invalid/?$it") }
+        val oauthError = uri.getQueryParameter("error")
+            ?: fragmentParams?.getQueryParameter("error")
+        val oauthErrorDescription = uri.getQueryParameter("error_description")
+            ?: fragmentParams?.getQueryParameter("error_description")
+        if (!oauthError.isNullOrBlank()) {
+            NativeSessionStore.clearPendingOAuth(this)
+            val detail = oauthErrorDescription?.replace('+', ' ')?.take(240)
+                ?: oauthError.take(120)
+            android.util.Log.w("NewStarAuth", "Google OAuth provider returned an error: $oauthError")
+            android.widget.Toast.makeText(
+                this,
+                "Google Login असफल: $detail",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        val code = uri.getQueryParameter("code")
+        val state = uri.getQueryParameter("state")
+        if (code.isNullOrBlank() || state.isNullOrBlank()) {
+            NativeSessionStore.clearPendingOAuth(this)
+            android.util.Log.w("NewStarAuth", "OAuth callback arrived without code/state")
+            android.widget.Toast.makeText(
+                this,
+                "Google Login पूरा नहीं हुआ। Callback में authorization code नहीं मिला।",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
         lifecycleScope.launch {
             val pending = NativeSessionStore.consumePendingOAuth(this@MainActivity)
-            if (pending == null || pending.second.isBlank()) {
-                android.widget.Toast.makeText(this@MainActivity, "Google Login session verifier नहीं मिला। दोबारा Login करें।", android.widget.Toast.LENGTH_LONG).show()
+            if (pending == null || pending.first != state) {
+                NativeSessionStore.clearPendingOAuth(this@MainActivity)
+                android.util.Log.w("NewStarAuth", "OAuth callback state validation failed")
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    "Google Login verification असफल हुई। दोबारा कोशिश करें।",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
                 return@launch
             }
-            // Supabase owns and validates OAuth state during its provider callback.
-            // The app's independent UUID is not the provider state; PKCE verifier
-            // validation during exchangeCode is the native app's code-binding check.
             try {
                 val signedIn = NativeSupabase.exchangeCode(this@MainActivity, code, pending.second)
-                if (pending.first == "password_recovery") {
-                    passwordRecoverySession.value = signedIn
-                } else {
-                    syncPendingReferral(signedIn)
-                    oauthSession.value = signedIn
-                }
+                syncPendingReferral(signedIn)
+                oauthSession.value = signedIn
+                android.util.Log.i("NewStarAuth", "Google OAuth code exchange succeeded")
             } catch (e: Exception) {
-                android.widget.Toast.makeText(this@MainActivity, e.message ?: "Google Login failed.", android.widget.Toast.LENGTH_LONG).show()
+                android.util.Log.e("NewStarAuth", "Google OAuth code exchange failed", e)
+                android.widget.Toast.makeText(
+                    this@MainActivity,
+                    e.message ?: "Google Login failed.",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
@@ -2446,6 +2484,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var createMenuExpanded by remember { mutableStateOf(false) }
     var watchVideo by remember { mutableStateOf<NativeVideo?>(null) }
 
     LaunchedEffect(runtimeConfig.toString()) {
@@ -2590,19 +2629,57 @@ private fun NativeHome(
                 NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
-                    NavigationBarItem(false, { onNavigate("Upload") }, icon = { Text("+") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "post_tab", "Post"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
+
                 NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                    NavigationBarItem(false, { onNavigate("Live") }, icon = { Text("●") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "live_tab", "LIVE"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
-                }
-                if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
-                    NavigationBarItem(false, { onNavigate("Gaming") }, icon = { Text("▣") },
-                        label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "game_tab", "Game"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                if (
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload") ||
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming") ||
+                    NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")
+                ) {
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = { createMenuExpanded = true },
+                        icon = {
+                            Box {
+                                Text("+", fontSize = 25.sp)
+                                DropdownMenu(
+                                    expanded = createMenuExpanded,
+                                    onDismissRequest = { createMenuExpanded = false }
+                                ) {
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
+                                        DropdownMenuItem(
+                                            text = { Text("New Star Live") },
+                                            leadingIcon = { Text("●") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Live") }
+                                        )
+                                    }
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
+                                        DropdownMenuItem(
+                                            text = { Text("Video") },
+                                            leadingIcon = { Text("▶") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                                        )
+                                    }
+                                    if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
+                                        DropdownMenuItem(
+                                            text = { Text("New Star Live Gaming Stream") },
+                                            leadingIcon = { Text("🎮") },
+                                            onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        label = {
+                            Text(
+                                "Create",
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)
+                            )
+                        }
+                    )
                 }
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
