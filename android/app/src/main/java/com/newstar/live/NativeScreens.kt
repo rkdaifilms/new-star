@@ -201,10 +201,10 @@ fun NativeAuthScreen(
             .background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     colorStops = arrayOf(
-                        0.0f to androidx.compose.ui.graphics.Color(0xFF030611),
-                        0.34f to androidx.compose.ui.graphics.Color(0xFF10172B),
-                        0.68f to androidx.compose.ui.graphics.Color(0xFF24152D),
-                        1.0f to androidx.compose.ui.graphics.Color(0xFF05070F)
+                        0.0f to androidx.compose.ui.graphics.Color(0xFF080603),
+                        0.34f to androidx.compose.ui.graphics.Color(0xFF171006),
+                        0.68f to androidx.compose.ui.graphics.Color(0xFF2B1C08),
+                        1.0f to androidx.compose.ui.graphics.Color(0xFF070604)
                     ),
                     start = androidx.compose.ui.geometry.Offset.Zero,
                     end = androidx.compose.ui.geometry.Offset(900f, 1700f)
@@ -227,8 +227,8 @@ fun NativeAuthScreen(
                 .background(
                     androidx.compose.ui.graphics.Brush.radialGradient(
                         listOf(
-                            androidx.compose.ui.graphics.Color(0xFF3F8CFF).copy(alpha = 0.58f),
-                            androidx.compose.ui.graphics.Color(0xFF345BBA).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color(0xFFFFD36A).copy(alpha = 0.58f),
+                            androidx.compose.ui.graphics.Color(0xFF9B5B08).copy(alpha = 0.18f),
                             androidx.compose.ui.graphics.Color.Transparent
                         )
                     ),
@@ -250,7 +250,7 @@ fun NativeAuthScreen(
                     androidx.compose.ui.graphics.Brush.radialGradient(
                         listOf(
                             androidx.compose.ui.graphics.Color(0xFFFFB547).copy(alpha = 0.48f),
-                            androidx.compose.ui.graphics.Color(0xFFB94E92).copy(alpha = 0.16f),
+                            androidx.compose.ui.graphics.Color(0xFF8A5A16).copy(alpha = 0.16f),
                             androidx.compose.ui.graphics.Color.Transparent
                         )
                     ),
@@ -270,7 +270,7 @@ fun NativeAuthScreen(
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
-                            androidx.compose.ui.graphics.Color(0xFF8CCBFF).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color(0xFFFFE6A0).copy(alpha = 0.18f),
                             androidx.compose.ui.graphics.Color(0xFFFFD58A).copy(alpha = 0.08f),
                             androidx.compose.ui.graphics.Color.Transparent
                         )
@@ -334,7 +334,14 @@ fun NativeAuthScreen(
                 "NEW STAR",
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                color = colors.onBackground
+                color = androidx.compose.ui.graphics.Color(0xFFFFD36A)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Welcome to New Star",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = androidx.compose.ui.graphics.Color(0xFFFFE6A0)
             )
             Spacer(Modifier.height(18.dp))
 
