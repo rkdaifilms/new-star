@@ -49,19 +49,14 @@ object NativeGoogleOAuth {
     }
 
     suspend fun signIn(activity: Activity): NativeSession {
-        val configuredClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
-        // Defensive runtime normalization: remove exactly one accidental leading H
-        // only when the remaining value is a complete, otherwise-valid Web Client ID.
-        val webClientId = if (
-            configuredClientId.startsWith("H") &&
-            Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$")
-                .matches(configuredClientId.drop(1))
-        ) configuredClientId.drop(1) else configuredClientId
-
+        // Credential Manager's serverClientId must be the OAuth *Web* client ID.
+        // The Android OAuth client is registered separately in Google Cloud Console
+        // against this app's package name and signing certificate fingerprints.
+        val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
         require(
             Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(webClientId)
         ) {
-            "Google Web Client ID गलत है। GitHub Actions के GOOGLE_WEB_CLIENT_ID में पूरा Web Client ID डालें; शुरुआत में H/स्पेस या कोई अतिरिक्त अक्षर न हो।"
+            "Google Web Client ID गलत है। GOOGLE_WEB_CLIENT_ID में पूरा Web Client ID बिना अतिरिक्त अक्षर के रखें। Android Client ID यहाँ न डालें।"
         }
 
         val rawNonce = UUID.randomUUID().toString()
