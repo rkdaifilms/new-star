@@ -2,22 +2,21 @@
 
 ## Android OAuth client
 
-- OAuth client name: New Star Android
 - Android application ID / package: `com.newstar.live`
-- Android OAuth client ID: `547321351758-ul4eo5ft3ul9t31qf3b6bht92at99l78.apps.googleusercontent.com`
-- Debug APK SHA-1 currently verified: `F5:42:DE:AA:FE:AF:D8:18:59:03:98:EC:62:E1:1E:4D:14:44:17:62`
+- Debug APK SHA-1 verified from the latest stable-key APK: `0C:C7:02:32:49:21:7C:BB:23:31:0B:9F:C7:AE:8E:53:B9:0E:A7:5E`
 
-The SHA-1 above belongs to the previously built **debug APK**. If the APK is rebuilt with a different signing certificate, register that certificate's SHA-1 as another Android OAuth client fingerprint/client as appropriate. Do not assume this debug fingerprint is the release signing fingerprint.
+Register this package and fingerprint in the Google Auth Platform as an Android OAuth client. The Android client ID itself is intentionally not hard-coded here; use the current Android OAuth client ID from the project's protected `GOOGLE_ANDROID_CLIENT_ID` GitHub Actions secret. Do not reuse the previously deleted Android client ID. A release APK signed with a separate upload/release key will have a different SHA-1 and must be registered separately.
 
 ## Client ID roles
 
-- Android app's Credential Manager `serverClientId`: use the **Web** OAuth Client ID.
-- Supabase Google provider allowed Client IDs: Web Client ID first, then Android Client ID, comma-separated.
+- Android Credential Manager `serverClientId`: use the **Web** OAuth Client ID (`GOOGLE_WEB_CLIENT_ID`).
+- Google Android OAuth client: package `com.newstar.live` plus the stable debug SHA-1 above.
+- Supabase Google provider allowed Client IDs: Web Client ID first; add the current Android Client ID as a second comma-separated value when available.
 - Never replace the Web Client ID in `GOOGLE_WEB_CLIENT_ID` with the Android Client ID.
 - OAuth client IDs are identifiers, not client secrets. Do not commit any Google client secret, Supabase service-role key, or access token.
 
 ## Supabase Auth provider
 
-The repository's `supabase/config.toml` records the Google provider's allowed Client IDs for local Supabase CLI configuration. The Google client secret is intentionally read from `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET` and is not stored in Git.
+The repository's `supabase/config.toml` records the Web OAuth Client ID for local Supabase CLI configuration. The Google client secret is intentionally read from `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET` and is not stored in Git. The current native Credential Manager flow requests an ID token for the Web client ID and passes the raw nonce to Supabase for SHA-256 nonce verification.
 
-For the hosted project, verify/update Authentication → Sign In / Providers → Google → Client IDs with the same comma-separated value (Web first, Android second). The connected Supabase integration used for this change does not expose hosted Auth-provider configuration writes, so committing this file does not itself update the live Dashboard setting.
+For the hosted project, verify Authentication → Sign In / Providers → Google → Client IDs. Keep the Web Client ID first and add the current Android Client ID only if it is the newly created client. The connected Supabase integration can inspect project health but does not expose hosted Auth-provider configuration writes, so committing this file does not itself update the live Dashboard setting.
