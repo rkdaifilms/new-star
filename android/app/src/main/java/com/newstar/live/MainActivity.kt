@@ -747,6 +747,8 @@ private fun NativeApp(
             onBack = { selectedSharedVideoId = null; page = "Home" },
             onOpenCreator = { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
         )
+    } else if (session == null) {
+        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Home") {
         NativeHome(
             session = session,
@@ -754,11 +756,8 @@ private fun NativeApp(
             onAskAi = { prompt -> aiInitialPrompt = prompt; page = "AI Engine" },
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig,
-
             showBottomBar = false
         )
-    } else if (session == null) {
-        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
             featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
@@ -994,17 +993,15 @@ private fun NewStarBottomNavigation(
         NavigationBarItem(
             selected = page == "Wallet",
             onClick = { onNavigate("Wallet") },
-            icon = { Text("₹") },
+            icon = { Text("🪙") },
             label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false) }
         )
-        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
-            NavigationBarItem(
-                selected = page == "Profile",
-                onClick = { onNavigate("Profile") },
-                icon = { Text("●") },
-                label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Profile"), maxLines = 1, softWrap = false) }
-            )
-        }
+        NavigationBarItem(
+            selected = page == "Profile",
+            onClick = { onNavigate("Profile") },
+            icon = { Text("●") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Profile"), maxLines = 1, softWrap = false) }
+        )
     }
 }
 
