@@ -354,7 +354,7 @@ object NativeSupabase {
         withContext(Dispatchers.IO) {
             val result = JSONObject(request(
                 "POST", "/auth/v1/token?grant_type=password",
-                JSONObject().put("email", email).put("password", password)
+                JSONObject().put("email", email.trim()).put("password", password)
             ))
             val user = result.getJSONObject("user")
             val session = NativeSession(
