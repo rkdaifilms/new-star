@@ -16,7 +16,7 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.2"
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\u0024{googleWebClientId}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"547321351758-ul4eo5ft3ul9t31qf3b6bht92at99l78.apps.googleusercontent.com\"")
         buildConfigField("String", "GOOGLE_ANDROID_PACKAGE", "\"com.newstar.live\"")
         buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"F5:42:DE:AA:FE:AF:D8:18:59:03:98:EC:62:E1:1E:4D:14:44:17:62\"")
