@@ -7,7 +7,7 @@
 
     <!-- Deep extrusion shadow -->
     <group android:translateY="18">
-        <path android:fillColor="#3A0710"
+        <path android:fillColor="#FF250006"
             android:pathData="M256,48 L316,190 470,202 350,302 389,458 256,369 123,458 162,302 42,202 196,190 Z"/>
     </group>
 
@@ -22,25 +22,25 @@
             </gradient>
         </aapt:attr>
     </path>
-    <path android:fillColor="#8D3900"
+    <path android:fillColor="#FF8B3C00"
         android:pathData="M256,67 L306,198 446,207 337,298 371,432 256,356 141,432 175,298 66,207 206,198 Z"/>
 
-    <!-- Glossy ruby/magenta inner star -->
+    <!-- Glossy deep ruby-red inner star with warm red highlights -->
     <path android:pathData="M256,82 L302,202 432,210 333,294 365,420 256,350 147,420 179,294 80,210 210,202 Z">
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="170" android:startY="90" android:endX="350" android:endY="420">
-                <item android:offset="0" android:color="#FFB5E0"/>
-                <item android:offset="0.22" android:color="#FF2D86"/>
-                <item android:offset="0.58" android:color="#E60046"/>
-                <item android:offset="1" android:color="#650020"/>
+                <item android:offset="0" android:color="#FFFFB0A6"/>
+                <item android:offset="0.22" android:color="#FFFF2929"/>
+                <item android:offset="0.58" android:color="#FFD5001C"/>
+                <item android:offset="1" android:color="#FF52000B"/>
             </gradient>
         </aapt:attr>
     </path>
 
     <!-- Subtle center bevel -->
-    <path android:fillColor="#FF6AAB" android:fillAlpha="0.65"
+    <path android:fillColor="#FFFF765F" android:fillAlpha="0.65"
         android:pathData="M256,104 L285,211 210,218 104,214 Z"/>
-    <path android:fillColor="#8A002D" android:fillAlpha="0.7"
+    <path android:fillColor="#FF8A0014" android:fillAlpha="0.7"
         android:pathData="M256,350 L256,235 333,294 365,420 Z"/>
 
     <!-- Play symbol with dimensional shadow -->
