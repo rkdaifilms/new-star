@@ -37,6 +37,7 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -133,6 +134,22 @@ fun NativeAuthScreen(
     var tiltY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
+    // Keep the original dimensional New Star mark on the login screen.
+    val launcherIcon = remember(context) {
+        context.packageManager.getApplicationIcon(context.packageName)
+            .toBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            .asImageBitmap()
+    }
+    val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-logo")
+        .animateFloat(
+            initialValue = 1f,
+            targetValue = 1.045f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(1900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "new-star-login-logo-scale"
+        ).value
     val cardModifier = Modifier
         .fillMaxWidth()
         .graphicsLayer {
@@ -170,25 +187,35 @@ fun NativeAuthScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                Modifier.size(106.dp).graphicsLayer {
+                Modifier.size(116.dp).graphicsLayer {
                     rotationY = tiltY * -0.7f
                     rotationX = tiltY * 0.25f
+                    scaleX = iconScale
+                    scaleY = iconScale
                     cameraDistance = 20f * density
-                    shadowElevation = 24.dp.toPx()
-                }.clip(RoundedCornerShape(30.dp)).background(
+                    shadowElevation = 28.dp.toPx()
+                    shape = RoundedCornerShape(34.dp)
+                }.background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(colors.primary, colors.tertiary, colors.primary.copy(alpha = 0.78f))
-                    )
-                ),
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFF1B8),
+                            androidx.compose.ui.graphics.Color(0xFFFFC52E),
+                            androidx.compose.ui.graphics.Color(0xFF9B5B08),
+                            androidx.compose.ui.graphics.Color(0xFFFFE69A)
+                        )
+                    ),
+                    RoundedCornerShape(34.dp)
+                ).padding(3.dp).background(
+                    androidx.compose.ui.graphics.Color(0xFF090704),
+                    RoundedCornerShape(31.dp)
+                ).padding(3.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("✦", style = MaterialTheme.typography.displayLarge, color = colors.onPrimary)
-                Text(
-                    "NEW STAR",
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                    color = colors.onPrimary
+                Image(
+                    bitmap = launcherIcon,
+                    contentDescription = "New Star original 3D app logo",
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(27.dp)),
+                    contentScale = ContentScale.Fit
                 )
             }
             Spacer(Modifier.height(18.dp))
