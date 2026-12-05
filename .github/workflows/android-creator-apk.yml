@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-star-creator-android-v3-${{ github.run_id }}
+  group: new-star-creator-android-v4-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
-          key: new-star-android-debug-keystore-v1
+          key: new-star-android-debug-keystore-v2
       - name: Ensure stable Android debug signing key
         shell: bash
         run: |
