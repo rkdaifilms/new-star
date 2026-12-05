@@ -6,6 +6,7 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -18,6 +19,22 @@ import java.util.UUID
  * no browser, WebView, Supabase OAuth redirect, or deployed website is opened.
  */
 object NativeGoogleOAuth {
+    private fun credentialFailure(error: GetCredentialException): IllegalStateException {
+        val detail = error.message.orEmpty()
+        val reauthFailed = detail.contains("reauth", ignoreCase = true) ||
+            detail.contains("account reauth failed", ignoreCase = true) ||
+            detail.contains("[16]")
+        val message = when {
+            reauthFailed ->
+                "Google account की दोबारा पुष्टि पूरी नहीं हुई ([16] Account reauth failed)। फोन की Settings में Google account खोलकर verification पूरी करें, फिर New Star में Continue with Google दोबारा दबाएँ।"
+            error is GetCredentialCancellationException ->
+                "Google Login रद्द हो गया। दोबारा कोशिश करने के लिए Continue with Google दबाएँ।"
+            else ->
+                "Google Login पूरा नहीं हो सका। Google Play Services, इंटरनेट और फोन में जोड़ा गया Google account जाँचकर फिर कोशिश करें।"
+        }
+        return IllegalStateException(message, error)
+    }
+
     /** Clear Google Credential Manager state when the user signs out of New Star. */
     suspend fun clearCredentialState(context: Context) {
         try {
@@ -61,6 +78,8 @@ object NativeGoogleOAuth {
                     .addCredentialOption(googleButtonOption)
                     .build()
             )
+        } catch (error: GetCredentialCancellationException) {
+            throw credentialFailure(error)
         } catch (_: NoCredentialException) {
             // Native account chooser fallback for devices without a ready button credential.
             val accountOption = GetGoogleIdOption.Builder()
@@ -75,21 +94,15 @@ object NativeGoogleOAuth {
                         .addCredentialOption(accountOption)
                         .build()
                 )
+            } catch (error: GetCredentialCancellationException) {
+                throw credentialFailure(error)
             } catch (error: GetCredentialException) {
-                throw IllegalStateException(
-                    "Google Credential Manager: ${error::class.java.simpleName}: " +
-                        (error.message?.takeIf { it.isNotBlank() }
-                            ?: "Google account नहीं चुना जा सका। Google Play Services और इंटरनेट जाँचें।"),
-                    error
-                )
+                throw credentialFailure(error)
             }
+        } catch (error: GetCredentialCancellationException) {
+            throw credentialFailure(error)
         } catch (error: GetCredentialException) {
-            throw IllegalStateException(
-                "Google Credential Manager: ${error::class.java.simpleName}: " +
-                    (error.message?.takeIf { it.isNotBlank() }
-                        ?: "Google sign-in पूरा नहीं हुआ। Google Play Services, डिवाइस पर Google account और इंटरनेट जाँचें।"),
-                error
-            )
+            throw credentialFailure(error)
         }
 
         val credential = response.credential
