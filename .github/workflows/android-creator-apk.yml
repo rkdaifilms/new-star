@@ -2,6 +2,11 @@ name: New Star Creator Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
   push:
     branches: [main]
     paths:
@@ -12,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-star-creator-android-v3-${{ github.ref }}
-  cancel-in-progress: true
+  group: new-star-creator-android-v4-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-creator-apk:
@@ -31,9 +36,34 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Restore stable Android debug signing key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: new-star-android-debug-keystore-v2
+      - name: Ensure stable Android debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -storetype JKS \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+      - name: Save stable Android debug signing key
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: new-star-android-debug-keystore-v2
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
         run: gradle -p android :app:assembleDebug --no-daemon --build-cache --parallel
       - name: Verify APK
         shell: bash
@@ -46,6 +76,7 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
+          "$APKSIGNER" verify --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           sha256sum "$APK" | tee new-star-android-apk-sha256.txt
       - name: Upload installable APK immediately after build
         if: success()
@@ -55,6 +86,7 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             new-star-android-apk-sha256.txt
+            new-star-android-signing-certificate.txt
           if-no-files-found: error
           retention-days: 30
       - name: Launch app on Android emulator and check for startup crash
