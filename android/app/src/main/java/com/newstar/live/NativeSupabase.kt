@@ -111,6 +111,13 @@ object NativeSessionStore {
         } catch (_: Exception) { null }
     }
 
+    fun clearPendingOAuth(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove("pending_oauth")
+            .apply()
+    }
+
     fun savePendingReferral(context: Context, referrerId: String) {
         require(referrerId.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
             "Referral ID अमान्य है।"
