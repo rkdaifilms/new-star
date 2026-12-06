@@ -66,9 +66,6 @@ jobs:
       # Keep APK assembly independent from Robolectric's external Maven downloads.
       # A dependency mirror outage must not prevent the Android startup smoke test.
       - name: Build installable APK
-        env:
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
-          GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_ANDROID_CLIENT_ID }}
         run: gradle -p android :app:assembleDebug --no-daemon --no-build-cache --no-parallel
       - name: Verify APK
         shell: bash
