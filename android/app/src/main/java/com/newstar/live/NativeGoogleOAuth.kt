@@ -266,16 +266,15 @@ object NativeGoogleOAuth {
                         requestCredential(manager, activity, accountSelectionRequest)
                     } catch (cancelled: GoogleAccountSelectionCancelledException) {
                         if (hasAccountReauthFailure(cancelled)) {
-                            // Android's documented Sign in with Google button flow is
-                            // the recovery path when an existing account requires re-auth.
-                            // Clear stale selection state, then make exactly one explicit
-                            // button-flow request; never loop or silently retry the same flow.
+                            // Android's dedicated Sign in with Google option is the
+                            // one-time recovery request when the selector reports re-auth.
+                            // Do not clear provider credential state here: that operation
+                            // belongs to an explicit app sign-out, not an authentication retry.
                             Log.w(
                                 TAG,
                                 "Account selector requires re-authentication; switching once to explicit Google button flow",
                                 cancelled
                             )
-                            clearCredentialState(activity)
                             stage = "Google sign-in button fallback after account re-authentication"
                             requestButtonFallback(manager, activity, explicitRequest, cancelled)
                         } else {
