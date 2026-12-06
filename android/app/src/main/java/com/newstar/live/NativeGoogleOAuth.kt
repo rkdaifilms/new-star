@@ -214,8 +214,23 @@ object NativeGoogleOAuth {
                         Log.i(TAG, "Opening all-account native Google selector")
                         requestCredential(manager, activity, accountSelectionRequest)
                     } catch (cancelled: GoogleAccountSelectionCancelledException) {
-                        // Do not automatically retry a provider-reported cancellation.
-                        throw cancelled
+                        if (hasAccountReauthFailure(cancelled)) {
+                            // Android's documented Sign in with Google button flow is
+                            // the recovery path when an existing account requires re-auth.
+                            // Clear stale selection state, then make exactly one explicit
+                            // button-flow request; never loop or silently retry the same flow.
+                            Log.w(
+                                TAG,
+                                "Account selector requires re-authentication; switching once to explicit Google button flow",
+                                cancelled
+                            )
+                            clearCredentialState(activity)
+                            stage = "Google sign-in button fallback after account re-authentication"
+                            requestButtonFallback(manager, activity, explicitRequest, cancelled)
+                        } else {
+                            // A genuine user cancellation must remain a cancellation.
+                            throw cancelled
+                        }
                     } catch (noCredential: NoCredentialException) {
                         Log.w(TAG, "No credential in Google bottom-sheet flow; opening button flow", noCredential)
                         stage = "Google sign-in button fallback"
@@ -254,18 +269,9 @@ object NativeGoogleOAuth {
             Log.i(TAG, "Google sign-in cancelled during " + stage)
             throw cancelled
         } catch (error: Exception) {
-            // Google Play services can leave a stale account-selection state after
-            // reporting "[16] Account reauth failed". Clear that provider state so
-            // the user's next explicit tap starts with a fresh authorization flow.
-            // Do not auto-retry a USER_CANCELED result behind the user's back.
-            if (hasAccountReauthFailure(error)) {
-                clearCredentialState(activity)
-                Log.w(TAG, "Cleared stale Google credential state after account re-auth failure", error)
-                throw IllegalStateException(
-                    "Google account re-authentication विफल हुई। Google credential state साफ़ कर दी गई है। कृपया Google Login बटन एक बार फिर दबाएँ।",
-                    error
-                )
-            }
+            // The account-selector [16] recovery is handled once by the explicit
+            // Sign in with Google button flow above. If that flow also fails, report
+            // its actual provider diagnostic instead of asking the user to tap forever.
             Log.e(TAG, "Google sign-in failed during " + stage + " (" + error.javaClass.simpleName + ")", error)
             val detail = error.message?.takeIf { it.isNotBlank() }
                 ?: "कोई अतिरिक्त error message उपलब्ध नहीं है।"
