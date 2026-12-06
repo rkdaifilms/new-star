@@ -504,6 +504,8 @@ fun NativeAuthScreen(
                                     val signedIn = onGoogleSignIn()
                                     NativeSessionStore.save(context, signedIn)
                                     onSignedIn(signedIn)
+                                } catch (cancelled: GoogleUserCancelledException) {
+                                    message = cancelled.message
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
