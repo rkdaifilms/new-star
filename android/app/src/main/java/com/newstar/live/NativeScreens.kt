@@ -43,7 +43,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -187,12 +187,15 @@ fun NativeAuthScreen(
             shadowElevation = 22.dp.toPx()
         }
         .pointerInput(Unit) {
-            detectDragGestures(
+            // Only horizontal swipes tilt the 3D card. Vertical gestures must
+            // remain available to the parent login column so every field and
+            // sign-in option can be reached on shorter phone displays.
+            detectHorizontalDragGestures(
                 onDragEnd = { tiltY = 0f },
                 onDragCancel = { tiltY = 0f }
-            ) { change, drag ->
+            ) { change, dragAmount ->
                 change.consume()
-                tiltY = (tiltY + drag.x * 0.12f).coerceIn(-10f, 10f)
+                tiltY = (tiltY + dragAmount * 0.12f).coerceIn(-10f, 10f)
             }
         }
 
