@@ -3,6 +3,8 @@ package com.newstar.live
 import android.app.Activity
 import android.content.Context
 import android.content.MutableContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.Credential
@@ -70,6 +72,37 @@ object NativeGoogleOAuth {
         return error.javaClass.simpleName + ": " + detail.take(240)
     }
 
+    /**
+     * Read the certificate that actually signed the installed APK. A configured
+     * SHA-1 string alone cannot prove that this installed build uses that key.
+     */
+    private fun actualSigningSha1(context: Context): String {
+        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNATURES
+            )
+        }
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageInfo.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.signatures
+        }
+        require(!signatures.isNullOrEmpty()) {
+            "Installed APK की signing certificate पढ़ी नहीं जा सकी।"
+        }
+        return MessageDigest.getInstance("SHA-1")
+            .digest(signatures.first().toByteArray())
+            .joinToString(":") { byte -> "%02X".format(byte) }
+    }
+
     private suspend fun requestButtonFallback(
         manager: CredentialManager,
         activity: Activity,
@@ -115,6 +148,15 @@ object NativeGoogleOAuth {
             ) {
                 "Google Android OAuth signing SHA-1 configuration अमान्य है।"
             }
+
+            val installedSha1 = actualSigningSha1(activity)
+            require(installedSha1.equals(BuildConfig.GOOGLE_ANDROID_SHA1, ignoreCase = true)) {
+                "इस installed APK का वास्तविक signing SHA-1 है: " + installedSha1 +
+                    "। Build configuration में है: " + BuildConfig.GOOGLE_ANDROID_SHA1 +
+                    "। Google Cloud के Android OAuth Client में package com.newstar.live के साथ " +
+                    "installed APK वाला वास्तविक SHA-1 दर्ज करें।"
+            }
+            Log.i(TAG, "Installed APK signing SHA-1 matches the configured Android OAuth certificate")
 
             val rawNonce = UUID.randomUUID().toString()
             val hashedNonce = MessageDigest.getInstance("SHA-256")
