@@ -64,24 +64,20 @@ object NativeGoogleOAuth {
                 manager.getCredential(context = activityContext, request = request).credential
             }
         } catch (providerCancelled: GetCredentialCancellationException) {
-            // Only a clearly user-initiated dismissal is treated as cancellation.
-            // Provider error [16] is a re-auth failure and gets one explicit-button
-            // recovery attempt; other provider cancellations are surfaced as errors.
-            when {
-                hasAccountReauthFailure(providerCancelled) -> throw GoogleReauthRequiredException(
-                    "Google account re-authentication आवश्यक है (" +
-                        describeFailure(providerCancelled) + ")।",
-                    providerCancelled
-                )
-                isUserCancellation(providerCancelled) -> throw GoogleUserCancelledException(
-                    "Google sign-in रद्द किया गया। आप Login स्क्रीन से फिर कोशिश कर सकते हैं।"
-                )
-                else -> throw GoogleSignInProviderException(
-                    "Google provider ने authorization पूरी नहीं की (" +
-                        describeFailure(providerCancelled) + ")।",
+            // Credential Manager represents user dismissal as a cancellation.
+            // Some Play Services builds also report account re-authentication
+            // failure as [16] through this same exception class. Keep both cases
+            // out of the raw provider-error UI and never launch another prompt here.
+            if (hasAccountReauthFailure(providerCancelled)) {
+                throw GoogleReauthRequiredException(
+                    "Google इस बार आपके खाते की पुष्टि पूरी नहीं कर सका। Login दोबारा शुरू करने से पहले " +
+                        "फोन में Google account और Google Play Services की स्थिति जाँचें, फिर Continue with Google दबाएँ।",
                     providerCancelled
                 )
             }
+            throw GoogleUserCancelledException(
+                "Google sign-in बंद कर दिया गया। जब तैयार हों, Continue with Google दबाकर फिर कोशिश करें।"
+            )
         }
     }
 
