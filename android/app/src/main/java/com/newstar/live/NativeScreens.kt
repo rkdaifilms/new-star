@@ -408,7 +408,7 @@ fun NativeAuthScreen(
                         shape = RoundedCornerShape(16.dp)
                     )
                     Button(
-                        enabled = !busy && email.contains("@") && password.length >= 6,
+                        enabled = !busy && email.trim().contains("@") && (if (signup) password.length >= 6 else password.isNotBlank()),
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(18.dp),
                         onClick = {
