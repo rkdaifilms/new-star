@@ -45,16 +45,49 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${ANDROID_KEYSTORE_BASE64:?Add the ANDROID_KEYSTORE_BASE64 repository secret before building.}"
-          : "${ANDROID_KEYSTORE_PASSWORD:?Add the ANDROID_KEYSTORE_PASSWORD repository secret before building.}"
-          : "${ANDROID_KEY_ALIAS:?Add the ANDROID_KEY_ALIAS repository secret before building.}"
-          : "${ANDROID_KEY_PASSWORD:?Add the ANDROID_KEY_PASSWORD repository secret before building.}"
+          stage="checking required signing secrets"
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing or empty repository secret: ${name}"
+              exit 1
+            fi
+          done
+
           KEYSTORE_PATH="$RUNNER_TEMP/new-star-signing.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          stage="decoding Base64 keystore"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64."
+            exit 1
+          fi
           chmod 600 "$KEYSTORE_PATH"
-          CERT_INFO="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS")"
-          SHA1="$(printf '%s\\n' "$CERT_INFO" | awk -F': ' '/SHA1:/{print $2; exit}')"
-          test -n "$SHA1"
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Decoded keystore file is empty."
+            exit 1
+          fi
+
+          stage="checking keystore format and store password"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>"$RUNNER_TEMP/keytool-store-error.txt"; then
+            echo "::error::Keystore could not be opened. Check that the Base64 secret contains the correct JKS/PKCS12 keystore and that ANDROID_KEYSTORE_PASSWORD is the store password."
+            sed -E 's/(password|storepass)[^:]*:.*/\1: [REDACTED]/I' "$RUNNER_TEMP/keytool-store-error.txt" | tail -n 5
+            exit 1
+          fi
+
+          stage="checking key alias"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/keytool-alias-error.txt"; then
+            echo "::error::ANDROID_KEY_ALIAS was not found in the keystore, or the keystore could not be read with the supplied store password. Check the alias value."
+            sed -E 's/(password|storepass)[^:]*:.*/\1: [REDACTED]/I' "$RUNNER_TEMP/keytool-alias-error.txt" | tail -n 5
+            exit 1
+          fi
+
+          stage="reading certificate SHA-1"
+          CERT_INFO="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>"$RUNNER_TEMP/keytool-detail-error.txt")"
+          SHA1="$(printf '%s\n' "$CERT_INFO" | awk -F': ' '/SHA1:/{print $2; exit}')"
+          if [[ -z "$SHA1" ]]; then
+            echo "::error::Keystore and alias were readable, but the workflow could not extract SHA-1 from keytool output."
+            echo "keytool certificate output format may differ from the expected SHA1: field."
+            exit 1
+          fi
+
           {
             echo "ANDROID_KEYSTORE_FILE=$KEYSTORE_PATH"
             echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
@@ -62,7 +95,7 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
             echo "ANDROID_SIGNING_SHA1=$SHA1"
           } >> "$GITHUB_ENV"
-          echo "Configured Android signing SHA-1: $SHA1"
+          echo "Signing keystore checks passed. Certificate SHA-1: $SHA1"
       - name: Build installable APK
         env:
           # Optional overrides from repository Actions Variables/Secrets.
