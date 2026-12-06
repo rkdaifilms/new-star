@@ -247,7 +247,24 @@ object NativeGoogleOAuth {
                         } catch (noCredential: NoCredentialException) {
                             Log.i(TAG, "No previously authorized account; retrying with all device accounts", noCredential)
                             stage = "Google all-account selection"
-                            requestCredential(manager, activity, allAccountsRequest)
+                            try {
+                                requestCredential(manager, activity, allAccountsRequest)
+                            } catch (allAccountsUnavailable: NoCredentialException) {
+                                // The all-account selector can also return NoCredentialException
+                                // on devices where Credential Manager cannot expose an account
+                                // credential. Surface the explicit Google button instead of
+                                // ending the flow with a generic error.
+                                Log.w(
+                                    TAG,
+                                    "No credential returned for any device account; requiring explicit Google sign-in",
+                                    allAccountsUnavailable
+                                )
+                                throw GoogleReauthRequiredException(
+                                    "Google के सभी device-account विकल्पों से credential नहीं मिला। " +
+                                        "नीचे दिए गए अलग “Sign in with Google” बटन को दबाएँ।",
+                                    allAccountsUnavailable
+                                )
+                            }
                         }
                     }
                 }
