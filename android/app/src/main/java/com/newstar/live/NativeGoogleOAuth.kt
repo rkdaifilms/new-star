@@ -48,10 +48,7 @@ object NativeGoogleOAuth {
                 manager.getCredential(context = activity, request = request).credential
             }
         } catch (providerCancelled: GetCredentialCancellationException) {
-            // Do not turn a provider-side cancellation into coroutine cancellation:
-            // the login UI intentionally suppresses coroutine cancellation messages.
-            // Keep this as a visible authentication error so account-selection failures
-            // are diagnosable instead of silently returning to the login screen.
+            // Preserve cancellation as a distinct outcome; never silently open a second picker.
             throw GoogleAccountSelectionCancelledException(
                 "Google account selection पूरा नहीं हुआ। Google Play Services में account चुनकर फिर कोशिश करें।",
                 providerCancelled
@@ -75,17 +72,8 @@ object NativeGoogleOAuth {
 
             val manager = CredentialManager.create(activity)
 
-            // This is the request intended for a visible, user-initiated
-            // "Sign in with Google" button.
-            val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
-                .setNonce(hashedNonce)
-                .build()
-            val explicitRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(explicitOption)
-                .build()
-
-            // If the explicit provider cannot return a credential, use the
-            // standard Google ID option with all device accounts enabled.
+            // Prefer the standard Google ID option: it explicitly allows all device
+            // accounts, including accounts that have not authorized this app before.
             val accountSelectionOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
                 .setServerClientId(webClientId)
@@ -95,33 +83,40 @@ object NativeGoogleOAuth {
                 .addCredentialOption(accountSelectionOption)
                 .build()
 
-            stage = "Google sign-in button"
+            // Keep the dedicated Google button flow as a fallback if the standard
+            // account selector cannot provide a credential on this device.
+            val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            val explicitRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(explicitOption)
+                .build()
+
+            stage = "Google account selection"
             val credential = try {
                 withTimeout(120_000L) {
                     try {
-                        Log.i("NewStarGoogleAuth", "Opening explicit native Google sign-in")
-                        requestCredential(manager, activity, explicitRequest)
+                        Log.i("NewStarGoogleAuth", "Opening all-account native Google selector")
+                        requestCredential(manager, activity, accountSelectionRequest)
                     } catch (cancelled: GoogleAccountSelectionCancelledException) {
-                        // A deliberate user cancellation must not silently reopen another picker.
+                        // A real user cancellation should not trigger another picker.
                         throw cancelled
                     } catch (noCredential: NoCredentialException) {
                         Log.w(
                             "NewStarGoogleAuth",
-                            "Explicit Google sign-in returned no credential; trying all-account selection",
+                            "Standard Google selector returned no credential; trying Google button flow",
                             noCredential
                         )
-                        stage = "Google account selection fallback"
-                        requestCredential(manager, activity, accountSelectionRequest)
+                        stage = "Google sign-in button fallback"
+                        requestCredential(manager, activity, explicitRequest)
                     } catch (providerError: GetCredentialException) {
-                        // Credential Manager can fail the explicit button flow for provider/config
-                        // reasons other than NoCredentialException. Try the standard account picker.
                         Log.w(
                             "NewStarGoogleAuth",
-                            "Explicit Google sign-in provider failed; trying all-account selection",
+                            "Standard Google selector failed; trying Google button flow",
                             providerError
                         )
-                        stage = "Google account selection fallback"
-                        requestCredential(manager, activity, accountSelectionRequest)
+                        stage = "Google sign-in button fallback"
+                        requestCredential(manager, activity, explicitRequest)
                     }
                 }
             } catch (timeout: TimeoutCancellationException) {
