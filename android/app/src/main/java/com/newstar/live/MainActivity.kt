@@ -2629,7 +2629,7 @@ private fun NativeVideoCard(
     onOpenCreator: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    // Share using New Star's native deep link; no Vercel/Netlify web deployment is required.
+    // Share using New Star's native application deep link.
     val shareUrl = remember(video.id) {
         Uri.Builder().scheme("com.newstar.live").authority("video")
             .appendPath(video.id).build().toString()
