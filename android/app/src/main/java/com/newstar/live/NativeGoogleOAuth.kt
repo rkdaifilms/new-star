@@ -135,6 +135,17 @@ object NativeGoogleOAuth {
         }
     }
 
+    private fun hasAccountReauthFailure(error: Throwable): Boolean {
+        var current: Throwable? = error
+        repeat(5) {
+            val cause = current ?: return false
+            val message = cause.message.orEmpty()
+            if (message.contains("[16] Account reauth failed", ignoreCase = true)) return true
+            current = cause.cause
+        }
+        return false
+    }
+
     suspend fun signIn(activity: Activity): NativeSession {
         var stage = "configuration"
         Log.i(TAG, "Native Google sign-in started")
@@ -243,6 +254,18 @@ object NativeGoogleOAuth {
             Log.i(TAG, "Google sign-in cancelled during " + stage)
             throw cancelled
         } catch (error: Exception) {
+            // Google Play services can leave a stale account-selection state after
+            // reporting "[16] Account reauth failed". Clear that provider state so
+            // the user's next explicit tap starts with a fresh authorization flow.
+            // Do not auto-retry a USER_CANCELED result behind the user's back.
+            if (hasAccountReauthFailure(error)) {
+                clearCredentialState(activity)
+                Log.w(TAG, "Cleared stale Google credential state after account re-auth failure", error)
+                throw IllegalStateException(
+                    "Google account re-authentication विफल हुई। Google credential state साफ़ कर दी गई है। कृपया Google Login बटन एक बार फिर दबाएँ।",
+                    error
+                )
+            }
             Log.e(TAG, "Google sign-in failed during " + stage + " (" + error.javaClass.simpleName + ")", error)
             val detail = error.message?.takeIf { it.isNotBlank() }
                 ?: "कोई अतिरिक्त error message उपलब्ध नहीं है।"
