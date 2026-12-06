@@ -69,8 +69,8 @@ jobs:
         env:
           # Read existing repository Actions Variables first, then Secrets.
           # Values are never printed to the workflow log.
-          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
-          GOOGLE_ANDROID_CLIENT_ID: ${{ vars.GOOGLE_ANDROID_CLIENT_ID || secrets.GOOGLE_ANDROID_CLIENT_ID }}
+          GOOGLE_WEB_CLIENT_ID: 547321351758-rf4artjlkrq6t258h352uktf3bch44dk.apps.googleusercontent.com
+          GOOGLE_ANDROID_CLIENT_ID: 547321351758-dcu9jevcs9hgr1s97flv52dpv2fgj1d2.apps.googleusercontent.com
         run: |
           set -euo pipefail
           test -n "$GOOGLE_WEB_CLIENT_ID" || { echo "Missing GOOGLE_WEB_CLIENT_ID in repository Actions Variables or Secrets."; exit 1; }
