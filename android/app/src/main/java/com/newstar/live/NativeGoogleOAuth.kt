@@ -8,6 +8,7 @@ import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -22,6 +23,11 @@ import kotlinx.coroutines.withTimeout
  * Google returns an ID token through Credential Manager; Supabase validates it
  * and issues the app session. No browser, WebView, or deployed website is opened.
  */
+private class GoogleAccountSelectionCancelledException(
+    message: String,
+    cause: Throwable
+) : Exception(message, cause)
+
 object NativeGoogleOAuth {
     suspend fun clearCredentialState(context: Context) {
         try {
@@ -46,7 +52,7 @@ object NativeGoogleOAuth {
             // the login UI intentionally suppresses coroutine cancellation messages.
             // Keep this as a visible authentication error so account-selection failures
             // are diagnosable instead of silently returning to the login screen.
-            throw IllegalStateException(
+            throw GoogleAccountSelectionCancelledException(
                 "Google account selection पूरा नहीं हुआ। Google Play Services में account चुनकर फिर कोशिश करें।",
                 providerCancelled
             )
@@ -95,11 +101,24 @@ object NativeGoogleOAuth {
                     try {
                         Log.i("NewStarGoogleAuth", "Opening explicit native Google sign-in")
                         requestCredential(manager, activity, explicitRequest)
+                    } catch (cancelled: GoogleAccountSelectionCancelledException) {
+                        // A deliberate user cancellation must not silently reopen another picker.
+                        throw cancelled
                     } catch (noCredential: NoCredentialException) {
                         Log.w(
                             "NewStarGoogleAuth",
                             "Explicit Google sign-in returned no credential; trying all-account selection",
                             noCredential
+                        )
+                        stage = "Google account selection fallback"
+                        requestCredential(manager, activity, accountSelectionRequest)
+                    } catch (providerError: GetCredentialException) {
+                        // Credential Manager can fail the explicit button flow for provider/config
+                        // reasons other than NoCredentialException. Try the standard account picker.
+                        Log.w(
+                            "NewStarGoogleAuth",
+                            "Explicit Google sign-in provider failed; trying all-account selection",
+                            providerError
                         )
                         stage = "Google account selection fallback"
                         requestCredential(manager, activity, accountSelectionRequest)
