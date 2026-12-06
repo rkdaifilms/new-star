@@ -9,55 +9,56 @@ import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.UUID
 
 /**
  * Native Android Google OAuth using Supabase Authorization Code + PKCE.
- *
- * Google authentication is presented in the system browser Custom Tab, then
- * Supabase redirects directly to the New Star app deep link. No WebView,
- * Credential Manager ID-token request, or deployed New Star website is used.
+ * Google is shown in the system browser Custom Tab and returns to this app
+ * through com.newstar.live://auth/callback. No WebView or deployed website.
  */
 object NativeGoogleOAuth {
     private const val TAG = "NewStarGoogleAuth"
     private const val REDIRECT_URI = "com.newstar.live://auth/callback"
 
-    private fun randomUrlSafe(bytes: Int): String {
-        val value = ByteArray(bytes)
-        SecureRandom().nextBytes(value)
+    private fun randomVerifier(): String {
+        val bytes = ByteArray(32).also(SecureRandom()::nextBytes)
         return Base64.encodeToString(
-            value,
+            bytes,
             Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
         )
     }
 
     fun launch(activity: Activity) {
-        val verifier = randomUrlSafe(32)
-        val state = randomUrlSafe(32)
+        val verifier = randomVerifier()
         val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+            MessageDigest.getInstance("SHA-256")
+                .digest(verifier.toByteArray(Charsets.US_ASCII)),
             Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
         )
+        val state = UUID.randomUUID().toString()
 
-        // Persist the one-time verifier and CSRF state before leaving the app.
+        // Supabase returns the state embedded in redirect_to to the app callback.
         NativeSessionStore.savePendingOAuth(activity, state, verifier)
-
-        val authorizeUri = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
+        val redirect = Uri.parse(REDIRECT_URI).buildUpon()
+            .appendQueryParameter("state", state)
+            .build()
+        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
             .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", REDIRECT_URI)
+            .appendQueryParameter("redirect_to", redirect.toString())
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("state", state)
+            .appendQueryParameter("prompt", "select_account")
             .build()
 
         try {
             CustomTabsIntent.Builder()
                 .setShowTitle(true)
                 .build()
-                .launchUrl(activity, authorizeUri)
+                .launchUrl(activity, authorize)
             Log.i(TAG, "Supabase Google OAuth PKCE flow launched")
         } catch (customTabError: Exception) {
             try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, authorizeUri))
+                activity.startActivity(Intent(Intent.ACTION_VIEW, authorize))
                 Log.i(TAG, "Supabase Google OAuth launched in the system browser")
             } catch (browserError: Exception) {
                 NativeSessionStore.clearPendingOAuth(activity)
@@ -70,12 +71,9 @@ object NativeGoogleOAuth {
         }
     }
 
-    /**
-     * Kept as a no-op for existing logout/session-cleanup call sites.
-     * Browser-based OAuth has no Credential Manager state to clear.
-     */
+    // Retained for existing logout/session-cleanup call sites; PKCE has no
+    // Credential Manager state to clear.
     suspend fun clearCredentialState(context: Context) {
-        // Intentionally empty: Google OAuth state is one-time PKCE data
-        // stored in NativeSessionStore and consumed by the deep-link callback.
+        // No-op by design.
     }
 }
