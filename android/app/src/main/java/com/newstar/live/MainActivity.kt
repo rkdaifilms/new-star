@@ -447,7 +447,7 @@ private fun NativeApp(
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
     referralId: String?,
-    onGoogleSignIn: suspend () -> NativeSession,
+    onGoogleSignIn: suspend (explicitButtonFlow: Boolean) -> NativeSession,
     gamingRoomId: String?,
     onStartGaming: (NativeSession, String) -> Unit,
     onStopGaming: (NativeSession) -> Unit
