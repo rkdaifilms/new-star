@@ -2,316 +2,80 @@ package com.newstar.live
 
 import android.app.Activity
 import android.content.Context
-import android.content.MutableContextWrapper
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.util.Base64
 import android.util.Log
-import androidx.credentials.ClearCredentialStateRequest
-import androidx.credentials.Credential
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import androidx.browser.customtabs.CustomTabsIntent
 import java.security.MessageDigest
-import java.util.UUID
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import java.security.SecureRandom
 
 /**
- * Native Android Google sign-in.
- * Google returns an ID token through Credential Manager; Supabase validates it
- * and issues the app session. No browser, WebView, or deployed website is opened.
+ * Native Android Google OAuth using Supabase Authorization Code + PKCE.
+ *
+ * Google authentication is presented in the system browser Custom Tab, then
+ * Supabase redirects directly to the New Star app deep link. No WebView,
+ * Credential Manager ID-token request, or deployed New Star website is used.
  */
-internal class GoogleReauthRequiredException(
-    message: String,
-    cause: Throwable
-) : Exception(message, cause)
-
-internal class GoogleUserCancelledException(message: String) : Exception(message)
-
-internal class GoogleSignInProviderException(
-    message: String,
-    cause: Throwable
-) : Exception(message, cause)
-
 object NativeGoogleOAuth {
     private const val TAG = "NewStarGoogleAuth"
-    private val CLIENT_ID_PATTERN =
-        Regex("^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$")
+    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
 
-    suspend fun clearCredentialState(context: Context) {
-        try {
-            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-        } catch (error: Exception) {
-            // Sign-out must still complete when Play Services cannot clear provider state.
-            Log.w(TAG, "Credential state cleanup was skipped", error)
-        }
+    private fun randomUrlSafe(bytes: Int): String {
+        val value = ByteArray(bytes)
+        SecureRandom().nextBytes(value)
+        return Base64.encodeToString(
+            value,
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
     }
 
-    private suspend fun requestCredential(
-        manager: CredentialManager,
-        activityContext: Context,
-        request: GetCredentialRequest
-    ): Credential {
-        return try {
-            // Google recommends a MutableContextWrapper around the foreground Activity.
-            // Credential Manager can update the wrapped Activity when configuration
-            // changes occur while its account-selection UI is active.
-            withTimeout(60_000L) {
-                manager.getCredential(context = activityContext, request = request).credential
-            }
-        } catch (providerCancelled: GetCredentialCancellationException) {
-            // Credential Manager represents user dismissal as a cancellation.
-            // Some Play Services builds also report account re-authentication
-            // failure as [16] through this same exception class. Keep both cases
-            // out of the raw provider-error UI and never launch another prompt here.
-            if (hasAccountReauthFailure(providerCancelled)) {
-                throw GoogleReauthRequiredException(
-                    "Google इस बार आपके खाते की पुष्टि पूरी नहीं कर सका। Login दोबारा शुरू करने से पहले " +
-                        "फोन में Google account और Google Play Services की स्थिति जाँचें, फिर Continue with Google दबाएँ।",
-                    providerCancelled
+    fun launch(activity: Activity) {
+        val verifier = randomUrlSafe(32)
+        val state = randomUrlSafe(32)
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        )
+
+        // Persist the one-time verifier and CSRF state before leaving the app.
+        NativeSessionStore.savePendingOAuth(activity, state, verifier)
+
+        val authorizeUri = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
+            .appendQueryParameter("provider", "google")
+            .appendQueryParameter("redirect_to", REDIRECT_URI)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "s256")
+            .appendQueryParameter("state", state)
+            .build()
+
+        try {
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(activity, authorizeUri)
+            Log.i(TAG, "Supabase Google OAuth PKCE flow launched")
+        } catch (customTabError: Exception) {
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, authorizeUri))
+                Log.i(TAG, "Supabase Google OAuth launched in the system browser")
+            } catch (browserError: Exception) {
+                NativeSessionStore.clearPendingOAuth(activity)
+                Log.e(TAG, "No browser is available for Google OAuth", browserError)
+                throw IllegalStateException(
+                    "Google Login खोलने के लिए फोन में browser उपलब्ध नहीं है।",
+                    browserError
                 )
             }
-            throw GoogleUserCancelledException(
-                "Google sign-in बंद कर दिया गया। जब तैयार हों, Continue with Google दबाकर फिर कोशिश करें।"
-            )
         }
-    }
-
-    private fun describeFailure(error: Throwable): String {
-        // Keep the provider's underlying cause visible in the UI diagnostic. The
-        // previous message only showed our wrapper exception and hid the real reason.
-        val parts = mutableListOf<String>()
-        var current: Throwable? = error
-        repeat(3) {
-            val cause = current ?: return@repeat
-            val detail = cause.message?.takeIf { it.isNotBlank() }
-            parts += cause.javaClass.simpleName +
-                (detail?.let { ": " + it.take(240) } ?: "")
-            current = cause.cause
-        }
-        return parts.joinToString(" <- ").take(700)
-            .ifBlank { "provider ने अतिरिक्त विवरण नहीं दिया" }
     }
 
     /**
-     * Read the certificate that actually signed the installed APK. A configured
-     * SHA-1 string alone cannot prove that this installed build uses that key.
+     * Kept as a no-op for existing logout/session-cleanup call sites.
+     * Browser-based OAuth has no Credential Manager state to clear.
      */
-    private fun actualSigningSha1(context: Context): String {
-        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.GET_SIGNING_CERTIFICATES
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.GET_SIGNATURES
-            )
-        }
-        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            packageInfo.signingInfo?.apkContentsSigners
-        } else {
-            @Suppress("DEPRECATION")
-            packageInfo.signatures
-        }
-        require(!signatures.isNullOrEmpty()) {
-            "Installed APK की signing certificate पढ़ी नहीं जा सकी।"
-        }
-        return MessageDigest.getInstance("SHA-1")
-            .digest(signatures.first().toByteArray())
-            .joinToString(":") { byte -> "%02X".format(byte) }
-    }
-
-    private fun isUserCancellation(error: Throwable): Boolean {
-        var current: Throwable? = error
-        repeat(4) {
-            val cause = current ?: return false
-            val message = cause.message.orEmpty().lowercase()
-            if (
-                message.contains("user canceled") ||
-                message.contains("user cancelled") ||
-                message.contains("user_canceled") ||
-                message.contains("cancelled by user") ||
-                message.contains("canceled by user") ||
-                message.contains("user dismissed")
-            ) return true
-            current = cause.cause
-        }
-        return false
-    }
-
-    private fun hasAccountReauthFailure(error: Throwable): Boolean {
-        var current: Throwable? = error
-        repeat(5) {
-            val cause = current ?: return false
-            val message = cause.message.orEmpty()
-            if (message.contains("[16] Account reauth failed", ignoreCase = true)) return true
-            current = cause.cause
-        }
-        return false
-    }
-
-    suspend fun signIn(
-        activity: Activity,
-        explicitButtonFlow: Boolean = false
-    ): NativeSession {
-        var stage = "configuration"
-        Log.i(TAG, "Native Google sign-in started")
-        return try {
-            val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID.trim()
-            val androidClientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID.trim()
-            require(CLIENT_ID_PATTERN.matches(webClientId)) {
-                "Google Web Client ID सेट नहीं है या गलत है।"
-            }
-            require(CLIENT_ID_PATTERN.matches(androidClientId)) {
-                "Google Android OAuth Client ID build configuration में नहीं मिला।"
-            }
-            require(webClientId.substringBefore('-') == androidClientId.substringBefore('-')) {
-                "Google Web और Android OAuth Client IDs अलग Google Cloud projects के हैं।"
-            }
-            require(BuildConfig.GOOGLE_ANDROID_PACKAGE == BuildConfig.APPLICATION_ID) {
-                "Google Android OAuth package ID ऐप के package से मेल नहीं खाता।"
-            }
-            require(
-                Regex("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){19}$")
-                    .matches(BuildConfig.GOOGLE_ANDROID_SHA1)
-            ) {
-                "Google Android OAuth signing SHA-1 configuration अमान्य है।"
-            }
-
-            val installedSha1 = actualSigningSha1(activity)
-            require(installedSha1.equals(BuildConfig.GOOGLE_ANDROID_SHA1, ignoreCase = true)) {
-                "इस installed APK का वास्तविक signing SHA-1 है: " + installedSha1 +
-                    "। Build configuration में है: " + BuildConfig.GOOGLE_ANDROID_SHA1 +
-                    "। Google Cloud के Android OAuth Client में package com.newstar.live के साथ " +
-                    "installed APK वाला वास्तविक SHA-1 दर्ज करें।"
-            }
-            Log.i(TAG, "Installed APK signing SHA-1 matches the configured Android OAuth certificate")
-
-            val rawNonce = UUID.randomUUID().toString()
-            val hashedNonce = MessageDigest.getInstance("SHA-256")
-                .digest(rawNonce.toByteArray(Charsets.UTF_8))
-                .joinToString("") { byte -> "%02x".format(byte) }
-
-            val manager = CredentialManager.create(activity)
-            // Use the Activity-backed mutable wrapper recommended by Google's
-            // Credential Manager guidance for account UI and Activity recreation.
-            val credentialUiContext = MutableContextWrapper(activity)
-
-            // Follow Google's recommended sequence: first look for accounts already
-            // authorized for this app, then broaden to all device accounts only when
-            // the authorized-account request returns NoCredentialException.
-            val authorizedAccountsOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(true)
-                .setServerClientId(webClientId)
-                .setNonce(hashedNonce)
-                .build()
-            val authorizedAccountsRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(authorizedAccountsOption)
-                .build()
-
-            val allAccountsOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(webClientId)
-                .setNonce(hashedNonce)
-                .build()
-            val allAccountsRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(allAccountsOption)
-                .build()
-
-            // This request is used only after the user explicitly taps the separate
-            // "Sign in with Google" button shown when re-authentication is required.
-            val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
-                .setNonce(hashedNonce)
-                .build()
-            val explicitRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(explicitOption)
-                .build()
-
-            stage = if (explicitButtonFlow) "Google sign-in button" else "Google authorized-account selection"
-            val credential = try {
-                withTimeout(120_000L) {
-                    if (explicitButtonFlow) {
-                        Log.i(TAG, "Opening explicit Sign in with Google button flow after user action")
-                        requestCredential(manager, credentialUiContext, explicitRequest)
-                    } else {
-                        try {
-                            Log.i(TAG, "Opening authorized-account native Google selector")
-                            requestCredential(manager, credentialUiContext, authorizedAccountsRequest)
-                        } catch (noCredential: NoCredentialException) {
-                            Log.i(TAG, "No previously authorized account; retrying with all device accounts", noCredential)
-                            stage = "Google all-account selection"
-                            try {
-                                requestCredential(manager, credentialUiContext, allAccountsRequest)
-                            } catch (allAccountsUnavailable: NoCredentialException) {
-                                // The all-account selector can also return NoCredentialException
-                                // on devices where Credential Manager cannot expose an account
-                                // credential. Surface the explicit Google button instead of
-                                // ending the flow with a generic error.
-                                Log.w(
-                                    TAG,
-                                    "No credential returned for any device account; requiring explicit Google sign-in",
-                                    allAccountsUnavailable
-                                )
-                                throw GoogleReauthRequiredException(
-                                    "Google के सभी device-account विकल्पों से credential नहीं मिला। " +
-                                        "नीचे दिए गए अलग “Sign in with Google” बटन को दबाएँ।",
-                                    allAccountsUnavailable
-                                )
-                            }
-                        }
-                    }
-                }
-            } catch (timeout: TimeoutCancellationException) {
-                throw IllegalStateException(
-                    "Google account picker ने 2 मिनट में जवाब नहीं दिया। इंटरनेट और Google Play Services जाँचें।",
-                    timeout
-                )
-            }
-
-            stage = "Google ID token parsing"
-            Log.i(TAG, "Google credential returned; parsing ID token")
-            require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                "Google ने मान्य ID Token नहीं लौटाया।"
-            }
-            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-            require(googleCredential.idToken.isNotBlank()) { "Google ID Token खाली मिला।" }
-
-            stage = "Supabase token verification"
-            Log.i(TAG, "Sending Google ID token to Supabase Auth; token is not logged")
-            val session = NativeSupabase.signInWithGoogleIdToken(
-                context = activity,
-                idToken = googleCredential.idToken,
-                nonce = rawNonce
-            )
-            Log.i(TAG, "Supabase Google authentication succeeded")
-            session
-        } catch (cancelled: GoogleUserCancelledException) {
-            Log.i(TAG, "Google sign-in dismissed by user during " + stage)
-            throw cancelled
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            Log.i(TAG, "Google sign-in cancelled during " + stage)
-            throw cancelled
-        } catch (reauth: GoogleReauthRequiredException) {
-            Log.w(TAG, "Google account requires explicit re-authentication during " + stage, reauth)
-            throw reauth
-        } catch (providerFailure: GoogleSignInProviderException) {
-            Log.e(TAG, "Google sign-in provider failure during " + stage, providerFailure)
-            throw providerFailure
-        } catch (error: Exception) {
-            Log.e(TAG, "Google sign-in failed during " + stage + " (" + error.javaClass.simpleName + ")", error)
-            val detail = error.message?.takeIf { it.isNotBlank() }
-                ?: "कोई अतिरिक्त error message उपलब्ध नहीं है।"
-            throw IllegalStateException(
-                "Google Login " + stage + " पर रुक गया (" + error.javaClass.simpleName + "): " + detail,
-                error
-            )
-        }
+    suspend fun clearCredentialState(context: Context) {
+        // Intentionally empty: Google OAuth state is one-time PKCE data
+        // stored in NativeSessionStore and consumed by the deep-link callback.
     }
 }
