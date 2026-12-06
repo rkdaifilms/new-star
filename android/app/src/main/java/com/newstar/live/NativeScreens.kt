@@ -124,7 +124,7 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: suspend (explicitButtonFlow: Boolean) -> NativeSession,
+    onGoogleSignIn: () -> Unit,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
@@ -133,41 +133,18 @@ fun NativeAuthScreen(
     var signup by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var showExplicitGoogleButton by remember { mutableStateOf(false) }
+
     var passwordVisible by remember { mutableStateOf(false) }
     var tiltY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
-    val launchGoogleSignIn: (Boolean) -> Unit = { explicit ->
-        if (!busy) {
-            busy = true
-            message = ""
-            if (!explicit) showExplicitGoogleButton = false
-            scope.launch {
-                try {
-                    val signedIn = onGoogleSignIn(explicit)
-                    NativeSessionStore.save(context, signedIn)
-                    showExplicitGoogleButton = false
-                    onSignedIn(signedIn)
-                } catch (reauth: GoogleReauthRequiredException) {
-                    if (!explicit) {
-                        showExplicitGoogleButton = true
-                        message = "Google खाते को दोबारा सत्यापित करना जरूरी है। नीचे दिए गए अलग “Sign in with Google” बटन को दबाएँ।"
-                    } else {
-                        message = reauth.message ?: "Google account re-authentication पूरी नहीं हुई।"
-                    }
-                } catch (cancelled: GoogleUserCancelledException) {
-                    message = cancelled.message ?: "Google sign-in रद्द किया गया। Login स्क्रीन से फिर कोशिश करें।"
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    android.util.Log.e("NewStarAuth", "Native Google sign-in failed", error)
-                    message = error.message ?: "Google Login नहीं हो सका।"
-                } finally {
-                    busy = false
-                }
-            }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) busy = false
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val entranceScale = remember { androidx.compose.animation.core.Animatable(0.88f) }
     val entranceAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -527,11 +504,19 @@ fun NativeAuthScreen(
                         Text("  OR  ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
                     }
-                    // Use Google's dedicated Sign in with Google button flow directly.
-                    // Google's guidance notes that the account sheet excludes accounts
-                    // requiring re-authentication, while this explicit flow supports them.
                     OutlinedButton(
-                        onClick = { launchGoogleSignIn(true) },
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                message = "Google Login जारी है। Google खाते से पुष्टि करके वापस New Star पर आएँ।"
+                                try {
+                                    onGoogleSignIn()
+                                } catch (error: Exception) {
+                                    busy = false
+                                    message = error.message ?: "Google Login नहीं खुल सका।"
+                                }
+                            }
+                        },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(18.dp)
