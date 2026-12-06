@@ -10,7 +10,6 @@ import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -25,7 +24,7 @@ import kotlinx.coroutines.withTimeout
  * Google returns an ID token through Credential Manager; Supabase validates it
  * and issues the app session. No browser, WebView, or deployed website is opened.
  */
-private class GoogleAccountSelectionCancelledException(
+internal class GoogleReauthRequiredException(
     message: String,
     cause: Throwable
 ) : Exception(message, cause)
@@ -68,8 +67,8 @@ object NativeGoogleOAuth {
             // Provider error [16] is a re-auth failure and gets one explicit-button
             // recovery attempt; other provider cancellations are surfaced as errors.
             when {
-                hasAccountReauthFailure(providerCancelled) -> throw GoogleAccountSelectionCancelledException(
-                    "Google account re-authentication विफल हुई (" +
+                hasAccountReauthFailure(providerCancelled) -> throw GoogleReauthRequiredException(
+                    "Google account re-authentication आवश्यक है (" +
                         describeFailure(providerCancelled) + ")।",
                     providerCancelled
                 )
@@ -132,42 +131,6 @@ object NativeGoogleOAuth {
             .joinToString(":") { byte -> "%02X".format(byte) }
     }
 
-    private suspend fun requestButtonFallback(
-        manager: CredentialManager,
-        activity: Activity,
-        request: GetCredentialRequest,
-        firstFailure: Exception
-    ): Credential {
-        return try {
-            requestCredential(manager, activity, request)
-        } catch (cancelled: GoogleUserCancelledException) {
-            // Do not reopen another Google prompt after the user dismisses it.
-            throw cancelled
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (buttonFailure: Exception) {
-            buttonFailure.addSuppressed(firstFailure)
-            if (hasAccountReauthFailure(buttonFailure)) {
-                throw GoogleSignInProviderException(
-                    "Google account selector और native Google button fallback दोनों पूरे नहीं हुए। " +
-                        "इस APK की वास्तविक signing certificate पहले ही स्थानीय जाँच में build SHA-1 से match हुई: " +
-                        BuildConfig.GOOGLE_ANDROID_SHA1 + "। Google Cloud Android OAuth Client में package " +
-                        "com.newstar.live के साथ यही exact SHA-1 होना चाहिए; Credential Manager का serverClientId " +
-                        "Web Client ID ही होना चाहिए। पहला प्रयास: " + describeFailure(firstFailure) +
-                        "। दूसरा प्रयास: " + describeFailure(buttonFailure) +
-                        "। Google ID token नहीं मिला, इसलिए Supabase तक ID-token अनुरोध नहीं पहुँचा।",
-                    buttonFailure
-                )
-            }
-            throw GoogleSignInProviderException(
-                "Google account selector विफल हुआ (" + describeFailure(firstFailure) + ")। " +
-                    "Google button flow विफल हुआ (" + describeFailure(buttonFailure) + ")। " +
-                    "Supabase तक ID token नहीं पहुँचा।",
-                buttonFailure
-            )
-        }
-    }
-
     private fun isUserCancellation(error: Throwable): Boolean {
         var current: Throwable? = error
         repeat(4) {
@@ -197,7 +160,10 @@ object NativeGoogleOAuth {
         return false
     }
 
-    suspend fun signIn(activity: Activity): NativeSession {
+    suspend fun signIn(
+        activity: Activity,
+        explicitButtonFlow: Boolean = false
+    ): NativeSession {
         var stage = "configuration"
         Log.i(TAG, "Native Google sign-in started")
         return try {
@@ -238,19 +204,29 @@ object NativeGoogleOAuth {
 
             val manager = CredentialManager.create(activity)
 
-            // The bottom-sheet flow allows all device accounts, including accounts
-            // that have not authorized this app before.
-            val accountSelectionOption = GetGoogleIdOption.Builder()
+            // Follow Google's recommended sequence: first look for accounts already
+            // authorized for this app, then broaden to all device accounts only when
+            // the authorized-account request returns NoCredentialException.
+            val authorizedAccountsOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(true)
+                .setServerClientId(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            val authorizedAccountsRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(authorizedAccountsOption)
+                .build()
+
+            val allAccountsOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
                 .setServerClientId(webClientId)
                 .setNonce(hashedNonce)
                 .build()
-            val accountSelectionRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(accountSelectionOption)
+            val allAccountsRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(allAccountsOption)
                 .build()
 
-            // Google's dedicated button flow handles accounts that need re-authentication
-            // or devices without an account available to the bottom-sheet flow.
+            // This request is used only after the user explicitly taps the separate
+            // "Sign in with Google" button shown when re-authentication is required.
             val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
                 .setNonce(hashedNonce)
                 .build()
@@ -258,37 +234,21 @@ object NativeGoogleOAuth {
                 .addCredentialOption(explicitOption)
                 .build()
 
-            stage = "Google account selection"
+            stage = if (explicitButtonFlow) "Google sign-in button" else "Google authorized-account selection"
             val credential = try {
                 withTimeout(120_000L) {
-                    try {
-                        Log.i(TAG, "Opening all-account native Google selector")
-                        requestCredential(manager, activity, accountSelectionRequest)
-                    } catch (cancelled: GoogleAccountSelectionCancelledException) {
-                        if (hasAccountReauthFailure(cancelled)) {
-                            // Android's dedicated Sign in with Google option is the
-                            // one-time recovery request when the selector reports re-auth.
-                            // Do not clear provider credential state here: that operation
-                            // belongs to an explicit app sign-out, not an authentication retry.
-                            Log.w(
-                                TAG,
-                                "Account selector requires re-authentication; switching once to explicit Google button flow",
-                                cancelled
-                            )
-                            stage = "Google sign-in button fallback after account re-authentication"
-                            requestButtonFallback(manager, activity, explicitRequest, cancelled)
-                        } else {
-                            // A genuine user cancellation must remain a cancellation.
-                            throw cancelled
+                    if (explicitButtonFlow) {
+                        Log.i(TAG, "Opening explicit Sign in with Google button flow after user action")
+                        requestCredential(manager, activity, explicitRequest)
+                    } else {
+                        try {
+                            Log.i(TAG, "Opening authorized-account native Google selector")
+                            requestCredential(manager, activity, authorizedAccountsRequest)
+                        } catch (noCredential: NoCredentialException) {
+                            Log.i(TAG, "No previously authorized account; retrying with all device accounts", noCredential)
+                            stage = "Google all-account selection"
+                            requestCredential(manager, activity, allAccountsRequest)
                         }
-                    } catch (noCredential: NoCredentialException) {
-                        Log.w(TAG, "No credential in Google bottom-sheet flow; opening button flow", noCredential)
-                        stage = "Google sign-in button fallback"
-                        requestButtonFallback(manager, activity, explicitRequest, noCredential)
-                    } catch (providerError: GetCredentialException) {
-                        Log.w(TAG, "Google bottom-sheet provider error; opening button flow", providerError)
-                        stage = "Google sign-in button fallback"
-                        requestButtonFallback(manager, activity, explicitRequest, providerError)
                     }
                 }
             } catch (timeout: TimeoutCancellationException) {
@@ -321,13 +281,13 @@ object NativeGoogleOAuth {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             Log.i(TAG, "Google sign-in cancelled during " + stage)
             throw cancelled
+        } catch (reauth: GoogleReauthRequiredException) {
+            Log.w(TAG, "Google account requires explicit re-authentication during " + stage, reauth)
+            throw reauth
         } catch (providerFailure: GoogleSignInProviderException) {
             Log.e(TAG, "Google sign-in provider failure during " + stage, providerFailure)
             throw providerFailure
         } catch (error: Exception) {
-            // The account-selector [16] recovery is handled once by the explicit
-            // Sign in with Google button flow above. If that flow also fails, report
-            // its actual provider diagnostic instead of asking the user to tap forever.
             Log.e(TAG, "Google sign-in failed during " + stage + " (" + error.javaClass.simpleName + ")", error)
             val detail = error.message?.takeIf { it.isNotBlank() }
                 ?: "कोई अतिरिक्त error message उपलब्ध नहीं है।"
