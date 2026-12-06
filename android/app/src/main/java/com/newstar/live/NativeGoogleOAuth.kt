@@ -41,12 +41,15 @@ object NativeGoogleOAuth {
             withTimeout(60_000L) {
                 manager.getCredential(context = activity, request = request).credential
             }
-        } catch (cancelled: GetCredentialCancellationException) {
-            // A user cancellation is not a missing-credential condition. Do not
-            // unexpectedly open a second account picker after the user backs out.
-            throw kotlinx.coroutines.CancellationException("Google sign-in was cancelled").also {
-                it.initCause(cancelled)
-            }
+        } catch (providerCancelled: GetCredentialCancellationException) {
+            // Do not turn a provider-side cancellation into coroutine cancellation:
+            // the login UI intentionally suppresses coroutine cancellation messages.
+            // Keep this as a visible authentication error so account-selection failures
+            // are diagnosable instead of silently returning to the login screen.
+            throw IllegalStateException(
+                "Google account selection पूरा नहीं हुआ। Google Play Services में account चुनकर फिर कोशिश करें।",
+                providerCancelled
+            )
         }
     }
 
