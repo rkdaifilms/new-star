@@ -2,6 +2,7 @@ package com.newstar.live
 
 import android.app.Activity
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -52,15 +53,15 @@ object NativeGoogleOAuth {
 
     private suspend fun requestCredential(
         manager: CredentialManager,
-        activity: Activity,
+        activityContext: Context,
         request: GetCredentialRequest
     ): Credential {
         return try {
-            // Credential Manager's UI must be launched from the foreground Activity.
-            // Passing the Activity directly avoids losing its window/token through a
-            // generic ContextWrapper when Google Play Services opens its account UI.
+            // Google recommends a MutableContextWrapper around the foreground Activity.
+            // Credential Manager can update the wrapped Activity when configuration
+            // changes occur while its account-selection UI is active.
             withTimeout(60_000L) {
-                manager.getCredential(context = activity, request = request).credential
+                manager.getCredential(context = activityContext, request = request).credential
             }
         } catch (providerCancelled: GetCredentialCancellationException) {
             // Only a clearly user-initiated dismissal is treated as cancellation.
@@ -203,6 +204,9 @@ object NativeGoogleOAuth {
                 .joinToString("") { byte -> "%02x".format(byte) }
 
             val manager = CredentialManager.create(activity)
+            // Use the Activity-backed mutable wrapper recommended by Google's
+            // Credential Manager guidance for account UI and Activity recreation.
+            val credentialUiContext = MutableContextWrapper(activity)
 
             // Follow Google's recommended sequence: first look for accounts already
             // authorized for this app, then broaden to all device accounts only when
@@ -239,16 +243,16 @@ object NativeGoogleOAuth {
                 withTimeout(120_000L) {
                     if (explicitButtonFlow) {
                         Log.i(TAG, "Opening explicit Sign in with Google button flow after user action")
-                        requestCredential(manager, activity, explicitRequest)
+                        requestCredential(manager, credentialUiContext, explicitRequest)
                     } else {
                         try {
                             Log.i(TAG, "Opening authorized-account native Google selector")
-                            requestCredential(manager, activity, authorizedAccountsRequest)
+                            requestCredential(manager, credentialUiContext, authorizedAccountsRequest)
                         } catch (noCredential: NoCredentialException) {
                             Log.i(TAG, "No previously authorized account; retrying with all device accounts", noCredential)
                             stage = "Google all-account selection"
                             try {
-                                requestCredential(manager, activity, allAccountsRequest)
+                                requestCredential(manager, credentialUiContext, allAccountsRequest)
                             } catch (allAccountsUnavailable: NoCredentialException) {
                                 // The all-account selector can also return NoCredentialException
                                 // on devices where Credential Manager cannot expose an account
