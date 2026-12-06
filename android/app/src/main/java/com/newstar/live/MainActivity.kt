@@ -216,7 +216,7 @@ class MainActivity : ComponentActivity() {
                     sharedVideoId = sharedVideoId.value,
                     onSharedVideoIntentHandled = { sharedVideoId.value = null },
                     referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                    onGoogleSignIn = { NativeGoogleOAuth.signIn(this) },
                     gamingRoomId = activeGamingRoomState.value,
                     onStartGaming = ::prepareGaming,
                     onStopGaming = ::stopGaming
@@ -448,7 +448,7 @@ private fun NativeApp(
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
     referralId: String?,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     gamingRoomId: String?,
     onStartGaming: (NativeSession, String) -> Unit,
     onStopGaming: (NativeSession) -> Unit
@@ -663,8 +663,12 @@ private fun NativeApp(
 
     LaunchedEffect(Unit) {
         try {
+            val hadSavedSession = NativeSessionStore.load(context) != null
             val restored = NativeSupabase.validSession(context)
-            if (!oauthSessionApplied) session = restored
+            if (!oauthSessionApplied) {
+                session = restored
+                if (restored == null && hadSavedSession) NativeGoogleOAuth.clearCredentialState(context)
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -739,6 +743,7 @@ private fun NativeApp(
             delay(60_000)
             val refreshed = NativeSupabase.validSession(context)
             if (refreshed == null) {
+                NativeGoogleOAuth.clearCredentialState(context)
                 NativeSessionStore.clear(context)
                 session = null
                 page = "Home"
@@ -774,6 +779,8 @@ private fun NativeApp(
             onBack = { selectedSharedVideoId = null; page = "Home" },
             onOpenCreator = { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
         )
+    } else if (session == null) {
+        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Home") {
         NativeHome(
             session = session,
@@ -782,8 +789,6 @@ private fun NativeApp(
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
-    } else if (session == null) {
-        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
             featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
@@ -805,7 +810,7 @@ private fun NativeApp(
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally { NativeSessionStore.clearPendingOAuth(context); NativeGoogleOAuth.clearCredentialState(context); session = null; page = "Home" }
                         }
                     },
                     onLogoutAll = {
