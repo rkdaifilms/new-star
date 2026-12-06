@@ -30,6 +30,13 @@ private class GoogleAccountSelectionCancelledException(
     cause: Throwable
 ) : Exception(message, cause)
 
+internal class GoogleUserCancelledException(message: String) : Exception(message)
+
+internal class GoogleSignInProviderException(
+    message: String,
+    cause: Throwable
+) : Exception(message, cause)
+
 object NativeGoogleOAuth {
     private const val TAG = "NewStarGoogleAuth"
     private val CLIENT_ID_PATTERN =
@@ -57,13 +64,24 @@ object NativeGoogleOAuth {
                 manager.getCredential(context = activity, request = request).credential
             }
         } catch (providerCancelled: GetCredentialCancellationException) {
-            // Credential Manager can report technical authorization failures as
-            // cancellations too; preserve the provider's original exception.
-            throw GoogleAccountSelectionCancelledException(
-                "Google provider ने account UI बंद किया या authorization पूरी नहीं की (" +
-                    describeFailure(providerCancelled) + ")।",
-                providerCancelled
-            )
+            // Only a clearly user-initiated dismissal is treated as cancellation.
+            // Provider error [16] is a re-auth failure and gets one explicit-button
+            // recovery attempt; other provider cancellations are surfaced as errors.
+            when {
+                hasAccountReauthFailure(providerCancelled) -> throw GoogleAccountSelectionCancelledException(
+                    "Google account re-authentication विफल हुई (" +
+                        describeFailure(providerCancelled) + ")।",
+                    providerCancelled
+                )
+                isUserCancellation(providerCancelled) -> throw GoogleUserCancelledException(
+                    "Google sign-in रद्द किया गया। आप Login स्क्रीन से फिर कोशिश कर सकते हैं।"
+                )
+                else -> throw GoogleSignInProviderException(
+                    "Google provider ने authorization पूरी नहीं की (" +
+                        describeFailure(providerCancelled) + ")।",
+                    providerCancelled
+                )
+            }
         }
     }
 
@@ -122,17 +140,47 @@ object NativeGoogleOAuth {
     ): Credential {
         return try {
             requestCredential(manager, activity, request)
+        } catch (cancelled: GoogleUserCancelledException) {
+            // Do not reopen another Google prompt after the user dismisses it.
+            throw cancelled
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (buttonFailure: Exception) {
             buttonFailure.addSuppressed(firstFailure)
-            throw IllegalStateException(
-                "पहला Google account selector विफल हुआ (" + describeFailure(firstFailure) + "); " +
-                    "Google button flow भी पूरा नहीं हुआ (" + describeFailure(buttonFailure) + "). " +
-                    "Supabase तक ID token नहीं पहुँचा। Google OAuth में app package और signing SHA-1 जाँचें।",
+            if (hasAccountReauthFailure(buttonFailure)) {
+                throw GoogleSignInProviderException(
+                    "Google account re-authentication दोनों तरीकों में विफल हुई ([16] Account reauth failed)। " +
+                        "Google Cloud Android OAuth Client में package com.newstar.live और installed APK का SHA-1 " +
+                        BuildConfig.GOOGLE_ANDROID_SHA1 + " सही दर्ज है या नहीं जाँचें। Credential Manager का " +
+                        "serverClientId Web Client ID ही होना चाहिए। Supabase तक ID token नहीं पहुँचा।",
+                    buttonFailure
+                )
+            }
+            throw GoogleSignInProviderException(
+                "Google account selector विफल हुआ (" + describeFailure(firstFailure) + ")। " +
+                    "Google button flow विफल हुआ (" + describeFailure(buttonFailure) + ")। " +
+                    "Supabase तक ID token नहीं पहुँचा।",
                 buttonFailure
             )
         }
+    }
+
+    private fun isUserCancellation(error: Throwable): Boolean {
+        var current: Throwable? = error
+        repeat(4) {
+            val cause = current ?: return false
+            val message = cause.message.orEmpty().lowercase()
+            if (
+                message.contains("user canceled") ||
+                message.contains("user cancelled") ||
+                message.contains("user_canceled") ||
+                message.contains("cancelled by user") ||
+                message.contains("canceled by user") ||
+                message.contains("user dismissed")
+            ) return true
+            current = cause.cause
+        }
+        return false
     }
 
     private fun hasAccountReauthFailure(error: Throwable): Boolean {
@@ -265,9 +313,15 @@ object NativeGoogleOAuth {
             )
             Log.i(TAG, "Supabase Google authentication succeeded")
             session
+        } catch (cancelled: GoogleUserCancelledException) {
+            Log.i(TAG, "Google sign-in dismissed by user during " + stage)
+            throw cancelled
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             Log.i(TAG, "Google sign-in cancelled during " + stage)
             throw cancelled
+        } catch (providerFailure: GoogleSignInProviderException) {
+            Log.e(TAG, "Google sign-in provider failure during " + stage, providerFailure)
+            throw providerFailure
         } catch (error: Exception) {
             // The account-selector [16] recovery is handled once by the explicit
             // Sign in with Google button flow above. If that flow also fails, report
