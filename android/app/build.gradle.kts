@@ -29,7 +29,7 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"${googleAndroidClientId}\"")
         buildConfigField("String", "GOOGLE_ANDROID_PACKAGE", "\"com.newstar.live\"")
-        buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"50:4E:17:87:76:C8:39:F1:35:A5:33:12:A5:1E:F4:2D:4F:95:F8:E6\"")
+        buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"F2:4F:3F:02:02:4E:F3:0D:F5:27:0E:62:AF:B3:47:A8:6F:D0:4A:F4\"")
     }
 
     signingConfigs {
