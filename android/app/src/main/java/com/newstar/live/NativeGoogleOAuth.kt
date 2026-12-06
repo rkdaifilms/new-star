@@ -12,6 +12,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 /**
  * Native Android Google sign-in.
@@ -55,7 +57,9 @@ object NativeGoogleOAuth {
             stage = "Google account picker"
             val credential = try {
                 Log.i("NewStarGoogleAuth", "Opening native Google account picker")
-                manager.getCredential(context = activity, request = standardRequest).credential
+                withTimeout(120_000L) {
+                    manager.getCredential(context = activity, request = standardRequest).credential
+                }
             } catch (firstError: GetCredentialException) {
                 // Some Play Services builds report account re-authentication failures
                 // as GetCredentialCancellationException rather than NoCredentialException.
@@ -72,10 +76,20 @@ object NativeGoogleOAuth {
                 val explicitRequest = GetCredentialRequest.Builder()
                     .addCredentialOption(explicitOption)
                     .build()
-                manager.getCredential(context = activity, request = explicitRequest).credential
+                try {
+                    withTimeout(120_000L) {
+                        manager.getCredential(context = activity, request = explicitRequest).credential
+                    }
+                } catch (timeout: TimeoutCancellationException) {
+                    throw IllegalStateException(
+                        "Google का account picker 2 मिनट में जवाब नहीं दे पाया। Play Services और इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।",
+                        timeout
+                    )
+                }
             }
 
             stage = "Google ID token parsing"
+            Log.i("NewStarGoogleAuth", "Google credential returned; parsing ID token")
             require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 "Google ने मान्य ID Token नहीं लौटाया।"
             }
@@ -83,6 +97,7 @@ object NativeGoogleOAuth {
             require(googleCredential.idToken.isNotBlank()) { "Google ID Token खाली मिला।" }
 
             stage = "Supabase token verification"
+            Log.i("NewStarGoogleAuth", "Sending Google ID token to Supabase Auth; token is not logged")
             Log.i("NewStarGoogleAuth", "Google ID token received; token and nonce are never logged")
             val session = NativeSupabase.signInWithGoogleIdToken(
                 context = activity,
