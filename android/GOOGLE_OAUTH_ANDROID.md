@@ -3,10 +3,10 @@
 ## Verified Android signing identity
 
 - Android application ID / package: \`com.newstar.live\`
-- Verified debug APK SHA-1: \`50:4E:17:87:76:C8:39:F1:35:A5:33:12:A5:1E:F4:2D:4F:95:F8:E6\`
-- Verified debug APK SHA-256: \`52:06:F2:88:77:DF:DF:FD:10:10:C2:07:EE:D3:A8:61:BF:92:6D:23:11:5D:61:24:3D:B7:A6:E5:2D:6E:0A:84\`
+- Verified debug APK SHA-1: \`F2:4F:3F:02:02:4E:F3:0D:F5:27:0E:62:AF:B3:47:A8:6F:D0:4A:F4\`
+- Verified debug APK SHA-256: \`40:C6:58:68:DE:23:68:4E:60:A1:F4:89:F0:53:C8:75:8E:E4:3A:72:5B:2B:80:D0:C5:19:C3:B7:A6:07:FE:0A\`
 
-The values above were checked against the installable APK produced by GitHub Actions on 2026-12-06. Register the package and SHA-1 as the Android OAuth client in the Google Auth Platform. A release APK signed with a separate upload/release key will have a different SHA-1 and must be registered separately.
+The values above were read from the verified installable APK produced by GitHub Actions run 2079 on 2026-12-06. The workflow created and cached this debug keystore during that run; subsequent builds on this branch should restore the same cached key. Register the package and SHA-1 as the Android OAuth client in the Google Auth Platform. A release APK signed with a separate upload/release key will have a different SHA-1 and must be registered separately.
 
 ## Current OAuth client IDs
 
