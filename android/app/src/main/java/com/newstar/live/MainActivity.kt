@@ -2629,9 +2629,10 @@ private fun NativeVideoCard(
     onOpenCreator: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // Share using New Star's native deep link; no Vercel/Netlify web deployment is required.
     val shareUrl = remember(video.id) {
-        Uri.Builder().scheme("https").authority("new-star-delta.vercel.app")
-            .appendQueryParameter("video", video.id).build().toString()
+        Uri.Builder().scheme("com.newstar.live").authority("video")
+            .appendPath(video.id).build().toString()
     }
     var liked by remember(video.id, session?.userId) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableIntStateOf(video.likes) }
