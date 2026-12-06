@@ -17,6 +17,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -216,7 +219,7 @@ class MainActivity : ComponentActivity() {
                     sharedVideoId = sharedVideoId.value,
                     onSharedVideoIntentHandled = { sharedVideoId.value = null },
                     referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                    onGoogleSignIn = { NativeGoogleOAuth.signIn(this) },
                     gamingRoomId = activeGamingRoomState.value,
                     onStartGaming = ::prepareGaming,
                     onStopGaming = ::stopGaming
@@ -448,7 +451,7 @@ private fun NativeApp(
     sharedVideoId: String?,
     onSharedVideoIntentHandled: () -> Unit,
     referralId: String?,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     gamingRoomId: String?,
     onStartGaming: (NativeSession, String) -> Unit,
     onStopGaming: (NativeSession) -> Unit
@@ -663,8 +666,17 @@ private fun NativeApp(
 
     LaunchedEffect(Unit) {
         try {
+            val hadSavedSession = NativeSessionStore.load(context) != null
             val restored = NativeSupabase.validSession(context)
-            if (!oauthSessionApplied) session = restored
+            if (!oauthSessionApplied) {
+                session = restored
+                // If Supabase rejects an expired/revoked saved session, clear the
+                // matching Google provider state too. Otherwise the next Google
+                // sign-in can enter a stale account re-authentication path.
+                if (restored == null && hadSavedSession) {
+                    NativeGoogleOAuth.clearCredentialState(context)
+                }
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -739,6 +751,9 @@ private fun NativeApp(
             delay(60_000)
             val refreshed = NativeSupabase.validSession(context)
             if (refreshed == null) {
+                // Match automatic session expiry with the provider cleanup used by
+                // both explicit logout actions, so repeat Google sign-in starts cleanly.
+                NativeGoogleOAuth.clearCredentialState(context)
                 NativeSessionStore.clear(context)
                 session = null
                 page = "Home"
@@ -755,6 +770,24 @@ private fun NativeApp(
         return
     }
 
+    key(page, session?.userId) {
+        var pageEntryTarget by remember(page, session?.userId) { mutableFloatStateOf(0.92f) }
+        LaunchedEffect(page, session?.userId) { pageEntryTarget = 1f }
+        val pageEntryScale by animateFloatAsState(
+            targetValue = pageEntryTarget,
+            animationSpec = tween(520, easing = FastOutSlowInEasing),
+            label = "new-star-page-zoom"
+        )
+        Column(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = pageEntryScale
+                scaleY = pageEntryScale
+                rotationY = (1f - pageEntryScale) * 10f
+                alpha = pageEntryScale
+                cameraDistance = 28f * density
+            }
+        ) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
     if (page == "Offline Playback" && selectedOfflineVideo != null) {
         Column(Modifier.fillMaxSize()) {
             TextButton(onClick = { selectedOfflineVideo = null; page = "Offline Library" }) {
@@ -774,6 +807,8 @@ private fun NativeApp(
             onBack = { selectedSharedVideoId = null; page = "Home" },
             onOpenCreator = { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
         )
+    } else if (session == null) {
+        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Home") {
         NativeHome(
             session = session,
@@ -782,8 +817,6 @@ private fun NativeApp(
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
-    } else if (session == null) {
-        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
             featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
@@ -805,14 +838,24 @@ private fun NativeApp(
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                NativeSessionStore.clearPendingOAuth(context)
+                                NativeGoogleOAuth.clearCredentialState(context)
+                                session = null
+                                page = "Home"
+                            }
                         }
                     },
                     onLogoutAll = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteAllSessions(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                NativeSessionStore.clearPendingOAuth(context)
+                                NativeGoogleOAuth.clearCredentialState(context)
+                                session = null
+                                page = "Home"
+                            }
                         }
                     }
                 )
@@ -884,8 +927,14 @@ private fun NativeApp(
                 "Profile" -> NativeProfileScreen(session!!) {
                     val current = session
                     if (current != null) scope.launch {
-                        try { NativeSupabase.deleteSession(context, current) }
-                        finally { session = null; page = "Home" }
+                        try {
+                            NativeSupabase.deleteSession(context, current)
+                        } finally {
+                            NativeSessionStore.clearPendingOAuth(context)
+                            NativeGoogleOAuth.clearCredentialState(context)
+                            session = null
+                            page = "Home"
+                        }
                     }
                 }
                 else -> NativeHome(
@@ -896,6 +945,16 @@ private fun NativeApp(
                     runtimeConfig = runtimeConfig
                 )
             }
+        }
+    }
+        }
+        if (session != null && page !in setOf("Offline Playback", "Shared Video")) {
+            NewStarBottomNavigation(
+                page = page,
+                onNavigate = { destination -> page = destination },
+                runtimeConfig = runtimeConfig
+            )
+        }
         }
     }
     NativeRuntimeConfigBanner(runtimeConfig)
@@ -2261,6 +2320,81 @@ private fun NativeSharedVideoScreen(
                 onOpenCreator = if (session != null) onOpenCreator else null
             )
         }
+    }
+}
+
+@Composable
+private fun NewStarBottomNavigation(
+    page: String,
+    onNavigate: (String) -> Unit,
+    runtimeConfig: JSONObject
+) {
+    var createMenuExpanded by remember { mutableStateOf(false) }
+    NavigationBar {
+        NavigationBarItem(
+            selected = page == "Home",
+            onClick = { onNavigate("Home") },
+            icon = { Text("⌂") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = page == "Inbox",
+            onClick = { onNavigate("Inbox") },
+            icon = { Text("✉") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = false,
+            onClick = { createMenuExpanded = true },
+            icon = {
+                Box {
+                    Surface(
+                        modifier = Modifier.size(42.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shadowElevation = 5.dp
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Text("+", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = createMenuExpanded,
+                        onDismissRequest = { createMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Video") },
+                            leadingIcon = { Text("▶") },
+                            onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Gaming") },
+                            leadingIcon = { Text("🎮") },
+                            onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Live") },
+                            leadingIcon = { Text("●") },
+                            onClick = { createMenuExpanded = false; onNavigate("Live") }
+                        )
+                    }
+                }
+            },
+            label = { Text("Plus", maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = page == "Wallet",
+            onClick = { onNavigate("Wallet") },
+            icon = { Text("🪙") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false) }
+        )
+        NavigationBarItem(
+            selected = page == "Profile",
+            onClick = { onNavigate("Profile") },
+            icon = { Text("●") },
+            label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "profile_tab", "Profile"), maxLines = 1, softWrap = false) }
+        )
     }
 }
 
