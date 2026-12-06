@@ -56,41 +56,45 @@ object NativeGoogleOAuth {
 
             stage = "Google account picker"
             val credential = try {
-                Log.i("NewStarGoogleAuth", "Opening native Google account picker")
                 withTimeout(120_000L) {
-                    manager.getCredential(context = activity, request = standardRequest).credential
-                }
-            } catch (firstError: Exception) {
-                // Retry the explicit Google sign-in option after provider failures or a
-                // stalled standard picker. Preserve real coroutine cancellation.
-                if (firstError is kotlinx.coroutines.CancellationException &&
-                    firstError !is TimeoutCancellationException
-                ) throw firstError
-                if (firstError !is GetCredentialException &&
-                    firstError !is TimeoutCancellationException
-                ) throw firstError
-                Log.w(
-                    "NewStarGoogleAuth",
-                    "Standard credential picker did not return a credential; trying explicit Google sign-in",
-                    firstError
-                )
-                stage = "Google account selection fallback"
-                val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
-                    .setNonce(hashedNonce)
-                    .build()
-                val explicitRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(explicitOption)
-                    .build()
-                try {
-                    withTimeout(120_000L) {
-                        manager.getCredential(context = activity, request = explicitRequest).credential
+                    try {
+                        stage = "Google account picker"
+                        Log.i("NewStarGoogleAuth", "Opening native Google account picker")
+                        withTimeout(60_000L) {
+                            manager.getCredential(context = activity, request = standardRequest).credential
+                        }
+                    } catch (firstError: Exception) {
+                        // Some Play Services builds report account re-authentication failures
+                        // as GetCredentialCancellationException. A timed-out standard picker
+                        // also gets one explicit Sign in with Google attempt.
+                        if (firstError is kotlinx.coroutines.CancellationException &&
+                            firstError !is TimeoutCancellationException
+                        ) throw firstError
+                        if (firstError !is GetCredentialException &&
+                            firstError !is TimeoutCancellationException
+                        ) throw firstError
+                        Log.w(
+                            "NewStarGoogleAuth",
+                            "Standard credential picker failed or timed out; trying explicit Google sign-in",
+                            firstError
+                        )
+                        stage = "Google account selection fallback"
+                        val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
+                            .setNonce(hashedNonce)
+                            .build()
+                        val explicitRequest = GetCredentialRequest.Builder()
+                            .addCredentialOption(explicitOption)
+                            .build()
+                        withTimeout(60_000L) {
+                            manager.getCredential(context = activity, request = explicitRequest).credential
+                        }
                     }
-                } catch (timeout: TimeoutCancellationException) {
-                    throw IllegalStateException(
-                        "Google का account picker 2 मिनट में जवाब नहीं दे पाया। Play Services और इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।",
-                        timeout
-                    )
                 }
+            } catch (timeout: TimeoutCancellationException) {
+                throw IllegalStateException(
+                    "Google account picker ने 2 मिनट में जवाब नहीं दिया। इंटरनेट और Google Play Services जाँचकर फिर कोशिश करें।",
+                    timeout
+                )
             }
 
             stage = "Google ID token parsing"
