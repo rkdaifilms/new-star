@@ -4,6 +4,17 @@ val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val stableDebugStoreFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+// The OAuth Web client ID is a public identifier, not a secret. Keep a safe
+// project-specific fallback so CI/local APKs never silently ship an empty ID.
+val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "547321351758-rf4artjlkrq6t258h352uktf3bch44dk.apps.googleusercontent.com"
+val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "547321351758-dcu9jevcs9hgr1s97flv52dpv2fgj1d2.apps.googleusercontent.com"
 
 android {
     namespace = "com.newstar.live"
@@ -15,9 +26,21 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.2"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
+        buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"${googleAndroidClientId}\"")
+        buildConfigField("String", "GOOGLE_ANDROID_PACKAGE", "\"com.newstar.live\"")
+        buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"50:4E:17:87:76:C8:39:F1:35:A5:33:12:A5:1E:F4:2D:4F:95:F8:E6\"")
     }
 
     signingConfigs {
+        if (stableDebugStoreFile.isFile) {
+            create("stableDebug") {
+                storeFile = stableDebugStoreFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
             create("release") {
                 storeFile = file(releaseStoreFile)
@@ -29,6 +52,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (stableDebugStoreFile.isFile) {
+                signingConfig = signingConfigs.getByName("stableDebug")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             isShrinkResources = false
@@ -43,7 +71,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -73,6 +101,9 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.9.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
@@ -87,7 +118,7 @@ dependencies {
     testImplementation("androidx.work:work-testing:2.10.0")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    implementation("androidx.core:core-ktx:1.15.0")
+    testImplementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.10.0")
     implementation("io.github.webrtc-sdk:android:150.7871.01")
