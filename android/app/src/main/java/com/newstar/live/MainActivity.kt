@@ -666,8 +666,17 @@ private fun NativeApp(
 
     LaunchedEffect(Unit) {
         try {
+            val hadSavedSession = NativeSessionStore.load(context) != null
             val restored = NativeSupabase.validSession(context)
-            if (!oauthSessionApplied) session = restored
+            if (!oauthSessionApplied) {
+                session = restored
+                // If Supabase rejects an expired/revoked saved session, clear the
+                // matching Google provider state too. Otherwise the next Google
+                // sign-in can enter a stale account re-authentication path.
+                if (restored == null && hadSavedSession) {
+                    NativeGoogleOAuth.clearCredentialState(context)
+                }
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -742,6 +751,9 @@ private fun NativeApp(
             delay(60_000)
             val refreshed = NativeSupabase.validSession(context)
             if (refreshed == null) {
+                // Match automatic session expiry with the provider cleanup used by
+                // both explicit logout actions, so repeat Google sign-in starts cleanly.
+                NativeGoogleOAuth.clearCredentialState(context)
                 NativeSessionStore.clear(context)
                 session = null
                 page = "Home"
