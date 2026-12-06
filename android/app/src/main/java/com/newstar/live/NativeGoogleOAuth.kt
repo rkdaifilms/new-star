@@ -78,6 +78,8 @@ object NativeGoogleOAuth {
     ): Credential {
         return try {
             requestCredential(manager, activity, request)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (buttonFailure: Exception) {
             buttonFailure.addSuppressed(firstFailure)
             throw IllegalStateException(
