@@ -2351,27 +2351,21 @@ private fun NewStarBottomNavigation(
                         expanded = createMenuExpanded,
                         onDismissRequest = { createMenuExpanded = false }
                     ) {
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload")) {
-                            DropdownMenuItem(
-                                text = { Text("Video") },
-                                leadingIcon = { Text("▶") },
-                                onClick = { createMenuExpanded = false; onNavigate("Upload") }
-                            )
-                        }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_gaming")) {
-                            DropdownMenuItem(
-                                text = { Text("Gaming") },
-                                leadingIcon = { Text("🎮") },
-                                onClick = { createMenuExpanded = false; onNavigate("Gaming") }
-                            )
-                        }
-                        if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming")) {
-                            DropdownMenuItem(
-                                text = { Text("Live") },
-                                leadingIcon = { Text("●") },
-                                onClick = { createMenuExpanded = false; onNavigate("Live") }
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Video") },
+                            leadingIcon = { Text("▶") },
+                            onClick = { createMenuExpanded = false; onNavigate("Upload") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Gaming") },
+                            leadingIcon = { Text("🎮") },
+                            onClick = { createMenuExpanded = false; onNavigate("Gaming") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Live") },
+                            leadingIcon = { Text("●") },
+                            onClick = { createMenuExpanded = false; onNavigate("Live") }
+                        )
                     }
                 }
             },
