@@ -149,10 +149,13 @@ object NativeGoogleOAuth {
             buttonFailure.addSuppressed(firstFailure)
             if (hasAccountReauthFailure(buttonFailure)) {
                 throw GoogleSignInProviderException(
-                    "Google account re-authentication दोनों तरीकों में विफल हुई ([16] Account reauth failed)। " +
-                        "Google Cloud Android OAuth Client में package com.newstar.live और installed APK का SHA-1 " +
-                        BuildConfig.GOOGLE_ANDROID_SHA1 + " सही दर्ज है या नहीं जाँचें। Credential Manager का " +
-                        "serverClientId Web Client ID ही होना चाहिए। Supabase तक ID token नहीं पहुँचा।",
+                    "Google account selector और native Google button fallback दोनों पूरे नहीं हुए। " +
+                        "इस APK की वास्तविक signing certificate पहले ही स्थानीय जाँच में build SHA-1 से match हुई: " +
+                        BuildConfig.GOOGLE_ANDROID_SHA1 + "। Google Cloud Android OAuth Client में package " +
+                        "com.newstar.live के साथ यही exact SHA-1 होना चाहिए; Credential Manager का serverClientId " +
+                        "Web Client ID ही होना चाहिए। पहला प्रयास: " + describeFailure(firstFailure) +
+                        "। दूसरा प्रयास: " + describeFailure(buttonFailure) +
+                        "। Google ID token नहीं मिला, इसलिए Supabase तक ID-token अनुरोध नहीं पहुँचा।",
                     buttonFailure
                 )
             }
