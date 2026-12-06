@@ -141,7 +141,12 @@ fun NativeAuthScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) busy = false
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                busy = false
+                if (message.startsWith("Google Login जारी है")) {
+                    message = ""
+                }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
