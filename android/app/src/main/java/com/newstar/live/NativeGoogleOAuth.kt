@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -30,6 +32,24 @@ object NativeGoogleOAuth {
         }
     }
 
+    private suspend fun requestCredential(
+        manager: CredentialManager,
+        activity: Activity,
+        request: GetCredentialRequest
+    ): Credential {
+        return try {
+            withTimeout(60_000L) {
+                manager.getCredential(context = activity, request = request).credential
+            }
+        } catch (cancelled: GetCredentialCancellationException) {
+            // A user cancellation is not a missing-credential condition. Do not
+            // unexpectedly open a second account picker after the user backs out.
+            throw kotlinx.coroutines.CancellationException("Google sign-in was cancelled").also {
+                it.initCause(cancelled)
+            }
+        }
+    }
+
     suspend fun signIn(activity: Activity): NativeSession {
         var stage = "configuration"
         Log.i("NewStarGoogleAuth", "Native Google sign-in started")
@@ -45,49 +65,41 @@ object NativeGoogleOAuth {
                 .joinToString("") { byte -> "%02x".format(byte) }
 
             val manager = CredentialManager.create(activity)
-            val standardOption = GetGoogleIdOption.Builder()
+
+            // This is the request intended for a visible, user-initiated
+            // "Sign in with Google" button.
+            val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
+                .setNonce(hashedNonce)
+                .build()
+            val explicitRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(explicitOption)
+                .build()
+
+            // If the explicit provider cannot return a credential, use the
+            // standard Google ID option with all device accounts enabled.
+            val accountSelectionOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
                 .setServerClientId(webClientId)
                 .setNonce(hashedNonce)
                 .build()
-            val standardRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(standardOption)
+            val accountSelectionRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(accountSelectionOption)
                 .build()
 
-            stage = "Google account picker"
+            stage = "Google sign-in button"
             val credential = try {
                 withTimeout(120_000L) {
                     try {
-                        stage = "Google account picker"
-                        Log.i("NewStarGoogleAuth", "Opening native Google account picker")
-                        withTimeout(60_000L) {
-                            manager.getCredential(context = activity, request = standardRequest).credential
-                        }
-                    } catch (firstError: Exception) {
-                        // Some Play Services builds report account re-authentication failures
-                        // as GetCredentialCancellationException. A timed-out standard picker
-                        // also gets one explicit Sign in with Google attempt.
-                        if (firstError is kotlinx.coroutines.CancellationException &&
-                            firstError !is TimeoutCancellationException
-                        ) throw firstError
-                        if (firstError !is GetCredentialException &&
-                            firstError !is TimeoutCancellationException
-                        ) throw firstError
+                        Log.i("NewStarGoogleAuth", "Opening explicit native Google sign-in")
+                        requestCredential(manager, activity, explicitRequest)
+                    } catch (noCredential: NoCredentialException) {
                         Log.w(
                             "NewStarGoogleAuth",
-                            "Standard credential picker failed or timed out; trying explicit Google sign-in",
-                            firstError
+                            "Explicit Google sign-in returned no credential; trying all-account selection",
+                            noCredential
                         )
                         stage = "Google account selection fallback"
-                        val explicitOption = GetSignInWithGoogleOption.Builder(webClientId)
-                            .setNonce(hashedNonce)
-                            .build()
-                        val explicitRequest = GetCredentialRequest.Builder()
-                            .addCredentialOption(explicitOption)
-                            .build()
-                        withTimeout(60_000L) {
-                            manager.getCredential(context = activity, request = explicitRequest).credential
-                        }
+                        requestCredential(manager, activity, accountSelectionRequest)
                     }
                 }
             } catch (timeout: TimeoutCancellationException) {
@@ -107,7 +119,6 @@ object NativeGoogleOAuth {
 
             stage = "Supabase token verification"
             Log.i("NewStarGoogleAuth", "Sending Google ID token to Supabase Auth; token is not logged")
-            Log.i("NewStarGoogleAuth", "Google ID token received; token and nonce are never logged")
             val session = NativeSupabase.signInWithGoogleIdToken(
                 context = activity,
                 idToken = googleCredential.idToken,
@@ -116,7 +127,7 @@ object NativeGoogleOAuth {
             Log.i("NewStarGoogleAuth", "Supabase Google authentication succeeded")
             session
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            Log.i("NewStarGoogleAuth", "Google sign-in coroutine cancelled during $stage")
+            Log.i("NewStarGoogleAuth", "Google sign-in cancelled during $stage")
             throw cancelled
         } catch (error: Exception) {
             Log.e(
