@@ -2,7 +2,6 @@ package com.newstar.live
 
 import android.app.Activity
 import android.content.Context
-import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -51,25 +50,37 @@ object NativeGoogleOAuth {
         request: GetCredentialRequest
     ): Credential {
         return try {
-            // Activity-backed mutable context keeps Credential Manager's UI attached
-            // to the current foreground Activity during configuration changes.
-            val activityContext = MutableContextWrapper(activity)
+            // Credential Manager's UI must be launched from the foreground Activity.
+            // Passing the Activity directly avoids losing its window/token through a
+            // generic ContextWrapper when Google Play Services opens its account UI.
             withTimeout(60_000L) {
-                manager.getCredential(context = activityContext, request = request).credential
+                manager.getCredential(context = activity, request = request).credential
             }
         } catch (providerCancelled: GetCredentialCancellationException) {
             // Credential Manager can report technical authorization failures as
             // cancellations too; preserve the provider's original exception.
             throw GoogleAccountSelectionCancelledException(
-                "Google account selection पूरा नहीं हुआ। Provider ने sign-in authorization पूरी नहीं की।",
+                "Google provider ने account UI बंद किया या authorization पूरी नहीं की (" +
+                    describeFailure(providerCancelled) + ")।",
                 providerCancelled
             )
         }
     }
 
     private fun describeFailure(error: Throwable): String {
-        val detail = error.message?.takeIf { it.isNotBlank() } ?: "provider ने अतिरिक्त विवरण नहीं दिया"
-        return error.javaClass.simpleName + ": " + detail.take(240)
+        // Keep the provider's underlying cause visible in the UI diagnostic. The
+        // previous message only showed our wrapper exception and hid the real reason.
+        val parts = mutableListOf<String>()
+        var current: Throwable? = error
+        repeat(3) {
+            val cause = current ?: return@repeat
+            val detail = cause.message?.takeIf { it.isNotBlank() }
+            parts += cause.javaClass.simpleName +
+                (detail?.let { ": " + it.take(240) } ?: "")
+            current = cause.cause
+        }
+        return parts.joinToString(" <- ").take(700)
+            .ifBlank { "provider ने अतिरिक्त विवरण नहीं दिया" }
     }
 
     /**
