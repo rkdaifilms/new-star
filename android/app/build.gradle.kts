@@ -5,7 +5,12 @@ val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSW
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
 val stableDebugStoreFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull.orEmpty().trim()
+// The OAuth Web client ID is a public identifier, not a secret. Keep a safe
+// project-specific fallback so CI/local APKs never silently ship an empty ID.
+val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com"
 val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull?.trim().orEmpty()
 
 android {
