@@ -60,10 +60,15 @@ object NativeGoogleOAuth {
                 withTimeout(120_000L) {
                     manager.getCredential(context = activity, request = standardRequest).credential
                 }
-            } catch (firstError: GetCredentialException) {
-                // Some Play Services builds report account re-authentication failures
-                // as GetCredentialCancellationException rather than NoCredentialException.
-                // Offer the explicit Sign in with Google option for those provider failures.
+            } catch (firstError: Exception) {
+                // Retry the explicit Google sign-in option after provider failures or a
+                // stalled standard picker. Preserve real coroutine cancellation.
+                if (firstError is kotlinx.coroutines.CancellationException &&
+                    firstError !is TimeoutCancellationException
+                ) throw firstError
+                if (firstError !is GetCredentialException &&
+                    firstError !is TimeoutCancellationException
+                ) throw firstError
                 Log.w(
                     "NewStarGoogleAuth",
                     "Standard credential picker did not return a credential; trying explicit Google sign-in",
