@@ -505,7 +505,7 @@ fun NativeAuthScreen(
                                     NativeSessionStore.save(context, signedIn)
                                     onSignedIn(signedIn)
                                 } catch (cancelled: GoogleUserCancelledException) {
-                                    message = cancelled.message
+                                    message = cancelled.message ?: "Google sign-in रद्द किया गया। Login स्क्रीन से फिर कोशिश करें।"
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
