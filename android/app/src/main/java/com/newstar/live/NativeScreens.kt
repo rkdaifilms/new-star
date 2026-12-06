@@ -527,24 +527,16 @@ fun NativeAuthScreen(
                         Text("  OR  ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
                     }
+                    // Use Google's dedicated Sign in with Google button flow directly.
+                    // Google's guidance notes that the account sheet excludes accounts
+                    // requiring re-authentication, while this explicit flow supports them.
                     OutlinedButton(
-                        onClick = { launchGoogleSignIn(false) },
+                        onClick = { launchGoogleSignIn(true) },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(18.dp)
                     ) {
-                        Text(if (busy) "Connecting to Google…" else "G   Continue with Google")
-                    }
-                    if (showExplicitGoogleButton) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { launchGoogleSignIn(true) },
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().height(54.dp),
-                            shape = RoundedCornerShape(18.dp)
-                        ) {
-                            Text(if (busy) "Opening Google…" else "G   Sign in with Google")
-                        }
+                        Text(if (busy) "Opening Google…" else "G   Continue with Google")
                     }
                     if (busy) {
                         Row(
