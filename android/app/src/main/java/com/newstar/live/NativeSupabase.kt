@@ -342,7 +342,7 @@ object NativeSupabase {
 
     suspend fun signUp(email: String, password: String, referrerId: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
-            val payload = JSONObject().put("email", email).put("password", password)
+            val payload = JSONObject().put("email", email.trim()).put("password", password)
             referrerId?.takeIf {
                 it.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
             }?.let { payload.put("data", JSONObject().put("referrer_id", it)) }
@@ -354,7 +354,7 @@ object NativeSupabase {
         withContext(Dispatchers.IO) {
             val result = JSONObject(request(
                 "POST", "/auth/v1/token?grant_type=password",
-                JSONObject().put("email", email).put("password", password)
+                JSONObject().put("email", email.trim()).put("password", password)
             ))
             val user = result.getJSONObject("user")
             val session = NativeSession(
@@ -365,6 +365,60 @@ object NativeSupabase {
             NativeSessionStore.save(context, session)
             session
         }
+
+    suspend fun signInWithGoogleIdToken(
+        context: Context,
+        idToken: String,
+        nonce: String
+    ): NativeSession = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank()) { "Google ID Token खाली है।" }
+        require(nonce.isNotBlank()) { "Google sign-in nonce खाली है।" }
+        val result = JSONObject(request(
+            "POST",
+            "/auth/v1/token?grant_type=id_token",
+            JSONObject()
+                .put("provider", "google")
+                .put("id_token", idToken)
+                .put("nonce", nonce)
+        ))
+        val user = result.getJSONObject("user")
+        val session = NativeSession(
+            result.getString("access_token"),
+            result.getString("refresh_token"),
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+            user.getString("id"),
+            user.optString("email")
+        )
+        NativeSessionStore.save(context, session)
+        session
+    }
+
+    suspend fun signInWithGoogleIdToken(
+        context: Context,
+        idToken: String,
+        nonce: String
+    ): NativeSession = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank()) { "Google ID Token खाली है।" }
+        require(nonce.isNotBlank()) { "Google sign-in nonce खाली है।" }
+        val result = JSONObject(request(
+            "POST",
+            "/auth/v1/token?grant_type=id_token",
+            JSONObject()
+                .put("provider", "google")
+                .put("id_token", idToken)
+                .put("nonce", nonce)
+        ))
+        val user = result.getJSONObject("user")
+        val session = NativeSession(
+            result.getString("access_token"),
+            result.getString("refresh_token"),
+            System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+            user.getString("id"),
+            user.optString("email")
+        )
+        NativeSessionStore.save(context, session)
+        session
+    }
 
     suspend fun exchangeCode(context: Context, code: String, verifier: String): NativeSession =
         withContext(Dispatchers.IO) {
