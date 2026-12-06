@@ -10,8 +10,11 @@ val stableDebugStoreFile = file("${System.getProperty("user.home")}/.android/deb
 val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
     ?.trim()
     ?.takeIf { it.isNotBlank() }
-    ?: "547321351758-gbnhck68ul5tmkemu8o3vagk1aruqpaq.apps.googleusercontent.com"
-val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull?.trim().orEmpty()
+    ?: "547321351758-rf4artjlkrq6t258h352uktf3bch44dk.apps.googleusercontent.com"
+val googleAndroidClientId = providers.environmentVariable("GOOGLE_ANDROID_CLIENT_ID").orNull
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "547321351758-dcu9jevcs9hgr1s97flv52dpv2fgj1d2.apps.googleusercontent.com"
 
 android {
     namespace = "com.newstar.live"
