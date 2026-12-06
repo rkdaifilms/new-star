@@ -4,7 +4,14 @@ val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
-val stableDebugStoreFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+val ciDebugStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull?.let(::file)
+val ciDebugStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val ciDebugKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val ciDebugKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val androidSigningSha1 = providers.environmentVariable("ANDROID_SIGNING_SHA1").orNull
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: ""
 // The OAuth Web client ID is a public identifier, not a secret. Keep a safe
 // project-specific fallback so CI/local APKs never silently ship an empty ID.
 val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
@@ -29,16 +36,16 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\"")
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"${googleAndroidClientId}\"")
         buildConfigField("String", "GOOGLE_ANDROID_PACKAGE", "\"com.newstar.live\"")
-        buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"F2:4F:3F:02:02:4E:F3:0D:F5:27:0E:62:AF:B3:47:A8:6F:D0:4A:F4\"")
+        buildConfigField("String", "GOOGLE_ANDROID_SHA1", "\"${androidSigningSha1}\"")
     }
 
     signingConfigs {
-        if (stableDebugStoreFile.isFile) {
-            create("stableDebug") {
-                storeFile = stableDebugStoreFile
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+        if (ciDebugStoreFile != null && ciDebugStorePassword != null && ciDebugKeyAlias != null && ciDebugKeyPassword != null) {
+            create("ciDebug") {
+                storeFile = ciDebugStoreFile
+                storePassword = ciDebugStorePassword
+                keyAlias = ciDebugKeyAlias
+                keyPassword = ciDebugKeyPassword
             }
         }
         if (releaseStoreFile != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
@@ -53,8 +60,8 @@ android {
 
     buildTypes {
         getByName("debug") {
-            if (stableDebugStoreFile.isFile) {
-                signingConfig = signingConfigs.getByName("stableDebug")
+            if (ciDebugStoreFile != null && ciDebugStorePassword != null && ciDebugKeyAlias != null && ciDebugKeyPassword != null) {
+                signingConfig = signingConfigs.getByName("ciDebug")
             }
         }
         getByName("release") {
