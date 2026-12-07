@@ -1,0 +1,3 @@
+[functions.b2-mcp]
+# The function validates its own dedicated bearer token before exposing any MCP tools.
+verify_jwt = false
