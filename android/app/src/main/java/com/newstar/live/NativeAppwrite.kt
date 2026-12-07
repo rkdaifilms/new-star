@@ -110,12 +110,4 @@ internal object NativeAppwrite {
         return Account(client(context)).createSession(userId, secret)
     }
 
-    /**
-     * Apply a short-lived JWT obtained from the authenticated server bridge.
-     * This method intentionally does not persist the token.
-     */
-    fun applySessionJwt(context: Context, jwt: String) {
-        require(jwt.length in 20..4096) { "Appwrite session token is invalid." }
-        client(context).setJWT(jwt)
-    }
 }
