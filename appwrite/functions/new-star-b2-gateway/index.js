@@ -70,10 +70,10 @@ export default async ({ req, res, log, error }) => {
         return json(res, 400, { error: "Single-request upload must be a positive size up to 5 GB. Use multipart for larger files." });
       }
       if (!/^(video\\/|image\\/)/.test(contentType)) return json(res, 415, { error: "Only image and video uploads are supported." });
-      const key = objectKey(user.$id, body.filename, contentType.startsWith("image/") ? "image" : "video");
+      const key = objectKey(user.id, body.filename, contentType.startsWith("image/") ? "image" : "video");
       const command = new PutObjectCommand({ Bucket: process.env.B2_BUCKET, Key: key, ContentType: contentType, ContentLength: size });
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 900 });
-      return json(res, 200, { uploadUrl, key, method: "PUT", expiresIn: 900 });
+      return json(res, 200, { uploadUrl, key, method: "PUT", headers: { "Content-Type": contentType, "Content-Length": String(size) }, expiresIn: 900 });
     }
 
     if (action === "multipart/create") {
