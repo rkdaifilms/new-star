@@ -17,12 +17,10 @@ jobs:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
           B2_BUCKET: ${{ secrets.B2_BUCKET }}
-          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
-          B2_REGION: ${{ secrets.B2_REGION }}
         run: |
           set +x
           missing=0
-          for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET B2_ENDPOINT B2_REGION; do
+          for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing repository secret: $name"
               missing=1
@@ -32,22 +30,13 @@ jobs:
             echo "Add the missing secrets in Settings > Secrets and variables > Actions."
             exit 1
           fi
-          echo "All five required secret values are present (values hidden)."
+          echo "B2 credentials and bucket secret are present (values hidden)."
 
-      - name: Verify access to the configured B2 bucket
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-          AWS_DEFAULT_REGION: ${{ secrets.B2_REGION }}
-          B2_BUCKET: ${{ secrets.B2_BUCKET }}
-          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
-        run: |
-          set +x
-          aws --version
-          aws s3api head-bucket \
-            --bucket "$B2_BUCKET" \
-            --endpoint-url "$B2_ENDPOINT" \
-            --region "$AWS_DEFAULT_REGION" \
-            --no-cli-pager
-          echo "B2 bucket access check succeeded."
+      - name: Verify B2 access with Backblaze-maintained action
+        uses: backblaze-labs/b2-action@v1
+        with:
+          action: list
+          application-key-id: ${{ secrets.B2_KEY_ID }}
+          application-key: ${{ secrets.B2_APPLICATION_KEY }}
+          bucket: ${{ secrets.B2_BUCKET }}
+          source: new-star-connection-test/
