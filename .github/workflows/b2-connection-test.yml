@@ -2,6 +2,9 @@ name: B2 Connection Test
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/b2-connection-test.yml
 
 permissions:
   contents: read
