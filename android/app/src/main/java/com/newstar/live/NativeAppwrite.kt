@@ -13,8 +13,8 @@ import io.appwrite.ID
  *
  * IMPORTANT:
  * - Never put an Appwrite API key in the Android application.
- * - Appwrite Storage remains private; this client must receive a short-lived
- *   Appwrite JWT issued by a trusted server after the Supabase identity is verified.
+ * - Appwrite Storage remains private; users authenticate through a one-time
+ *   Appwrite custom token issued only after the Supabase identity is verified.
  * - Do not route creator video uploads or live-stream media through this bucket.
  */
 internal object NativeAppwrite {
@@ -40,15 +40,6 @@ internal object NativeAppwrite {
     fun storage(context: Context): Storage = Storage(client(context))
 
     /**
-     * Exchange a valid Supabase session for an Appwrite session.
-     *
-     * The Supabase Edge Function validates the bearer token server-side,
-     * maps the Supabase UUID to the Appwrite user ID, and returns a one-time
-     * Appwrite custom token. The one-time secret is exchanged immediately
-     * and is never persisted by this class.
-     */
-
-    /**
      * Uploads a small, non-streaming asset to the private Appwrite bucket.
      * The SDK's current-user permissions apply because the Appwrite session
      * was created from the verified Supabase identity.
@@ -65,7 +56,7 @@ internal object NativeAppwrite {
         require(bytes.isNotEmpty() && bytes.size <= 50_000_000) {
             "यह फ़ाइल Appwrite की 50 MB सीमा के भीतर होनी चाहिए।"
         }
-        require(fileName.length in 1..180 && !fileName.contains("/") && !fileName.contains("\\\\")) {
+        require(fileName.length in 1..180 && !fileName.contains("/") && !fileName.contains("\\")) {
             "फ़ाइल का नाम अमान्य है।"
         }
         val allowedMimeTypes = setOf(
