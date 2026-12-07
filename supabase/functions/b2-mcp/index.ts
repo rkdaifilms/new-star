@@ -212,6 +212,48 @@ function buildServer(config: ReturnType<typeof getConfig>, s3: S3Client): McpSer
     },
   );
 
+
+  server.registerTool(
+    "b2_write_text_file",
+    {
+      title: "Write a New Star text file to B2",
+      description: "Write a small text, Markdown, or JSON file under new-star/mcp-uploads/notes/. This creates a new uniquely named object; it does not overwrite or delete existing files.",
+      inputSchema: {
+        fileName: z.string().min(1).max(120),
+        content: z.string().min(1).max(32000),
+        contentType: z.enum(["text/plain", "text/markdown", "application/json"]),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ fileName, content, contentType }) => {
+      const normalizedName = fileName
+        .normalize("NFKC")
+        .replace(/[^A-Za-z0-9._-]/g, "_")
+        .replace(/^\\.+/, "")
+        .slice(0, 100);
+      if (!normalizedName) throw new Error("File name is not valid.");
+      const key = REQUIRED_PREFIX + "mcp-uploads/notes/" + crypto.randomUUID() + "-" + normalizedName;
+      const result = await s3.send(new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: key,
+        Body: content,
+        ContentType: contentType,
+      }));
+      return {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            written: true,
+            key,
+            contentType,
+            sizeBytes: new TextEncoder().encode(content).length,
+            etag: result.ETag ?? null,
+          }),
+        }],
+      };
+    },
+  );
+
   return server;
 }
 
@@ -258,7 +300,7 @@ Deno.serve(async (request: Request) => {
 
   const s3 = makeS3Client(config);
   const server = buildServer(config, s3);
-  const transport = new WebStandardStreamableHTTPServerTransport();
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 
   try {
     await server.connect(transport);
