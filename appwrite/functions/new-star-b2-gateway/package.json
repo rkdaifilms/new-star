@@ -1,0 +1,11 @@
+{
+  "name": "new-star-appwrite-b2-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.800.0",
+    "@aws-sdk/s3-request-presigner": "^3.800.0",
+    "@supabase/supabase-js": "^2.49.0"
+  }
+}
