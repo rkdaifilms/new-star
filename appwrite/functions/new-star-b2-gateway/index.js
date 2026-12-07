@@ -61,7 +61,7 @@ export default async ({ req, res, log, error }) => {
     const user = await authenticate(req);
     assertB2();
     const body = req.bodyJson || {};
-    const action = req.path.replace(/^\\/+|\\/+$/g, "");
+    const action = String(req.path || "").split("/").filter(Boolean).join("/");
 
     if (action === "upload-url") {
       const size = Number(body.size);
@@ -69,7 +69,7 @@ export default async ({ req, res, log, error }) => {
       if (!Number.isSafeInteger(size) || size <= 0 || size > 5 * 1024 ** 3) {
         return json(res, 400, { error: "Single-request upload must be a positive size up to 5 GB. Use multipart for larger files." });
       }
-      if (!/^(video\\/|image\\/)/.test(contentType)) return json(res, 415, { error: "Only image and video uploads are supported." });
+      if (!(contentType.startsWith("video/") || contentType.startsWith("image/"))) return json(res, 415, { error: "Only image and video uploads are supported." });
       const key = objectKey(user.id, body.filename, contentType.startsWith("image/") ? "image" : "video");
       const command = new PutObjectCommand({ Bucket: process.env.B2_BUCKET, Key: key, ContentType: contentType, ContentLength: size });
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 900 });
@@ -78,8 +78,8 @@ export default async ({ req, res, log, error }) => {
 
     if (action === "multipart/create") {
       const contentType = String(body.contentType || "");
-      if (!/^(video\\/|image\\/)/.test(contentType)) return json(res, 415, { error: "Only image and video uploads are supported." });
-      const key = objectKey(user.$id, body.filename, contentType.startsWith("image/") ? "image" : "video");
+      if (!(contentType.startsWith("video/") || contentType.startsWith("image/"))) return json(res, 415, { error: "Only image and video uploads are supported." });
+      const key = objectKey(user.id, body.filename, contentType.startsWith("image/") ? "image" : "video");
       const result = await s3.send(new CreateMultipartUploadCommand({ Bucket: process.env.B2_BUCKET, Key: key, ContentType: contentType }));
       return json(res, 200, { key, uploadId: result.UploadId });
     }
@@ -88,7 +88,7 @@ export default async ({ req, res, log, error }) => {
       const key = String(body.key || "");
       const uploadId = String(body.uploadId || "");
       const partNumber = Number(body.partNumber);
-      if (!key.startsWith(`videos/${user.$id}/`) && !key.startsWith(`images/${user.$id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
+      if (!key.startsWith(`videos/${user.id}/`) && !key.startsWith(`images/${user.id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
       if (!uploadId || !Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10000) return json(res, 400, { error: "Invalid multipart part request." });
       const command = new UploadPartCommand({ Bucket: process.env.B2_BUCKET, Key: key, UploadId: uploadId, PartNumber: partNumber });
       const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 900 });
@@ -99,7 +99,7 @@ export default async ({ req, res, log, error }) => {
       const key = String(body.key || "");
       const uploadId = String(body.uploadId || "");
       const parts = Array.isArray(body.parts) ? body.parts : [];
-      if (!key.startsWith(`videos/${user.$id}/`) && !key.startsWith(`images/${user.$id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
+      if (!key.startsWith(`videos/${user.id}/`) && !key.startsWith(`images/${user.id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
       if (!uploadId || !parts.length || parts.some((p) => !Number.isInteger(Number(p.PartNumber)) || !p.ETag)) return json(res, 400, { error: "Invalid multipart completion parts." });
       const sorted = parts.map((p) => ({ PartNumber: Number(p.PartNumber), ETag: String(p.ETag) })).sort((a, b) => a.PartNumber - b.PartNumber);
       const result = await s3.send(new CompleteMultipartUploadCommand({ Bucket: process.env.B2_BUCKET, Key: key, UploadId: uploadId, MultipartUpload: { Parts: sorted } }));
@@ -109,7 +109,7 @@ export default async ({ req, res, log, error }) => {
     if (action === "multipart/abort") {
       const key = String(body.key || "");
       const uploadId = String(body.uploadId || "");
-      if (!key.startsWith(`videos/${user.$id}/`) && !key.startsWith(`images/${user.$id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
+      if (!key.startsWith(`videos/${user.id}/`) && !key.startsWith(`images/${user.id}/`)) return json(res, 403, { error: "Upload key does not belong to this user." });
       if (!uploadId) return json(res, 400, { error: "Missing multipart upload ID." });
       await s3.send(new AbortMultipartUploadCommand({ Bucket: process.env.B2_BUCKET, Key: key, UploadId: uploadId }));
       return json(res, 200, { aborted: true });
