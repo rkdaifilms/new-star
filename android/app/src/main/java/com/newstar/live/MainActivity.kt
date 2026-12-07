@@ -216,7 +216,28 @@ class MainActivity : ComponentActivity() {
                     sharedVideoId = sharedVideoId.value,
                     onSharedVideoIntentHandled = { sharedVideoId.value = null },
                     referralId = referralId.value,
-                    onGoogleSignIn = { NativeGoogleOAuth.launch(this) },
+                    onGoogleSignIn = {
+                        lifecycleScope.launch {
+                            try {
+                                val signedIn = NativeGoogleOAuth.signIn(this@MainActivity)
+                                oauthSession.value = signedIn
+                                syncPendingReferral(signedIn)
+                                runCatching { NativeSupabase.ensureCreatorProfile(signedIn) }
+                                android.widget.Toast.makeText(
+                                    this@MainActivity,
+                                    "Google Login सफल हुआ।",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } catch (error: Exception) {
+                                android.util.Log.e("NewStarAuth", "Native Google sign-in failed", error)
+                                android.widget.Toast.makeText(
+                                    this@MainActivity,
+                                    error.message ?: "Google Login नहीं हो पाया।",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
                     gamingRoomId = activeGamingRoomState.value,
                     onStartGaming = ::prepareGaming,
                     onStopGaming = ::stopGaming
