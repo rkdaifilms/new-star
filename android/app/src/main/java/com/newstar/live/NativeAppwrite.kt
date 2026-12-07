@@ -3,6 +3,8 @@ package com.newstar.live
 import android.content.Context
 import io.appwrite.Client
 import io.appwrite.services.Storage
+import io.appwrite.services.Account
+import io.appwrite.models.Session
 
 /**
  * Native Appwrite client for New Star auxiliary media assets.
@@ -34,6 +36,35 @@ internal object NativeAppwrite {
     }
 
     fun storage(context: Context): Storage = Storage(client(context))
+
+    /**
+     * Exchange a valid Supabase session for an Appwrite session.
+     *
+     * The Supabase Edge Function validates the bearer token server-side,
+     * maps the Supabase UUID to the Appwrite user ID, and returns a one-time
+     * Appwrite custom token. The one-time secret is exchanged immediately
+     * and is never persisted by this class.
+     */
+    suspend fun signInWithSupabase(
+        context: Context,
+        supabaseSession: NativeSession
+    ): Session {
+        val bridge = NativeSupabase.invokeFunction(
+            "appwrite-auth-bridge",
+            org.json.JSONObject(),
+            supabaseSession
+        )
+        val userId = bridge.optString("userId")
+        val tokenId = bridge.optString("tokenId")
+        val secret = bridge.optString("secret")
+        require(userId == supabaseSession.userId) {
+            "Appwrite identity does not match the signed-in New Star account."
+        }
+        require(tokenId.isNotBlank() && secret.length >= 16) {
+            "Appwrite sign-in token response is incomplete."
+        }
+        return Account(client(context)).createSession(userId, secret)
+    }
 
     /**
      * Apply a short-lived JWT obtained from the authenticated server bridge.
