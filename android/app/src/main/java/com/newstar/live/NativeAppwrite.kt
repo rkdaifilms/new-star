@@ -5,6 +5,8 @@ import io.appwrite.Client
 import io.appwrite.services.Storage
 import io.appwrite.services.Account
 import io.appwrite.models.Session
+import io.appwrite.models.InputFile
+import io.appwrite.ID
 
 /**
  * Native Appwrite client for New Star auxiliary media assets.
@@ -45,6 +47,57 @@ internal object NativeAppwrite {
      * Appwrite custom token. The one-time secret is exchanged immediately
      * and is never persisted by this class.
      */
+
+    /**
+     * Uploads a small, non-streaming asset to the private Appwrite bucket.
+     * The SDK's current-user permissions apply because the Appwrite session
+     * was created from the verified Supabase identity.
+     */
+    suspend fun uploadPrivateAsset(
+        context: Context,
+        supabaseSession: NativeSession,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        category: String,
+        onProgress: ((Double) -> Unit)? = null
+    ): io.appwrite.models.File {
+        require(bytes.isNotEmpty() && bytes.size <= 50_000_000) {
+            "यह फ़ाइल Appwrite की 50 MB सीमा के भीतर होनी चाहिए।"
+        }
+        require(fileName.length in 1..180 && !fileName.contains("/") && !fileName.contains("\\\\")) {
+            "फ़ाइल का नाम अमान्य है।"
+        }
+        val allowedMimeTypes = setOf(
+            "image/jpeg", "image/png", "image/webp", "image/avif",
+            "image/gif", "image/heic", "image/heif",
+            "video/mp4", "video/quicktime", "video/webm",
+            "audio/mpeg", "audio/mp4", "audio/aac", "audio/wav",
+            "audio/ogg", "application/pdf"
+        )
+        require(mimeType.lowercase() in allowedMimeTypes) { "यह फ़ाइल प्रकार स्वीकार नहीं है।" }
+        val folderName = when (category) {
+            "avatar", "profile-cover", "message-media", "ai-video-output" -> category
+            else -> throw IllegalArgumentException("इस मीडिया श्रेणी को ऐप से अपलोड नहीं किया जा सकता।")
+        }
+        // Ensure the Appwrite session belongs to the currently authenticated New Star user.
+        val account = Account(client(context))
+        val appwriteUser = account.get()
+        require(appwriteUser.id == supabaseSession.userId) {
+            "Appwrite account और New Star account अलग हैं।"
+        }
+        val storage = Storage(client(context))
+        return storage.createFile(
+            bucketId = MEDIA_BUCKET_ID,
+            fileId = ID.unique(),
+            file = InputFile.fromBytes(bytes, fileName, mimeType),
+            folder = "$folderName/${supabaseSession.userId}",
+            onProgress = { progress ->
+                onProgress?.invoke(progress.progress.coerceIn(0.0, 100.0))
+            }
+        )
+    }
+
     suspend fun signInWithSupabase(
         context: Context,
         supabaseSession: NativeSession
