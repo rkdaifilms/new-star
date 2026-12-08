@@ -2,6 +2,8 @@ package com.newstar.live
 
 import android.content.Context
 import io.appwrite.Channel
+import io.appwrite.row
+import io.appwrite.table
 import io.appwrite.Query
 import io.appwrite.models.Row
 import io.appwrite.services.Realtime
