@@ -48,8 +48,7 @@ internal class NativeAppwriteChatRepository(
     }
 
     private suspend fun attachReadReceipts(messages: List<InboxMessage>): List<InboxMessage> {
-        val outgoingIds = messages.filter { it.senderId == session.userId }.map { it.id.removePrefix("aw:") }
-        if (outgoingIds.isEmpty()) return messages
+        if (messages.none { it.senderId == session.userId }) return messages
         val receiptRows = tables.listRows(
             databaseId = NativeAppwrite.ASSET_DATABASE_ID,
             tableId = NativeAppwrite.CHAT_RECEIPTS_TABLE_ID,
@@ -145,9 +144,9 @@ internal class NativeAppwriteChatRepository(
         return realtime.subscribe(
             Channel.tablesdb(NativeAppwrite.ASSET_DATABASE_ID)
                 .table(NativeAppwrite.CHAT_TABLE_ID)
-                .row()
-        ) {
-            onChange()
-        }
+                .row(),
+            payloadType = Any::class.java,
+            callback = { onChange() }
+        )
     }
 }
