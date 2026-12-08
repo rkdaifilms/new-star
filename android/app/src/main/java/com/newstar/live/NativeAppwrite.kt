@@ -23,6 +23,7 @@ internal object NativeAppwrite {
     const val MEDIA_BUCKET_ID = "avatars"
     const val ASSET_DATABASE_ID = "new-star-assets"
     const val ASSET_TABLE_ID = "media_assets"
+    const val CHAT_TABLE_ID = "chat_messages"
 
     @Volatile
     private var cachedClient: Client? = null
