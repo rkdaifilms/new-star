@@ -75,7 +75,7 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Appwrite Storage client; authentication is supplied through a short-lived server-issued JWT.
-    implementation("io.appwrite:sdk-for-android:31.5.0")
+    implementation("io.appwrite:sdk-for-android:31.3.0")
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-video:1.4.1")
