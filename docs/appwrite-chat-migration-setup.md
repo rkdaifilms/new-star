@@ -19,8 +19,7 @@ Create a new table in database `new-star-assets`:
 - Table ID: `chat_messages`
 - Name: `New Star Chat Messages`
 - Row security: enabled
-- Table-level permissions: grant only `create` to authenticated users (`users`).
-  Do not grant table-wide read, update, or delete access.
+- Table-level permissions: **none**. Only the trusted Supabase Edge Function may create rows with its server API key. Do not grant table-wide read, create, update, or delete access to client users.
 
 Create these columns:
 
@@ -85,8 +84,8 @@ It must be deployed as the Supabase Edge Function `appwrite-auth-bridge` with JW
 enabled, and the Supabase secret `APPWRITE_API_KEY` must be configured server-side. Never put
 that key in Android source, the APK, or chat.
 
-The current bridge key documented for `users.write` is only sufficient for Appwrite user
-mapping and custom-token issuance. The chat table and indexes must be provisioned in the
-Appwrite Console by a project administrator, or by a separately scoped server-side
-provisioning workflow. Do not broaden the existing key's permissions unless that workflow
-is deliberately implemented and reviewed.
+The server-side `APPWRITE_API_KEY` used by both bridges must have only these required scopes:
+- `users.write` — create the recipient identity when needed and issue custom login tokens
+- `rows.write` — create chat rows from the trusted server bridge
+
+Do not add `rows.read`, `rows.delete`, broad database/table/column write scopes, or place this key in Android. The table has no table-wide client permissions; every row receives sender/recipient-specific read access and recipient-only update access from the server bridge. Schema provisioning is performed separately in Appwrite Console.
