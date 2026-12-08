@@ -119,7 +119,7 @@ import androidx.compose.runtime.livedata.observeAsState
 @Composable
 fun NativeAuthScreen(
     onSignedIn: (NativeSession) -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: suspend () -> NativeSession,
     referrerId: String? = null
 ) {
     val context = LocalContext.current
@@ -171,8 +171,24 @@ fun NativeAuthScreen(
         TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
             Text(if (signup) "पहले से अकाउंट है? Login" else "नया अकाउंट बनाएँ")
         }
-        OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Continue with Google")
+        OutlinedButton(
+            onClick = {
+                busy = true
+                message = ""
+                scope.launch {
+                    try {
+                        onSignedIn(onGoogleSignIn())
+                    } catch (e: Exception) {
+                        message = e.message ?: "Google Login नहीं हो सका।"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "कृपया प्रतीक्षा करें…" else "Continue with Google")
         }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
