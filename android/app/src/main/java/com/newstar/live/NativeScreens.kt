@@ -1,5 +1,7 @@
 package com.newstar.live
 
+
+
 import android.content.Context
 import android.content.ContentValues
 import android.os.Build
@@ -38,6 +40,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -128,53 +133,422 @@ fun NativeAuthScreen(
     var signup by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+
+    var passwordVisible by remember { mutableStateOf(false) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Text("🌟 New Star", style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(10.dp))
-        Text(if (signup) "नया अकाउंट बनाएँ" else "अपने अकाउंट में Login करें")
-        if (!referrerId.isNullOrBlank()) {
-            Text("आपको New Star invite link से आमंत्रित किया गया है।", color = MaterialTheme.colorScheme.secondary)
-        }
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true)
-        Spacer(Modifier.height(12.dp))
-        Button(
-            enabled = !busy && email.contains("@") && password.length >= 6,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                busy = true
-                message = ""
-                scope.launch {
-                    try {
-                        if (signup) {
-                            val result = NativeSupabase.signUp(email.trim(), password, referrerId)
-                            if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
-                            val access = result.optString("access_token")
-                            if (access.isBlank()) message = "Account बन गया। Email confirmation के बाद Login करें।"
-                            else {
-                                val user = result.optJSONObject("user") ?: JSONObject()
-                                val session = NativeSession(access, result.optString("refresh_token"),
-                                    System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
-                                    user.optString("id"), user.optString("email", email.trim()))
-                                NativeSessionStore.save(context, session)
-                                onSignedIn(session)
-                            }
-                        } else onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
-                    } catch (e: Exception) { message = e.message ?: "Login नहीं हो सका।" }
-                    finally { busy = false }
+    val colors = MaterialTheme.colorScheme
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                busy = false
+                if (message.startsWith("Google Login जारी है")) {
+                    message = ""
                 }
             }
-        ) { Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create Account" else "Login") }
-        TextButton(onClick = { signup = !signup; message = "" }, enabled = !busy) {
-            Text(if (signup) "पहले से अकाउंट है? Login" else "नया अकाउंट बनाएँ")
         }
-        OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text("Continue with Google")
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val entranceScale = remember { androidx.compose.animation.core.Animatable(0.88f) }
+    val entranceAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                entranceScale.animateTo(
+                    1f,
+                    androidx.compose.animation.core.spring(
+                        dampingRatio = 0.72f,
+                        stiffness = 260f
+                    )
+                )
+            }
+            launch {
+                entranceAlpha.animateTo(
+                    1f,
+                    androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                )
+            }
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+    val backdropMotion = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-backdrop")
+    val orbDrift = backdropMotion.animateFloat(
+        initialValue = -22f,
+        targetValue = 22f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(5200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "new-star-login-orb-drift"
+    ).value
+    // Keep the original dimensional New Star mark on the login screen.
+    val iconScale = androidx.compose.animation.core.rememberInfiniteTransition(label = "new-star-login-logo")
+        .animateFloat(
+            initialValue = 1f,
+            targetValue = 1.045f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(1900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "new-star-login-logo-scale"
+        ).value
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .graphicsLayer {
+            rotationY = tiltY
+            rotationX = -tiltY * 0.22f
+            cameraDistance = 28f * density
+            shadowElevation = 22.dp.toPx()
+        }
+        .pointerInput(Unit) {
+            // Only horizontal swipes tilt the 3D card. Vertical gestures must
+            // remain available to the parent login column so every field and
+            // sign-in option can be reached on shorter phone displays.
+            detectHorizontalDragGestures(
+                onDragEnd = { tiltY = 0f },
+                onDragCancel = { tiltY = 0f }
+            ) { change, dragAmount ->
+                change.consume()
+                tiltY = (tiltY + dragAmount * 0.12f).coerceIn(-10f, 10f)
+            }
+        }
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to androidx.compose.ui.graphics.Color(0xFF080603),
+                        0.34f to androidx.compose.ui.graphics.Color(0xFF171006),
+                        0.68f to androidx.compose.ui.graphics.Color(0xFF2B1C08),
+                        1.0f to androidx.compose.ui.graphics.Color(0xFF070604)
+                    ),
+                    start = androidx.compose.ui.geometry.Offset.Zero,
+                    end = androidx.compose.ui.geometry.Offset(900f, 1700f)
+                )
+            )
+            .navigationBarsPadding().imePadding()
+    ) {
+        // Layered 3D light fields create depth without relying on network images.
+        Box(
+            Modifier.align(Alignment.TopStart)
+                .offset(x = (-92).dp + (orbDrift * 0.35f).dp, y = 34.dp)
+                .size(280.dp)
+                .graphicsLayer {
+                    rotationX = 34f
+                    rotationY = -24f
+                    cameraDistance = 18f * density
+                    shadowElevation = 42.dp.toPx()
+                    alpha = 0.82f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFD36A).copy(alpha = 0.58f),
+                            androidx.compose.ui.graphics.Color(0xFF9B5B08).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier.align(Alignment.BottomEnd)
+                .offset(x = 100.dp - (orbDrift * 0.45f).dp, y = 52.dp)
+                .size(330.dp)
+                .graphicsLayer {
+                    rotationX = -28f
+                    rotationY = 32f
+                    cameraDistance = 20f * density
+                    shadowElevation = 54.dp.toPx()
+                    alpha = 0.78f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFB547).copy(alpha = 0.48f),
+                            androidx.compose.ui.graphics.Color(0xFF8A5A16).copy(alpha = 0.16f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier.align(Alignment.Center)
+                .size(240.dp)
+                .graphicsLayer {
+                    rotationZ = 24f
+                    rotationX = 48f
+                    rotationY = -36f
+                    cameraDistance = 16f * density
+                    alpha = 0.28f
+                }
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFE6A0).copy(alpha = 0.18f),
+                            androidx.compose.ui.graphics.Color(0xFFFFD58A).copy(alpha = 0.08f),
+                            androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    ),
+                    RoundedCornerShape(56.dp)
+                )
+        )
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .graphicsLayer {
+                    scaleX = entranceScale.value
+                    scaleY = entranceScale.value
+                    alpha = entranceAlpha.value
+                    cameraDistance = 28f * density
+                }
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.size(104.dp).graphicsLayer {
+                    rotationY = tiltY * -0.7f
+                    rotationX = tiltY * 0.25f
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    cameraDistance = 20f * density
+                    shadowElevation = 28.dp.toPx()
+                    shape = RoundedCornerShape(28.dp)
+                }.background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFFFFF1B8),
+                            androidx.compose.ui.graphics.Color(0xFFFFC52E),
+                            androidx.compose.ui.graphics.Color(0xFF9B5B08),
+                            androidx.compose.ui.graphics.Color(0xFFFFE69A)
+                        )
+                    ),
+                    RoundedCornerShape(22.dp)
+                ).padding(2.dp).background(
+                    androidx.compose.ui.graphics.Color(0xFF090704),
+                    RoundedCornerShape(26.dp)
+                ).padding(3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Adaptive launcher icons must be loaded by Android's ImageView.
+                // Compose painterResource() does not support AdaptiveIconDrawable and caused startup crashes.
+                AndroidView(
+                    factory = { imageContext ->
+                        android.widget.ImageView(imageContext).apply {
+                            setImageResource(R.mipmap.ic_launcher)
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            contentDescription = "New Star original 3D app logo"
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "NEW STAR",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                color = androidx.compose.ui.graphics.Color(0xFFFFD36A)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Welcome to New Star",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = androidx.compose.ui.graphics.Color(0xFFFFE6A0)
+            )
+            Spacer(Modifier.height(18.dp))
+
+            ElevatedCard(
+                modifier = cardModifier,
+                shape = RoundedCornerShape(32.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF111827).copy(alpha = 0.94f)),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 28.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        if (signup) "Create your account" else "Welcome back",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color(0xFFF8FAFF)
+                    )
+                    Text(
+                        if (signup) "Join the New Star creator community." else "Sign in to continue to New Star.",
+                        color = androidx.compose.ui.graphics.Color(0xFFB8C4D8)
+                    )
+                    if (!referrerId.isNullOrBlank()) {
+                        Text("आपको New Star invite link से आमंत्रित किया गया है।", color = colors.primary)
+                    }
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it.trimStart() },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Email address") },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = androidx.compose.ui.graphics.Color.White,
+                            unfocusedTextColor = androidx.compose.ui.graphics.Color.White,
+                            focusedBorderColor = androidx.compose.ui.graphics.Color(0xFF72B7FF),
+                            unfocusedBorderColor = androidx.compose.ui.graphics.Color(0xFF52617A),
+                            focusedLabelColor = androidx.compose.ui.graphics.Color(0xFF9CCFFF),
+                            unfocusedLabelColor = androidx.compose.ui.graphics.Color(0xFFB8C4D8),
+                            cursorColor = androidx.compose.ui.graphics.Color(0xFF9CCFFF)
+                        )
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Password") },
+                        singleLine = true,
+                        enabled = !busy,
+                        visualTransformation = if (passwordVisible)
+                            androidx.compose.ui.text.input.VisualTransformation.None
+                        else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { passwordVisible = !passwordVisible }, enabled = !busy) {
+                                Text(if (passwordVisible) "Hide" else "Show")
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    Button(
+                        enabled = !busy && email.trim().contains("@") && (if (signup) password.length >= 6 else password.isNotBlank()),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    if (signup) {
+                                        val result = NativeSupabase.signUp(email.trim(), password, referrerId)
+                                        if (referrerId != null) NativeSessionStore.clearPendingReferral(context)
+                                        val access = result.optString("access_token")
+                                        if (access.isBlank()) {
+                                            message = "Account बन गया। Email confirmation के बाद Login करें।"
+                                        } else {
+                                            val user = result.optJSONObject("user") ?: JSONObject()
+                                            val session = NativeSession(
+                                                access,
+                                                result.optString("refresh_token"),
+                                                System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600),
+                                                user.optString("id"),
+                                                user.optString("email", email.trim())
+                                            )
+                                            NativeSessionStore.save(context, session)
+                                            onSignedIn(session)
+                                        }
+                                    } else {
+                                        onSignedIn(NativeSupabase.signIn(context, email.trim(), password))
+                                    }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (e: Exception) {
+                                    android.util.Log.e("NewStarAuth", "Email/password authentication failed", e)
+                                    message = e.message ?: "Login नहीं हो सका।"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (busy) "कृपया प्रतीक्षा करें…" else if (signup) "Create account" else "Login")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (signup) {
+                            OutlinedButton(
+                                onClick = { signup = false; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Login")
+                            }
+                            Button(
+                                onClick = { signup = true; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Sign Up")
+                            }
+                        } else {
+                            Button(
+                                onClick = { signup = false; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Login")
+                            }
+                            OutlinedButton(
+                                onClick = { signup = true; message = "" },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Sign Up")
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                        Text("  OR  ", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (!busy) {
+                                busy = true
+                                message = "Google Login जारी है। Google खाते से पुष्टि करके वापस New Star पर आएँ।"
+                                try {
+                                    onGoogleSignIn()
+                                } catch (error: Exception) {
+                                    busy = false
+                                    message = error.message ?: "Google Login नहीं खुल सका।"
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Text(if (busy) "Opening Google…" else "G   Continue with Google")
+                    }
+                    if (busy) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Connecting securely…", color = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (message.isNotBlank()) {
+                        Text(
+                            message,
+                            color = if (message.startsWith("Account बन गया")) colors.primary else colors.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

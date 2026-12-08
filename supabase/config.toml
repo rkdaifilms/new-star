@@ -1,0 +1,9 @@
+project_id = "uzsusgoetrkujmofxcmb"
+
+[auth.external.google]
+enabled = true
+# Web OAuth Client ID must be first; Android OAuth Client ID follows it.
+# Native Android Credential Manager requests its ID token for the Web client ID.
+client_id = "547321351758-rf4artjlkrq6t258h352uktf3bch44dk.apps.googleusercontent.com,547321351758-dcu9jevcs9hgr1s97flv52dpv2fgj1d2.apps.googleusercontent.com"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET)"
+skip_nonce_check = false

@@ -1,40 +1,67 @@
 package com.newstar.live
 
 import android.app.Activity
-import android.net.Uri
-import android.util.Base64
-import androidx.browser.customtabs.CustomTabsIntent
+import android.content.Context
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.util.UUID
 
+/**
+ * Native Google Sign-In using Android Credential Manager.
+ *
+ * This obtains a Google ID token on-device and exchanges it directly with
+ * Supabase Auth. It avoids the browser OAuth authorization-code exchange,
+ * which previously failed when the hosted Google Web Client Secret was invalid.
+ */
 object NativeGoogleOAuth {
-    private const val SUPABASE_URL = "https://uzsusgoetrkujmofxcmb.supabase.co"
-    private const val REDIRECT_URI = "com.newstar.live://auth/callback"
+    suspend fun signIn(activity: Activity): NativeSession {
+        val rawNonce = UUID.randomUUID().toString()
+        val hashedNonce = MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte ->
+                (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
 
-    fun launch(activity: Activity) {
-        val random = SecureRandom()
-        val verifierBytes = ByteArray(32).also(random::nextBytes)
-        val verifier = Base64.encodeToString(
-            verifierBytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-        )
-        val state = UUID.randomUUID().toString()
-        NativeSessionStore.savePendingOAuth(activity, state, verifier)
+        val googleOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+            .setNonce(hashedNonce)
+            .build()
 
-        val redirect = Uri.parse(REDIRECT_URI).buildUpon()
-            .appendQueryParameter("state", state)
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
             .build()
-        val authorize = Uri.parse("$SUPABASE_URL/auth/v1/authorize").buildUpon()
-            .appendQueryParameter("provider", "google")
-            .appendQueryParameter("redirect_to", redirect.toString())
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "s256")
-            .appendQueryParameter("prompt", "select_account")
-            .build()
-        CustomTabsIntent.Builder().build().launchUrl(activity, authorize)
+
+        val response = CredentialManager.create(activity).getCredential(
+            request = request,
+            context = activity
+        )
+        val credential = response.credential
+        if (credential !is CustomCredential ||
+            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            throw IllegalStateException("Google से मान्य ID Token नहीं मिला।")
+        }
+
+        val googleToken = try {
+            GoogleIdTokenCredential.createFrom(credential.data).idToken
+        } catch (error: Exception) {
+            throw IllegalStateException("Google ID Token पढ़ा नहीं जा सका।", error)
+        }
+
+        return NativeSupabase.signInWithGoogleIdToken(
+            context = activity,
+            idToken = googleToken,
+            nonce = rawNonce
+        )
+    }
+
+    // Retained for existing logout/session-cleanup call sites.
+    suspend fun clearCredentialState(context: Context) {
+        // Credential Manager does not require a local credential-state reset here.
     }
 }
