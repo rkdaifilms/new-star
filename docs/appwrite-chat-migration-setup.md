@@ -84,9 +84,9 @@ It must be deployed as the Supabase Edge Function `appwrite-auth-bridge` with JW
 enabled, and the Supabase secret `APPWRITE_API_KEY` must be configured server-side. Never put
 that key in Android source, the APK, or chat.
 
-The server-side `APPWRITE_API_KEY` used by all three bridges must have only these required scopes:
+The server-side `APPWRITE_API_KEY` used by the auth, message, and receipt bridges must have only these required scopes:
 - `users.write` — create user identities and issue custom login tokens
 - `rows.read` — verify a message recipient before issuing a read receipt
 - `rows.write` — create chat messages and read receipts
 
-Do not add `rows.read`, `rows.delete`, broad database/table/column write scopes, or place this key in Android. The table has no table-wide client permissions; every row receives sender/recipient-specific read access and recipient-only update access from the server bridge. Schema provisioning is performed separately in Appwrite Console.
+Do not add `rows.delete`, broad database/table/column write scopes, or place this key in Android. The tables have no table-wide client permissions; every message row is readable only by its sender and recipient, and every receipt row is readable only by its sender and reader. Schema provisioning is performed separately in Appwrite Console.
