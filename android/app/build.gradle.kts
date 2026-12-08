@@ -75,19 +75,7 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Appwrite Storage client; authentication is supplied through a short-lived server-issued JWT.
-    implementation("io.appwrite:sdk-for-android:31.3.0") {
-        // Keep the app's pinned, API-35-compatible AndroidX/OkHttp stack.
-        // The SDK's newest optional AndroidX adapters pull AGP 9.1+/API 37
-        // even though Inbox only needs Account, TablesDB, Storage and Realtime.
-        exclude(group = "androidx.lifecycle")
-        exclude(group = "androidx.appcompat")
-        exclude(group = "androidx.fragment")
-        exclude(group = "androidx.activity")
-        exclude(group = "androidx.browser")
-        exclude(group = "androidx.core")
-        exclude(group = "androidx.navigationevent")
-        exclude(group = "com.squareup.okhttp3")
-    }
+    // Appwrite REST/Realtime uses the existing OkHttp 4.12.0 dependency.
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-video:1.4.1")
