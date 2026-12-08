@@ -2,10 +2,7 @@ package com.newstar.live
 
 import android.content.Context
 import io.appwrite.Channel
-import io.appwrite.ID
-import io.appwrite.Permission
 import io.appwrite.Query
-import io.appwrite.Role
 import io.appwrite.models.Row
 import io.appwrite.services.Realtime
 import io.appwrite.services.TablesDB
@@ -76,23 +73,11 @@ internal class NativeAppwriteChatRepository(
         require(peerId.isNotBlank() && peerId != session.userId) { "Recipient अमान्य है।" }
         val clean = text.trim()
         require(clean.isNotEmpty() && clean.length <= 2000) { "Message 1 से 2000 अक्षर का होना चाहिए।" }
-        tables.createRow(
-            databaseId = NativeAppwrite.ASSET_DATABASE_ID,
-            tableId = NativeAppwrite.CHAT_TABLE_ID,
-            rowId = ID.unique(),
-            data = mapOf(
-                "conversation_id" to conversationId,
-                "sender_id" to session.userId,
-                "recipient_id" to peerId,
-                "body" to clean,
-                "created_at" to Instant.now().toString()
-            ),
-            permissions = listOf(
-                Permission.read(Role.user(session.userId)),
-                Permission.read(Role.user(peerId)),
-                Permission.update(Role.user(peerId))
-            )
-        )
+        val payload = org.json.JSONObject()
+            .put("recipientId", peerId)
+            .put("conversationId", conversationId)
+            .put("body", clean)
+        NativeSupabase.invokeFunction("appwrite-chat-bridge", payload, session)
     }
 
     suspend fun markRead(conversationId: String) = withContext(Dispatchers.IO) {
