@@ -69,6 +69,28 @@ Deno.serve(async (req: Request) => {
       return reply(400, { error: "invalid_message_payload" });
     }
 
+    const supabaseProfileUrl = new URL(`${supabaseUrl}/rest/v1/creator_public_profiles`);
+    supabaseProfileUrl.searchParams.set("select", "user_id,is_private");
+    supabaseProfileUrl.searchParams.set("user_id", `eq.${input.recipientId}`);
+    supabaseProfileUrl.searchParams.set("limit", "1");
+    const profileResponse = await fetch(supabaseProfileUrl, {
+      headers: {
+        Authorization: authorization,
+        apikey: publishableKey(),
+        Accept: "application/json",
+      },
+    });
+    if (!profileResponse.ok) {
+      return reply(502, { error: "recipient_profile_check_failed", upstream_status: profileResponse.status });
+    }
+    const profiles = await profileResponse.json();
+    if (!Array.isArray(profiles) || profiles.length === 0) {
+      return reply(404, { error: "recipient_not_found" });
+    }
+    if (profiles[0].is_private === true) {
+      return reply(403, { error: "recipient_private_account" });
+    }
+
     const headers = {
       "X-Appwrite-Project": APPWRITE_PROJECT_ID,
       "X-Appwrite-Key": appwriteKey,
