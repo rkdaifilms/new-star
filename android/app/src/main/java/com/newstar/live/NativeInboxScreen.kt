@@ -58,7 +58,11 @@ private fun JSONArray.objects(): List<JSONObject> =
 private fun JSONObject.stringOrNull(key: String): String? =
     optString(key).takeIf { it.isNotBlank() && it != "null" }
 
-private class NativeInboxRepository(private val session: NativeSession) {
+private class NativeInboxRepository(
+    private val session: NativeSession,
+    private val context: android.content.Context
+) {
+    private val appwriteChat = NativeAppwriteChatRepository(context, session)
     private fun q(value: String) = Uri.encode(value)
 
     private fun profile(row: JSONObject) = InboxProfile(
@@ -98,8 +102,11 @@ private class NativeInboxRepository(private val session: NativeSession) {
                 "&order=created_at.desc&limit=250",
             session
         ).objects().map(::message)
+        val mergedRows = (rows + runCatching { appwriteChat.loadForUser() }.getOrDefault(emptyList()))
+            .distinctBy { it.id }
+            .sortedByDescending { it.createdAt }
         val latestByPeer = LinkedHashMap<String, InboxMessage>()
-        rows.forEach { row ->
+        mergedRows.forEach { row ->
             val peerId = if (row.senderId == session.userId) row.recipientId else row.senderId
             if (peerId != session.userId && !latestByPeer.containsKey(peerId)) latestByPeer[peerId] = row
         }
@@ -115,7 +122,9 @@ private class NativeInboxRepository(private val session: NativeSession) {
                 "&conversation_id=eq.${q(conversationId)}&order=created_at.asc&limit=300",
             session
         )
-        return rows.objects().map(::message)
+        val legacy = rows.objects().map(::message)
+        val appwrite = runCatching { appwriteChat.loadConversation(conversationId) }.getOrDefault(emptyList())
+        return (legacy + appwrite).distinctBy { it.id }.sortedBy { it.createdAt }
     }
 
     suspend fun findOrCreateConversation(peerId: String): String {
@@ -136,12 +145,7 @@ private class NativeInboxRepository(private val session: NativeSession) {
     suspend fun sendText(peerId: String, conversationId: String, body: String) {
         val clean = body.trim()
         require(clean.isNotEmpty() && clean.length <= 2000) { "Message 1 से 2000 अक्षर का होना चाहिए।" }
-        NativeSupabase.post(
-            "/rest/v1/messages",
-            JSONObject().put("conversation_id", conversationId)
-                .put("sender_id", session.userId).put("recipient_id", peerId).put("body", clean),
-            session
-        )
+        appwriteChat.sendText(peerId, conversationId, clean)
     }
 
     suspend fun sendAttachment(peerId: String, conversationId: String, displayName: String, bytes: ByteArray, mime: String) {
@@ -166,13 +170,19 @@ private class NativeInboxRepository(private val session: NativeSession) {
         NativeSupabase.createSignedObjectUrl("message-media", path, session)
 
     suspend fun markRead(conversationId: String) {
-        NativeSupabase.patch(
-            "/rest/v1/messages?conversation_id=eq.${q(conversationId)}" +
-                "&recipient_id=eq.${q(session.userId)}&read_at=is.null",
-            JSONObject().put("read_at", java.time.Instant.now().toString()),
-            session
-        )
+        runCatching { appwriteChat.markRead(conversationId) }
+        // Preserve read receipts for messages that still live in the legacy Supabase store.
+        runCatching {
+            NativeSupabase.patch(
+                "/rest/v1/messages?conversation_id=eq.${q(conversationId)}" +
+                    "&recipient_id=eq.${q(session.userId)}&read_at=is.null",
+                JSONObject().put("read_at", java.time.Instant.now().toString()),
+                session
+            )
+        }
     }
+
+    fun subscribeAppwrite(onChange: () -> Unit) = appwriteChat.subscribe(onChange)
 
     suspend fun loadRelations(followers: Boolean): List<InboxProfile> {
         val field = if (followers) "following_id" else "follower_id"
@@ -228,8 +238,12 @@ private class NativeInboxRepository(private val session: NativeSession) {
     }
 }
 
-internal class NativeInboxViewModel(private val session: NativeSession) : ViewModel() {
-    private val repository = NativeInboxRepository(session)
+internal class NativeInboxViewModel(
+    private val session: NativeSession,
+    private val context: android.content.Context
+) : ViewModel() {
+    private val repository = NativeInboxRepository(session, context)
+    private var appwriteSubscription: io.appwrite.models.RealtimeSubscription? = null
     var threads by mutableStateOf<List<InboxThread>>(emptyList())
         private set
     var followers by mutableStateOf<List<InboxProfile>>(emptyList())
@@ -253,12 +267,25 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
     private val realtime = NativeRealtimeMessages(
         session.accessToken, session.userId,
         onChange = { viewModelScope.launch { refreshCurrent() } },
-        onStatus = { value -> status = value }
+        onStatus = { value -> status = value },
+        includeMessages = false
     )
 
     init {
         realtime.connect()
-        refresh()
+        viewModelScope.launch {
+            try {
+                NativeAppwrite.signInWithSupabase(context, session)
+                appwriteSubscription = repository.subscribeAppwrite {
+                    viewModelScope.launch { refreshCurrent() }
+                }
+                status = "Appwrite Chat connected"
+            } catch (e: Exception) {
+                status = "Legacy Inbox connected; Appwrite Chat sign-in pending"
+                error = e.message ?: "Appwrite Chat अभी connect नहीं हुआ।"
+            }
+            refresh()
+        }
     }
 
     fun refresh() {
@@ -412,11 +439,15 @@ internal class NativeInboxViewModel(private val session: NativeSession) : ViewMo
 
     fun close() {
         realtime.close()
+        runCatching { appwriteSubscription?.unsubscribe() }
+        appwriteSubscription = null
         viewModelScope.cancel()
     }
 
     override fun onCleared() {
         realtime.close()
+        runCatching { appwriteSubscription?.unsubscribe() }
+        appwriteSubscription = null
         super.onCleared()
     }
 }
@@ -428,11 +459,11 @@ fun NativeInboxScreen(
     targetRequestId: Int = 0,
     onOpenCreator: (String) -> Unit = {}
 ) {
-    val vm = remember(session.userId) { NativeInboxViewModel(session) }
+    val context = LocalContext.current
+    val vm = remember(session.userId) { NativeInboxViewModel(session, context) }
     var tab by remember { mutableStateOf("Messages") }
     var draft by remember { mutableStateOf("") }
     var mediaLoading by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
