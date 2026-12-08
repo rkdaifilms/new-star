@@ -29,3 +29,9 @@ jobs:
         run: deno test --no-lock supabase/functions/cloudflare-live/sfu-validation_test.ts
       - name: Type-check LIVE Edge Function
         run: deno check --no-lock supabase/functions/cloudflare-live/index.ts
+      - name: Type-check Appwrite auth bridge
+        run: deno check --no-lock supabase/functions/appwrite-auth-bridge/index.ts
+      - name: Type-check Appwrite chat message bridge
+        run: deno check --no-lock supabase/functions/appwrite-chat-bridge/index.ts
+      - name: Type-check Appwrite chat receipt bridge
+        run: deno check --no-lock supabase/functions/appwrite-chat-receipt/index.ts
