@@ -49,7 +49,7 @@ Every message row must be created with row permissions:
 
 - Read by `user:<sender_id>`
 - Read by `user:<recipient_id>`
-- Update by `user:<recipient_id>` only (for read status)
+- No update or delete permission. Read receipts live in a separate table.
 
 Do not grant public or all-authenticated-user read permissions. The app must verify the
 signed-in Appwrite account ID matches the Supabase session user ID before any chat operation.
@@ -84,8 +84,9 @@ It must be deployed as the Supabase Edge Function `appwrite-auth-bridge` with JW
 enabled, and the Supabase secret `APPWRITE_API_KEY` must be configured server-side. Never put
 that key in Android source, the APK, or chat.
 
-The server-side `APPWRITE_API_KEY` used by both bridges must have only these required scopes:
-- `users.write` — create the recipient identity when needed and issue custom login tokens
-- `rows.write` — create chat rows from the trusted server bridge
+The server-side `APPWRITE_API_KEY` used by all three bridges must have only these required scopes:
+- `users.write` — create user identities and issue custom login tokens
+- `rows.read` — verify a message recipient before issuing a read receipt
+- `rows.write` — create chat messages and read receipts
 
 Do not add `rows.read`, `rows.delete`, broad database/table/column write scopes, or place this key in Android. The table has no table-wide client permissions; every row receives sender/recipient-specific read access and recipient-only update access from the server bridge. Schema provisioning is performed separately in Appwrite Console.
