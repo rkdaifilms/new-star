@@ -446,7 +446,7 @@ internal class NativeInboxViewModel(
 
     override fun onCleared() {
         realtime.close()
-        runCatching { appwriteSubscription?.unsubscribe() }
+        runCatching { appwriteSubscription?.close() }
         appwriteSubscription = null
         super.onCleared()
     }
