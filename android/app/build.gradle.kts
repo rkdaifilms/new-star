@@ -4,6 +4,13 @@ val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_FILE").or
 val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val admobAppId = providers.gradleProperty("ADMOB_APP_ID")
+    .orElse(providers.environmentVariable("ADMOB_APP_ID"))
+    .orNull
+val isReleaseTask = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+if (isReleaseTask && admobAppId.isNullOrBlank()) {
+    throw GradleException("Set ADMOB_APP_ID in local Gradle properties or the build environment before creating a release build.")
+}
 
 android {
     namespace = "com.newstar.live"
@@ -15,6 +22,8 @@ android {
         targetSdk = 35
         versionCode = 7
         versionName = "1.2.2"
+        // Google's official sample App ID is used only for local debug builds.
+        manifestPlaceholders["admobAppId"] = admobAppId ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     signingConfigs {
@@ -83,6 +92,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.compose.runtime:runtime-livedata")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.work:work-testing:2.10.0")
     testImplementation("androidx.test:core:1.6.1")
