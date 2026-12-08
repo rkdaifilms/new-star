@@ -145,6 +145,9 @@ internal class NativeAppwriteChatRepository(
             Channel.tablesdb(NativeAppwrite.ASSET_DATABASE_ID)
                 .table(NativeAppwrite.CHAT_TABLE_ID)
                 .row(),
+            Channel.tablesdb(NativeAppwrite.ASSET_DATABASE_ID)
+                .table(NativeAppwrite.CHAT_RECEIPTS_TABLE_ID)
+                .row(),
             payloadType = Any::class.java,
             callback = { onChange() }
         )
