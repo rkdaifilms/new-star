@@ -132,7 +132,6 @@ Deno.serve(async (req: Request) => {
           permissions: [
             `read("user:${senderId}")`,
             `read("user:${input.recipientId}")`,
-            `update("user:${input.recipientId}")`,
           ],
         }),
       },
