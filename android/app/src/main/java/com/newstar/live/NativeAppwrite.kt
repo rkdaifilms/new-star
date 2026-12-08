@@ -4,6 +4,7 @@ import android.content.Context
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -57,6 +58,8 @@ internal object NativeAppwrite {
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    internal fun realtimeClient(): OkHttpClient = http
 
     private fun request(
         method: String,
@@ -227,5 +230,5 @@ private class NativeAppwriteRealtimeSubscription(
         scheduler.shutdownNow()
     }
 
-    private fun realtimeClient(): OkHttpClient = NativeAppwriteHttp.client
+    private fun realtimeClient(): OkHttpClient = NativeAppwrite.realtimeClient()
 }
