@@ -279,8 +279,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleReferralIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (!uri.scheme.equals("https", ignoreCase = true) ||
-            !uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)) return
+        // Referral links are handled by the native app scheme; no deployed web app is required.
+        if (!uri.scheme.equals("com.newstar.live", ignoreCase = true) ||
+            !uri.host.equals("referral", ignoreCase = true)) return
         val candidate = uri.getQueryParameter("ref") ?: return
         if (candidate.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) {
             referralId.value = candidate
@@ -290,12 +291,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleSharedVideoIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isHttpsLink = uri.scheme.equals("https", ignoreCase = true) &&
-            uri.host.equals("new-star-delta.vercel.app", ignoreCase = true)
         val isAppLink = uri.scheme.equals("com.newstar.live", ignoreCase = true) &&
             uri.host.equals("video", ignoreCase = true)
-        if (!isHttpsLink && !isAppLink) return
-        val candidate = uri.getQueryParameter("video") ?: if (isAppLink) uri.lastPathSegment else null
+        if (!isAppLink) return
+        val candidate = uri.getQueryParameter("video") ?: uri.lastPathSegment
         val safeId = candidate?.takeIf { it.length in 1..128 && it.matches(Regex("[A-Za-z0-9_-]+")) }
         if (safeId != null) sharedVideoId.value = safeId
     }
@@ -663,8 +662,12 @@ private fun NativeApp(
 
     LaunchedEffect(Unit) {
         try {
+            val hadSavedSession = NativeSessionStore.load(context) != null
             val restored = NativeSupabase.validSession(context)
-            if (!oauthSessionApplied) session = restored
+            if (!oauthSessionApplied) {
+                session = restored
+                if (restored == null && hadSavedSession) NativeGoogleOAuth.clearCredentialState(context)
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -739,6 +742,7 @@ private fun NativeApp(
             delay(60_000)
             val refreshed = NativeSupabase.validSession(context)
             if (refreshed == null) {
+                NativeGoogleOAuth.clearCredentialState(context)
                 NativeSessionStore.clear(context)
                 session = null
                 page = "Home"
@@ -774,6 +778,8 @@ private fun NativeApp(
             onBack = { selectedSharedVideoId = null; page = "Home" },
             onOpenCreator = { creatorId -> selectedCreatorId = creatorId; page = "Creator" }
         )
+    } else if (session == null) {
+        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Home") {
         NativeHome(
             session = session,
@@ -782,8 +788,6 @@ private fun NativeApp(
             onNavigate = { page = it },
             runtimeConfig = runtimeConfig
         )
-    } else if (session == null) {
-        NativeAuthScreen(onSignedIn = { session = it; page = "Home" }, onGoogleSignIn = onGoogleSignIn, referrerId = referralId)
     } else if (page == "Feature Disabled") {
         NativeFeatureDisabledScreen(
             featureName = NativeRuntimeFeaturePolicy.displayName(blockedFeaturePage.orEmpty()),
@@ -805,14 +809,19 @@ private fun NativeApp(
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteSession(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally { NativeSessionStore.clearPendingOAuth(context); NativeGoogleOAuth.clearCredentialState(context); session = null; page = "Home" }
                         }
                     },
                     onLogoutAll = {
                         val current = session
                         if (current != null) scope.launch {
                             try { NativeSupabase.deleteAllSessions(context, current) }
-                            finally { session = null; page = "Home" }
+                            finally {
+                                NativeSessionStore.clearPendingOAuth(context)
+                                NativeGoogleOAuth.clearCredentialState(context)
+                                session = null
+                                page = "Home"
+                            }
                         }
                     }
                 )
@@ -2625,9 +2634,10 @@ private fun NativeVideoCard(
     onOpenCreator: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // Share using New Star's native application deep link.
     val shareUrl = remember(video.id) {
-        Uri.Builder().scheme("https").authority("new-star-delta.vercel.app")
-            .appendQueryParameter("video", video.id).build().toString()
+        Uri.Builder().scheme("com.newstar.live").authority("video")
+            .appendPath(video.id).build().toString()
     }
     var liked by remember(video.id, session?.userId) { mutableStateOf(false) }
     var likeCount by remember(video.id) { mutableIntStateOf(video.likes) }
