@@ -243,7 +243,7 @@ internal class NativeInboxViewModel(
     private val context: android.content.Context
 ) : ViewModel() {
     private val repository = NativeInboxRepository(session, context)
-    private var appwriteSubscription: io.appwrite.models.RealtimeSubscription? = null
+    private var appwriteSubscription: AutoCloseable? = null
     var threads by mutableStateOf<List<InboxThread>>(emptyList())
         private set
     var followers by mutableStateOf<List<InboxProfile>>(emptyList())
@@ -439,7 +439,7 @@ internal class NativeInboxViewModel(
 
     fun close() {
         realtime.close()
-        runCatching { appwriteSubscription?.unsubscribe() }
+        runCatching { appwriteSubscription?.close() }
         appwriteSubscription = null
         viewModelScope.cancel()
     }
