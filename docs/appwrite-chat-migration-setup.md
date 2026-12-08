@@ -12,9 +12,9 @@ notifications, wallet, gifts, payments, video, and live-room data remain in Supa
 - Existing table: `media_assets` (do not repurpose or rename it)
 - Existing private storage bucket: `avatars` (do not make it public)
 
-## Chat table to provision
+## Provisioned chat tables
 
-Create a new table in database `new-star-assets`:
+The following tables are created in database `new-star-assets`; do not repurpose `media_assets`.
 
 - Table ID: `chat_messages`
 - Name: `New Star Chat Messages`
@@ -32,7 +32,7 @@ Create these columns:
 | `media_file_id` | string | no | 36 chars |
 | `media_name` | string | no | 180 chars |
 | `created_at` | datetime | yes | UTC ISO-8601 |
-| `read_at` | datetime | no | UTC ISO-8601 |
+| `read_at` | datetime | no | Legacy/backfill compatibility; new read receipts use the separate table |
 
 Use Appwrite's system row ID as the message ID. Do not add a user-editable message ID.
 
@@ -54,6 +54,23 @@ Every message row must be created with row permissions:
 Do not grant public or all-authenticated-user read permissions. The app must verify the
 signed-in Appwrite account ID matches the Supabase session user ID before any chat operation.
 
+## Read receipts table
+
+- Table ID: `chat_read_receipts`
+- Row security: enabled
+- Table-level permissions: none; the trusted receipt bridge writes rows.
+- Columns: `message_id` (varchar 36, required), `conversation_id` (varchar 36, required),
+  `sender_id` (varchar 36, required), `reader_id` (varchar 36, required),
+  `read_at` (datetime, required).
+- Indexes: unique `message_id`, plus `sender_id, conversation_id` and
+  `reader_id, conversation_id`.
+- Row permissions: read by `user:<sender_id>` and `user:<reader_id>`; no client update or
+  delete permission. The server bridge verifies the authenticated reader is the original
+  message recipient before upserting the receipt with the message ID as its row ID.
+
+This keeps message bodies immutable. A recipient cannot edit a message just to set its
+read status.
+
 ## Attachment rules
 
 - Keep the bucket private and enable file security.
@@ -62,7 +79,8 @@ signed-in Appwrite account ID matches the Supabase session user ID before any ch
 - The sender may create the attachment; the recipient must not gain delete permission.
 - Keep the current client-side 20 MiB attachment limit and MIME allowlist until a separately
   tested policy change is approved.
-- If message-row creation fails after upload, delete the just-uploaded orphan file.
+- The current Android attachment sender still uses the legacy private Supabase `message-media` bucket. Do not switch it to Appwrite until bucket CREATE permission, per-file sender/recipient ACLs, secure download/open, and orphan cleanup are implemented and tested.
+- If message-row creation fails after an Appwrite attachment upload, delete the just-uploaded orphan file.
 
 ## Migration and cutover
 
