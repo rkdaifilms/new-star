@@ -47,17 +47,39 @@ internal class NativeAppwriteChatRepository(
         return result.rows
     }
 
+    private suspend fun attachReadReceipts(messages: List<InboxMessage>): List<InboxMessage> {
+        val outgoingIds = messages.filter { it.senderId == session.userId }.map { it.id.removePrefix("aw:") }
+        if (outgoingIds.isEmpty()) return messages
+        val receiptRows = tables.listRows(
+            databaseId = NativeAppwrite.ASSET_DATABASE_ID,
+            tableId = NativeAppwrite.CHAT_RECEIPTS_TABLE_ID,
+            queries = listOf(
+                Query.equal("sender_id", session.userId),
+                Query.limit(500)
+            )
+        ).rows
+        val readAtByMessage = receiptRows.associate { row ->
+            row.data["message_id"].toString() to row.data["read_at"].toString()
+        }
+        return messages.map { message ->
+            if (message.senderId == session.userId && message.readAt == null) {
+                message.copy(readAt = readAtByMessage[message.id.removePrefix("aw:")])
+            } else message
+        }
+    }
+
     suspend fun loadForUser(): List<InboxMessage> = withContext(Dispatchers.IO) {
         verifyIdentity()
         val sent = rowsFor("sender_id", session.userId)
         val received = rowsFor("recipient_id", session.userId)
-        (sent + received).distinctBy { it.id }.map(::rowToMessage)
+        val messages = (sent + received).distinctBy { it.id }.map(::rowToMessage)
             .sortedByDescending { it.createdAt }
+        attachReadReceipts(messages)
     }
 
     suspend fun loadConversation(conversationId: String): List<InboxMessage> = withContext(Dispatchers.IO) {
         verifyIdentity()
-        tables.listRows(
+        val messages = tables.listRows(
             databaseId = NativeAppwrite.ASSET_DATABASE_ID,
             tableId = NativeAppwrite.CHAT_TABLE_ID,
             queries = listOf(
@@ -66,6 +88,7 @@ internal class NativeAppwriteChatRepository(
                 Query.limit(300)
             )
         ).rows.map(::rowToMessage).sortedBy { it.createdAt }
+        attachReadReceipts(messages)
     }
 
     suspend fun sendText(peerId: String, conversationId: String, text: String) = withContext(Dispatchers.IO) {
@@ -82,23 +105,30 @@ internal class NativeAppwriteChatRepository(
 
     suspend fun markRead(conversationId: String) = withContext(Dispatchers.IO) {
         verifyIdentity()
-        val unread = tables.listRows(
+        val incoming = tables.listRows(
             databaseId = NativeAppwrite.ASSET_DATABASE_ID,
             tableId = NativeAppwrite.CHAT_TABLE_ID,
             queries = listOf(
                 Query.equal("conversation_id", conversationId),
                 Query.equal("recipient_id", session.userId),
-                Query.isNull("read_at"),
+                Query.orderAsc("created_at"),
                 Query.limit(300)
             )
         ).rows
-        val now = Instant.now().toString()
-        unread.forEach { row ->
-            tables.updateRow(
-                databaseId = NativeAppwrite.ASSET_DATABASE_ID,
-                tableId = NativeAppwrite.CHAT_TABLE_ID,
-                rowId = row.id,
-                data = mapOf("read_at" to now)
+        val existingReceipts = tables.listRows(
+            databaseId = NativeAppwrite.ASSET_DATABASE_ID,
+            tableId = NativeAppwrite.CHAT_RECEIPTS_TABLE_ID,
+            queries = listOf(
+                Query.equal("reader_id", session.userId),
+                Query.equal("conversation_id", conversationId),
+                Query.limit(300)
+            )
+        ).rows.mapNotNull { it.data["message_id"]?.toString() }.toSet()
+        incoming.filterNot { it.id in existingReceipts }.forEach { row ->
+            NativeSupabase.invokeFunction(
+                "appwrite-chat-receipt",
+                org.json.JSONObject().put("messageId", row.id),
+                session
             )
         }
     }
