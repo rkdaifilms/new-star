@@ -21,7 +21,7 @@ The following tables are created in database `new-star-assets`; do not repurpose
 - Row security: enabled
 - Table-level permissions: **none**. Only the trusted Supabase Edge Function may create rows with its server API key. Do not grant table-wide read, create, update, or delete access to client users.
 
-Create these columns:
+Provisioned columns:
 
 | Column ID | Type | Required | Configuration |
 |---|---|---:|---|
@@ -51,8 +51,7 @@ Every message row must be created with row permissions:
 - Read by `user:<recipient_id>`
 - No update or delete permission. Read receipts live in a separate table.
 
-Do not grant public or all-authenticated-user read permissions. The app must verify the
-signed-in Appwrite account ID matches the Supabase session user ID before any chat operation.
+Do not grant public or all-authenticated-user read permissions. The app obtains a short-lived Appwrite custom-token session from the verified Supabase identity and verifies that the Appwrite account ID matches the Supabase session user ID before chat reads.
 
 ## Read receipts table
 
@@ -84,23 +83,21 @@ read status.
 
 ## Migration and cutover
 
+Current rollout: new text messages, read receipts, and Chat Realtime use Appwrite; Inbox reads merge Appwrite rows with legacy Supabase rows. Attachments still use the private Supabase `message-media` bucket.
+
 1. Backfill old Supabase `messages` rows and their private media to Appwrite, preserving
    sender, recipient, conversation ID, creation time, read time, and attachment association.
-2. Verify counts and sampled conversations per user pair before enabling Appwrite writes.
-3. During the compatibility window, read both stores and merge by stable message identity.
-4. Switch new message writes, read receipts, and message Realtime to Appwrite.
-5. Keep the old Supabase rows and `message-media` bucket intact until rollback and data
-   verification are complete.
-6. Only after a separate verified cutover may old Supabase Chat storage/policies be retired.
+2. Verify counts and sampled conversations per user pair against the dual-read Inbox.
+3. Keep the compatibility reads and old Supabase rows during the rollback window.
+4. Migrate attachments only after Appwrite bucket creation, per-file ACLs, secure download/open,
+   and orphan cleanup are implemented and tested.
+5. Only after a separate verified cutover may old Supabase Chat storage/policies be retired.
    Never drop the `messages` table based only on the Inbox screen: inspect all database-side
    dependencies and other clients first.
 
 ## Current integration prerequisites
 
-The existing Appwrite auth bridge is not automatically deployed by adding its source file.
-It must be deployed as the Supabase Edge Function `appwrite-auth-bridge` with JWT verification
-enabled, and the Supabase secret `APPWRITE_API_KEY` must be configured server-side. Never put
-that key in Android source, the APK, or chat.
+The Appwrite auth, message, and receipt bridges are currently deployed as Supabase Edge Functions with JWT verification enabled. If they are redeployed, retain JWT verification and configure the Supabase secret `APPWRITE_API_KEY` server-side. Never put that key in Android source, the APK, or chat.
 
 The server-side `APPWRITE_API_KEY` used by the auth, message, and receipt bridges must have only these required scopes:
 - `users.write` — create user identities and issue custom login tokens
