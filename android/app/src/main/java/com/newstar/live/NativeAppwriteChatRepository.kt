@@ -23,7 +23,7 @@ internal class NativeAppwriteChatRepository(
 ) {
     private val tables = TablesDB(NativeAppwrite.client(context))
 
-    private fun rowToMessage(row: Row): InboxMessage {
+    private fun rowToMessage(row: Row<Map<String, Any>>): InboxMessage {
         val data = row.data
         return InboxMessage(
             id = "aw:${row.id}",
@@ -37,7 +37,7 @@ internal class NativeAppwriteChatRepository(
         )
     }
 
-    private suspend fun rowsFor(field: String, value: String, limit: Int = 250): List<Row> {
+    private suspend fun rowsFor(field: String, value: String, limit: Int = 250): List<Row<Map<String, Any>>> {
         val result = tables.listRows(
             databaseId = NativeAppwrite.ASSET_DATABASE_ID,
             tableId = NativeAppwrite.CHAT_TABLE_ID,
