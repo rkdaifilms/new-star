@@ -23,7 +23,8 @@ class NativeRealtimeMessages(
     private val onChange: () -> Unit,
     private val onStatus: (String) -> Unit,
     private val includeLiveInvites: Boolean = false,
-    private val onLiveInvite: () -> Unit = {}
+    private val onLiveInvite: () -> Unit = {},
+    private val includeMessages: Boolean = true
 ) {
     private val client = OkHttpClient.Builder()
         .pingInterval(25, TimeUnit.SECONDS)
@@ -68,26 +69,28 @@ class NativeRealtimeMessages(
             socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val changes = JSONArray()
-                    .put(
+                if (includeMessages) {
+                    changes.put(
                         JSONObject()
                             .put("event", "*")
                             .put("schema", "public")
                             .put("table", "messages")
                     )
-                    .put(
-                        JSONObject()
-                            .put("event", "*")
-                            .put("schema", "public")
-                            .put("table", "follow_requests")
-                            .put("filter", "target_user_id=eq.$userId")
-                    )
-                    .put(
-                        JSONObject()
-                            .put("event", "*")
-                            .put("schema", "public")
-                            .put("table", "notifications")
-                            .put("filter", "user_id=eq.$userId")
-                    )
+                }
+                changes.put(
+                    JSONObject()
+                        .put("event", "*")
+                        .put("schema", "public")
+                        .put("table", "follow_requests")
+                        .put("filter", "target_user_id=eq.$userId")
+                )
+                changes.put(
+                    JSONObject()
+                        .put("event", "*")
+                        .put("schema", "public")
+                        .put("table", "notifications")
+                        .put("filter", "user_id=eq.$userId")
+                )
                 if (includeLiveInvites) {
                     changes.put(
                         JSONObject()

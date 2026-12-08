@@ -7,6 +7,11 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
 
 permissions:
   contents: read
