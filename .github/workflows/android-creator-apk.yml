@@ -7,6 +7,10 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/android-creator-apk.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-creator-apk.yml'
 
 permissions:
   contents: read
