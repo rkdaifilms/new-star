@@ -2416,7 +2416,8 @@ private fun NativeHome(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
         bottomBar = {
-            Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black)) {
+            // Keep navigation controls above Android's transparent edge-to-edge system bar.
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().background(androidx.compose.ui.graphics.Color.Black)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
