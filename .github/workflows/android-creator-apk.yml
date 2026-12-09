@@ -51,7 +51,7 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
-          if [[ ! "$GOOGLE_WEB_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$ ]]; then
+          if [[ ! "$GOOGLE_WEB_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
             echo "Missing or malformed GitHub Actions secret: GOOGLE_WEB_CLIENT_ID"
             echo "Set the Google OAuth Web application Client ID (not the Android Client ID)."
             exit 1
