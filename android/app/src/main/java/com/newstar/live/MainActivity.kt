@@ -2452,7 +2452,7 @@ private fun NativeHome(
                     ) {
                         Text("+", color = androidx.compose.ui.graphics.Color.White,
                             style = MaterialTheme.typography.titleMedium)
-                        Text("Create", color = androidx.compose.ui.graphics.Color.White,
+                        Text("Plus", color = androidx.compose.ui.graphics.Color.White,
                             style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                     Column(
