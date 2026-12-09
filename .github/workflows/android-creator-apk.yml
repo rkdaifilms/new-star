@@ -48,8 +48,14 @@ jobs:
           ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
           ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
           ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
+          if [[ ! "$GOOGLE_WEB_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$ ]]; then
+            echo "Missing or malformed GitHub Actions secret: GOOGLE_WEB_CLIENT_ID"
+            echo "Set the Google OAuth Web application Client ID (not the Android Client ID)."
+            exit 1
+          fi
           for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
               echo "Missing GitHub Actions secret: $name"
