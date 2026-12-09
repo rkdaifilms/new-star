@@ -39,7 +39,31 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
+      # Never publish an APK with a runner-generated debug key: its SHA-1 changes
+      # between CI machines and will not match the Android OAuth client in Google Cloud.
+      - name: Require stable Google OAuth signing identity
+        shell: bash
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GOOGLE_WEB_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "Missing or malformed GitHub Actions secret: GOOGLE_WEB_CLIENT_ID"
+            echo "Set the Google OAuth Web application Client ID (not the Android Client ID)."
+            exit 1
+          fi
+          for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing GitHub Actions secret: $name"
+              echo "Add the same persistent Android keystore whose SHA-1 is registered for package com.newstar.live in Google Cloud Console."
+              exit 1
+            fi
+          done
+      # The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
         if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
         shell: bash
@@ -74,13 +98,13 @@ jobs:
           test -s "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live.test8'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.newstar.live'"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
           "$APKSIGNER" verify --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           if [ -n "${ANDROID_TEST_KEYSTORE_FILE:-}" ]; then
             ACTUAL_SHA1="$(sed -n 's/.* certificate SHA-1 digest: //p' new-star-android-signing-certificate.txt | head -n 1 | tr '[:lower:]' '[:upper:]')"
-            EXPECTED_SHA1="97:BE:28:54:6F:E5:9C:FA:71:59:70:47:E1:55:2A:D5:70:F4:EA:85"
+            EXPECTED_SHA1="FC:23:CE:B2:EF:60:82:DD:0F:8C:DF:B8:05:96:D2:D1:7D:85:41:CE"
             if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
               echo "Configured test keystore SHA-1 does not match the Google Cloud Android OAuth fingerprint."
               echo "Expected: $EXPECTED_SHA1"
@@ -181,12 +205,12 @@ jobs:
           fi
           adb install -r "$APK"
           adb logcat -c
-          adb shell am force-stop com.newstar.live.test8
-          adb shell am start -W -n com.newstar.live.test8/com.newstar.live.MainActivity | tee android-test-results/launch.txt
+          adb shell am force-stop com.newstar.live
+          adb shell am start -W -n com.newstar.live/com.newstar.live.MainActivity | tee android-test-results/launch.txt
           sleep 35
           adb logcat -d -v time > android-test-results/logcat-startup.txt
           adb shell dumpsys activity activities > android-test-results/activities.txt
-          if ! adb shell pidof com.newstar.live.test8 > android-test-results/app-pid.txt 2>/dev/null; then
+          if ! adb shell pidof com.newstar.live > android-test-results/app-pid.txt 2>/dev/null; then
             echo "New Star process is not running after launch."
             grep -E -C 10 "FATAL EXCEPTION|Fatal signal|AndroidRuntime|com.newstar.live" android-test-results/logcat-startup.txt | tail -n 260 || true
             exit 1

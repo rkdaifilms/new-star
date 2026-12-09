@@ -465,7 +465,7 @@ private fun NativeApp(
             android.util.Log.w("NewStarRemoteConfig", "Using cached runtime config", error)
         }
         while (true) {
-            delay(60 * 1000L)
+            delay(15 * 60 * 1000L)
             try {
                 runtimeConfig = NativeRuntimeConfig.refresh(context)
             } catch (error: Exception) {
@@ -2484,7 +2484,10 @@ private fun NativeHome(
 
     LaunchedEffect(feedPagerState.currentPage, visibleFeed) {
         val nextVideo = visibleFeed.getOrNull(feedPagerState.currentPage + 1)
-        if (nextVideo != null) {
+        if (nextVideo != null &&
+            (nextVideo.url.startsWith("http://") || nextVideo.url.startsWith("https://")) &&
+            !nextVideo.url.contains("/storage/v1/object/public/videos/")
+        ) {
             withContext(Dispatchers.IO) {
                 NativeVideoCache.preload(context = feedContext, url = nextVideo.url)
             }
@@ -2591,6 +2594,8 @@ private fun NativeHome(
                 NavigationBar {
                 NavigationBarItem(true, { category = "All" }, icon = { Text("⌂") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "home_tab", "Home"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
+                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
+                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (
                     NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "allow_video_upload") ||
                     NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "live_streaming") ||
@@ -2640,8 +2645,6 @@ private fun NativeHome(
                         }
                     )
                 }
-                NavigationBarItem(false, { onNavigate("Inbox") }, icon = { Text("✉") },
-                    label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "inbox_tab", "Inbox"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 NavigationBarItem(false, { onNavigate("Wallet") }, icon = { Text("₹") },
                     label = { Text(NativeRuntimeConfig.uiText(runtimeConfig, "coins_tab", "Coins"), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp)) })
                 if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_profile")) {
@@ -3270,6 +3273,22 @@ private fun NativeVideoCard(
         }
     }
     var playerRetry by remember(video.id) { mutableIntStateOf(0) }
+    var resolvedPlaybackUrl by remember(video.id, video.url, session?.userId) { mutableStateOf<String?>(null) }
+    var playbackUrlError by remember(video.id, video.url, session?.userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(video.url, video.userId, session?.accessToken, playerRetry) {
+        resolvedPlaybackUrl = null
+        playbackUrlError = null
+        val viewer = session
+        if (viewer == null) {
+            playbackUrlError = "वीडियो देखने के लिए Login करें।"
+        } else {
+            try {
+                resolvedPlaybackUrl = NativeSupabase.resolveVideoPlaybackUrl(video.url, video.userId, viewer)
+            } catch (error: Exception) {
+                playbackUrlError = error.message ?: "वीडियो का सुरक्षित playback URL नहीं मिल सका।"
+            }
+        }
+    }
     // Use the encoded media's real display ratio instead of fixed player heights.
     var videoAspectRatio by remember(video.id, video.type) {
         mutableFloatStateOf(if (video.type.equals("long", true)) 16f / 9f else 9f / 16f)
@@ -3280,13 +3299,17 @@ private fun NativeVideoCard(
     var longPlayerControlsVisible by remember(video.id) { mutableStateOf(immersive || profileShortOverlay) }
     // Player/cache construction is device- and storage-dependent. Never let a
     // damaged cache or malformed media URL crash the whole authenticated feed.
-    val playerCreation = remember(video.url, offlineSaved, playerRetry) {
+    val playerCreation = remember(resolvedPlaybackUrl, offlineSaved, playerRetry) {
+        val playableUrl = resolvedPlaybackUrl
+        if (playableUrl.isNullOrBlank()) {
+            null to null
+        } else {
         val cached = runCatching {
             val sourceFactory = NativeVideoCache.playbackDataSourceFactory(context, offlineSaved)
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(DefaultMediaSourceFactory(sourceFactory))
                 .build().apply {
-                    setMediaItem(MediaItem.fromUri(video.url))
+                    setMediaItem(MediaItem.fromUri(playableUrl))
                     prepare()
                     playWhenReady = false
                 }
@@ -3296,7 +3319,7 @@ private fun NativeVideoCard(
         } else {
             val fallback = runCatching {
                 ExoPlayer.Builder(context).build().apply {
-                    setMediaItem(MediaItem.fromUri(video.url))
+                    setMediaItem(MediaItem.fromUri(playableUrl))
                     prepare()
                     playWhenReady = false
                 }
@@ -3307,10 +3330,11 @@ private fun NativeVideoCard(
                     ?: "वीडियो प्लेयर शुरू नहीं हो सका।"
                 )
         }
+        }
     }
     val exoPlayer = playerCreation.first
-    var playerError by remember(video.id, playerCreation.second) {
-        mutableStateOf(playerCreation.second)
+    var playerError by remember(video.id, playerCreation.second, playbackUrlError) {
+        mutableStateOf(playerCreation.second ?: playbackUrlError)
     }
     DisposableEffect(exoPlayer) {
         val player = exoPlayer
@@ -3423,8 +3447,12 @@ private fun NativeVideoCard(
                     )
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        Text("यह वीडियो अभी नहीं चल सका। Retry दबाकर फिर कोशिश करें।",
-                            color = MaterialTheme.colorScheme.onSurface)
+                        if (resolvedPlaybackUrl == null && playbackUrlError == null) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text(playbackUrlError ?: "यह वीडियो अभी नहीं चल सका। Retry दबाकर फिर कोशिश करें।",
+                                color = MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
                 if (exoPlayer != null) {
@@ -3808,7 +3836,7 @@ private fun NativeVideoCard(
                             } else {
                                 downloadBusy = true
                                 try {
-                                    NativeOfflineDownloads.enqueue(context, video.id, video.url)
+                                    NativeOfflineDownloads.enqueue(context, video.id, resolvedPlaybackUrl ?: throw IllegalStateException("वीडियो का playback URL तैयार नहीं है।"))
                                     downloadRequested = true
                                     Toast.makeText(context, "वीडियो डाउनलोड शुरू हुआ। Progress notification में देखें।", Toast.LENGTH_LONG).show()
                                 } catch (e: Exception) {
@@ -4207,7 +4235,7 @@ private fun NativeVideoCard(
                             }
                             downloadBusy = true
                             try {
-                                NativeOfflineDownloads.enqueue(context, video.id, video.url)
+                                NativeOfflineDownloads.enqueue(context, video.id, resolvedPlaybackUrl ?: throw IllegalStateException("वीडियो का playback URL तैयार नहीं है।"))
                                 downloadRequested = true
                                 Toast.makeText(
                                     context,

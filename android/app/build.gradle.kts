@@ -15,14 +15,9 @@ fun buildConfigString(name: String): String {
         .trim()
         .replace("\r", "")
         .replace("\n", "")
-    // Some CI secret values were accidentally saved with one leading "H".
-    // Normalize only this exact malformed Web Client ID shape; never alter other values.
-    val normalized = if (
-        name == "GOOGLE_WEB_CLIENT_ID" &&
-        Regex("^H[0-9]+-[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com$").matches(raw)
-    ) raw.drop(1) else raw
-
-    return normalized
+    // Never mutate OAuth client IDs: a malformed value must fail validation,
+    // not be silently rewritten into a different Google credential.
+    return raw
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 }
@@ -65,13 +60,9 @@ android {
     }
 
     buildTypes {
-        // CI/test APK uses a separate package so it can be installed beside
-        // any previously installed production New Star app. Google Android OAuth is registered for .test8.
-        // Release keeps
-        // the stable applicationId com.newstar.live.
+        // Both debug APKs and release APKs use the single registered New Star package.
+        // Google Android OAuth is registered for com.newstar.live and the configured signing SHA-1.
         getByName("debug") {
-            applicationIdSuffix = ".test8"
-            versionNameSuffix = "-test"
             if (testStoreFile != null && testStorePassword != null && testKeyAlias != null && testKeyPassword != null) {
                 signingConfig = signingConfigs.getByName("test")
             }
@@ -99,8 +90,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            // Robolectric defaults to repo1.maven.org; use canonical Maven Central host to avoid its 429 throttling.
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // Use the Google-hosted Maven Central mirror to avoid transient Maven Central 429 throttling.
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             it.testLogging {
                 events("failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
