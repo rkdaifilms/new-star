@@ -465,7 +465,7 @@ private fun NativeApp(
             android.util.Log.w("NewStarRemoteConfig", "Using cached runtime config", error)
         }
         while (true) {
-            delay(60 * 1000L)
+            delay(15 * 60 * 1000L)
             try {
                 runtimeConfig = NativeRuntimeConfig.refresh(context)
             } catch (error: Exception) {
