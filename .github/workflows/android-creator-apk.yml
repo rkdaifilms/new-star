@@ -104,7 +104,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK" | tee new-star-android-signing-certificate.txt
           if [ -n "${ANDROID_TEST_KEYSTORE_FILE:-}" ]; then
             ACTUAL_SHA1="$(sed -n 's/.* certificate SHA-1 digest: //p' new-star-android-signing-certificate.txt | head -n 1 | tr '[:lower:]' '[:upper:]')"
-            EXPECTED_SHA1="F5:42:DE:AA:FE:AF:D8:18:59:03:98:EC:62:E1:1E:4D:14:44:17:62"
+            EXPECTED_SHA1="FC:23:CE:B2:EF:60:82:DD:0F:8C:DF:B8:05:96:D2:D1:7D:85:41:CE"
             if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
               echo "Configured test keystore SHA-1 does not match the Google Cloud Android OAuth fingerprint."
               echo "Expected: $EXPECTED_SHA1"
