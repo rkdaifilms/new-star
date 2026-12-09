@@ -1,0 +1,3 @@
+[build]
+  # New Star is distributed as a native Android app; do not publish web previews.
+  ignore = "exit 0"

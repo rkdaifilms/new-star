@@ -289,8 +289,10 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/avatar_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
+                val fileName = "avatar_${System.currentTimeMillis()}.$ext"
+                val url = NativeAppwriteMedia.uploadPublicImage(
+                    context, session, "avatar", fileName, mime, bytes
+                )
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("avatar_url", url)
@@ -311,12 +313,14 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Cover फोटो पढ़ नहीं सकी।")
-                require(bytes.size in 1..(8 * 1024 * 1024)) { "Cover फोटो 8 MB से छोटी होनी चाहिए।" }
+                require(bytes.size in 1..(5 * 1024 * 1024)) { "Cover फोटो 5 MB से छोटी होनी चाहिए।" }
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
-                val path = "${session.userId}/cover_${System.currentTimeMillis()}.$ext"
-                val url = NativeSupabase.uploadPublicObject("avatars", path, bytes, mime, session)
+                val fileName = "cover_${System.currentTimeMillis()}.$ext"
+                val url = NativeAppwriteMedia.uploadPublicImage(
+                    context, session, "profile_cover", fileName, mime, bytes
+                )
                 val user = NativeSupabase.currentUser(session)
                 val metadata = user.optJSONObject("user_metadata") ?: JSONObject()
                 metadata.put("cover_url", url)
