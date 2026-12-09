@@ -76,7 +76,7 @@ internal object NativeAppwriteMedia {
             sessionConnection.errorStream
         })?.bufferedReader()?.use { it.readText() }.orEmpty()
         val cookies = sessionConnection.headerFields.entries
-            .firstOrNull { it.key.equals("Set-Cookie", ignoreCase = true) }
+            .firstOrNull { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
             ?.value.orEmpty()
             .mapNotNull { it.substringBefore(';').takeIf(String::isNotBlank) }
             .joinToString("; ")
