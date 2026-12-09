@@ -112,7 +112,16 @@ object NativeGoogleOAuth {
                 throw credentialFailure(error)
             }
         } catch (error: GetCredentialException) {
-            throw credentialFailure(error)
+            // Credential Manager can surface account re-auth failures as a generic
+            // provider exception (not only GetCredentialCancellationException).
+            // In that case clear the stale provider selection and retry once with
+            // the explicit all-accounts chooser instead of showing a dead-end error.
+            if (isAccountReauthFailure(error)) {
+                clearCredentialState(activity)
+                showAccountChooser()
+            } else {
+                throw credentialFailure(error)
+            }
         }
 
         val credential = response.credential
