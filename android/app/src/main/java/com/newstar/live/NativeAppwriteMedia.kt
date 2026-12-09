@@ -117,8 +117,6 @@ internal object NativeAppwriteMedia {
             setRequestProperty("Cookie", cookies)
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            setRequestProperty("X-Appwrite-ID", fileId)
-            setRequestProperty("Content-Range", "bytes 0-" + (bytes.size - 1) + "/" + bytes.size)
         }
         upload.outputStream.use { it.write(body.toByteArray()) }
         val uploadCode = upload.responseCode
