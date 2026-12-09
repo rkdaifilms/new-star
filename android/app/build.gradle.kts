@@ -60,13 +60,9 @@ android {
     }
 
     buildTypes {
-        // CI/test APK uses a separate package so it can be installed beside
-        // any previously installed production New Star app. Google Android OAuth is registered for .test8.
-        // Release keeps
-        // the stable applicationId com.newstar.live.
+        // Both debug APKs and release APKs use the single registered New Star package.
+        // Google Android OAuth is registered for com.newstar.live and the configured signing SHA-1.
         getByName("debug") {
-            applicationIdSuffix = ".test8"
-            versionNameSuffix = "-test"
             if (testStoreFile != null && testStorePassword != null && testKeyAlias != null && testKeyPassword != null) {
                 signingConfig = signingConfigs.getByName("test")
             }
