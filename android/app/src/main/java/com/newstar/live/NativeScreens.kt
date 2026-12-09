@@ -313,7 +313,7 @@ fun NativeProfileScreen(session: NativeSession, onLogout: () -> Unit) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Cover फोटो पढ़ नहीं सकी।")
-                require(bytes.size in 1..(8 * 1024 * 1024)) { "Cover फोटो 8 MB से छोटी होनी चाहिए।" }
+                require(bytes.size in 1..(5 * 1024 * 1024)) { "Cover फोटो 5 MB से छोटी होनी चाहिए।" }
                 val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                 require(mime.startsWith("image/")) { "कृपया image file चुनें।" }
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "jpg"
