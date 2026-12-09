@@ -90,7 +90,7 @@ internal object NativeAppwriteMedia {
         }
 
         val fileId = UUID.randomUUID().toString()
-        val boundary = "NewStar-\${UUID.randomUUID()}"
+        val boundary = "NewStar-" + UUID.randomUUID().toString()
         val body = ByteArrayOutputStream()
         fun field(name: String, value: String) {
             body.write("--$boundary$CRLF".toByteArray(Charsets.UTF_8))
@@ -118,7 +118,7 @@ internal object NativeAppwriteMedia {
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             setRequestProperty("X-Appwrite-ID", fileId)
-            setRequestProperty("Content-Range", "bytes 0-\${bytes.size - 1}/\${bytes.size}")
+            setRequestProperty("Content-Range", "bytes 0-" + (bytes.size - 1) + "/" + bytes.size)
         }
         upload.outputStream.use { it.write(body.toByteArray()) }
         val uploadCode = upload.responseCode
