@@ -2305,6 +2305,7 @@ private fun NativeHome(
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var plusExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(runtimeConfig.toString()) {
         if (!NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search")) {
@@ -2414,7 +2415,61 @@ private fun NativeHome(
         containerColor = androidx.compose.ui.graphics.Color.Black,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {},
-        bottomBar = {}
+        bottomBar = {
+            Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    @Composable
+                    fun NavItem(symbol: String, label: String, onClick: () -> Unit) {
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick)
+                                .padding(vertical = 5.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(symbol, color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(label, color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                    NavItem("☰", "Menu") { menuExpanded = true }
+                    NavItem("✉", "Inbox") { onNavigate("Inbox") }
+                    NavItem("+", "Create") { plusExpanded = true }
+                    NavItem("🪙", "Coin") { onNavigate("Wallet") }
+                    NavItem("●", "Profile") { onNavigate("Profile") }
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    listOf(
+                        "Settings" to "Settings",
+                        "Notifications" to "Notifications",
+                        "AI Engine" to "Creator AI",
+                        "Help Center" to "Help Center",
+                        "About" to "About"
+                    ).forEach { (label, destination) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = { menuExpanded = false; onNavigate(destination) }
+                        )
+                    }
+                }
+                DropdownMenu(expanded = plusExpanded, onDismissRequest = { plusExpanded = false }) {
+                    listOf(
+                        "Video Upload" to "Upload",
+                        "New Star Live" to "Live",
+                        "New Star Live Gaming Stream" to "Gaming"
+                    ).forEach { (label, destination) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = { plusExpanded = false; onNavigate(destination) }
+                        )
+                    }
+                }
+            }
+        }
     ) { _ ->
         Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
             if (NativeRuntimeFeaturePolicy.isEnabled(runtimeConfig, "show_search") && search.trim().length >= 2) {
