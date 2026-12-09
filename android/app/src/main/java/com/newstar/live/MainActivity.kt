@@ -2422,25 +2422,61 @@ private fun NativeHome(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    @Composable
-                    fun NavItem(symbol: String, label: String, onClick: () -> Unit) {
-                        Column(
-                            modifier = Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick)
-                                .padding(vertical = 5.dp),
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(symbol, color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.titleMedium)
-                            Text(label, color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clickable { menuExpanded = true }.padding(vertical = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("☰", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("Menu", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
-                    NavItem("☰", "Menu") { menuExpanded = true }
-                    NavItem("✉", "Inbox") { onNavigate("Inbox") }
-                    NavItem("+", "Create") { plusExpanded = true }
-                    NavItem("🪙", "Coin") { onNavigate("Wallet") }
-                    NavItem("●", "Profile") { onNavigate("Profile") }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clickable { onNavigate("Inbox") }.padding(vertical = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("✉", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("Inbox", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clickable { plusExpanded = true }.padding(vertical = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("+", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("Create", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clickable { onNavigate("Wallet") }.padding(vertical = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("🪙", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("Coin", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clickable { onNavigate("Profile") }.padding(vertical = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("●", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleMedium)
+                        Text("Profile", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     listOf(
