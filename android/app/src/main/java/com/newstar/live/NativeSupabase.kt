@@ -288,9 +288,12 @@ object NativeSupabase {
     suspend fun createSignedObjectUrl(
         bucket: String, path: String, session: NativeSession, expiresInSeconds: Int = 3600
     ): String = withContext(Dispatchers.IO) {
-        require(bucket == "message-media") { "Private media bucket अमान्य है।" }
-        require(path.isNotBlank() && !path.startsWith("/") && !path.contains("..")) {
+        require(bucket == "message-media" || bucket == "videos") { "Private media bucket अमान्य है।" }
+        require(path.isNotBlank() && !path.startsWith("/") && path.split("/").none { it.isBlank() || it == "." || it == ".." }) {
             "Attachment path अमान्य है।"
+        }
+        if (bucket == "message-media") {
+            require(path.startsWith("${session.userId}/")) { "Attachment आपके account से match नहीं करता।" }
         }
         val encodedPath = path.split("/").joinToString("/") { Uri.encode(it) }
         val response = request(
@@ -302,6 +305,51 @@ object NativeSupabase {
         val signed = JSONObject(response).optString("signedURL")
         require(signed.isNotBlank()) { "Signed attachment URL नहीं मिला।" }
         if (signed.startsWith("https://")) signed else "$SUPABASE_URL/storage/v1${if (signed.startsWith("/")) signed else "/$signed"}"
+    }
+
+    /**
+     * Resolve the private videos bucket into a short-lived signed URL.
+     * Legacy public-object URLs are also converted because the videos bucket is private.
+     */
+    suspend fun resolveVideoPlaybackUrl(
+        rawUrl: String,
+        expectedOwnerId: String,
+        session: NativeSession
+    ): String {
+        val source = rawUrl.trim()
+        require(source.isNotBlank()) { "वीडियो URL खाली है।" }
+        val uri = Uri.parse(source)
+        val bucket: String
+        val path: String
+        when {
+            uri.scheme.equals("storage", ignoreCase = true) -> {
+                bucket = uri.host.orEmpty()
+                path = uri.pathSegments.joinToString("/")
+            }
+            (uri.scheme == "https" || uri.scheme == "http") &&
+                uri.host.equals(Uri.parse(SUPABASE_URL).host, ignoreCase = true) -> {
+                val segments = uri.pathSegments
+                if (segments.size >= 6 &&
+                    segments[0] == "storage" && segments[1] == "v1" &&
+                    segments[2] == "object" && segments[3] == "sign" &&
+                    segments[4] == "videos"
+                ) return source
+                if (segments.size < 6 ||
+                    segments[0] != "storage" || segments[1] != "v1" ||
+                    segments[2] != "object" || segments[3] != "public" ||
+                    segments[4] != "videos"
+                ) return source
+                bucket = segments[4]
+                path = segments.drop(5).joinToString("/")
+            }
+            uri.scheme == "https" || uri.scheme == "http" -> return source
+            else -> throw IllegalArgumentException("वीडियो का URL format समर्थित नहीं है।")
+        }
+        require(bucket == "videos") { "वीडियो का Storage bucket अमान्य है।" }
+        require(expectedOwnerId.isNotBlank() && path.startsWith("$expectedOwnerId/")) {
+            "वीडियो का Storage path उसके Creator से match नहीं करता।"
+        }
+        return createSignedObjectUrl(bucket, path, session, expiresInSeconds = 3600)
     }
 
     suspend fun currentUser(session: NativeSession): JSONObject = withContext(Dispatchers.IO) {

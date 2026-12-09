@@ -39,7 +39,31 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      # Optional stable test signing key. The private keystore and passwords stay in GitHub Secrets.
+      # Never publish an APK with a runner-generated debug key: its SHA-1 changes
+      # between CI machines and will not match the Android OAuth client in Google Cloud.
+      - name: Require stable Google OAuth signing identity
+        shell: bash
+        env:
+          ANDROID_TEST_KEYSTORE_BASE64: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ANDROID_TEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TEST_KEYSTORE_PASSWORD }}
+          ANDROID_TEST_KEY_ALIAS: ${{ secrets.ANDROID_TEST_KEY_ALIAS }}
+          ANDROID_TEST_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GOOGLE_WEB_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]]; then
+            echo "Missing or malformed GitHub Actions secret: GOOGLE_WEB_CLIENT_ID"
+            echo "Set the Google OAuth Web application Client ID (not the Android Client ID)."
+            exit 1
+          fi
+          for name in ANDROID_TEST_KEYSTORE_BASE64 ANDROID_TEST_KEYSTORE_PASSWORD ANDROID_TEST_KEY_ALIAS ANDROID_TEST_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing GitHub Actions secret: $name"
+              echo "Add the same persistent Android keystore whose SHA-1 is registered for package com.newstar.live.test8 in Google Cloud Console."
+              exit 1
+            fi
+          done
+      # The private keystore and passwords stay in GitHub Secrets.
       - name: Configure stable Android test signing key
         if: ${{ env.HAS_ANDROID_TEST_KEYSTORE == 'true' }}
         shell: bash
